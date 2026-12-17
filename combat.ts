@@ -7,6 +7,10 @@ const fields = z
   .object({
     sight: z.number().int().min(0).max(300),
     light: z.number().int().min(0).max(300),
+    inventory: z.string().max(4000),
+    gold: value,
+    tools: z.record(z.string().max(32), value),
+    journal: z.record(z.string().max(32), z.string().max(2000)),
     hp: value,
     maxHp: value,
     temp: value,
@@ -150,6 +154,7 @@ function entries(s: Scene, chars: Character[]): Entry[] {
               speed: c.speed,
               dex: c.scores.DEX,
               bonus: c.initiative,
+              mode: c.initiativeMode,
             }
           : {}),
         ...a?.base,
@@ -191,7 +196,23 @@ export function tracker(
     .filter((e) => allowed.has(e.id) && (u.dm || !e.excluded))
     .map((e) =>
       controls(allowed.get(e.id)!, u)
-        ? e
+        ? u.dm
+          ? e
+          : {
+              ...e,
+              stats: { ...e.stats, tools: undefined, journal: undefined },
+              overrides: e.overrides?.filter(
+                (k) =>
+                  ![
+                    "journal",
+                    "tools",
+                    "sight",
+                    "light",
+                    "tie",
+                    "party",
+                  ].includes(k),
+              ),
+            }
         : { id: e.id, name: e.name, initiative: e.initiative },
     );
   return {
@@ -280,7 +301,10 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
     const k = z
       .enum(Object.keys(fields.shape) as [string, ...string[]])
       .parse(d.key);
-    requireAccess(u.dm || !["tie", "party", "sight", "light"].includes(k));
+    requireAccess(
+      u.dm ||
+        !["tie", "party", "sight", "light", "tools", "journal"].includes(k),
+    );
     if (d.value === null) delete unit(t.id).manual[k as keyof Stats];
     else Object.assign(unit(t.id).manual, fields.parse({ [k]: d.value }));
   } else if (d.op === "set") {
@@ -289,6 +313,32 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
   } else {
     requireAccess(u.dm);
     switch (d.op) {
+      case "track":
+      case "journal": {
+        requireAccess(t);
+        const key = z
+          .string()
+          .regex(/^[A-Za-z][A-Za-z ()°]{0,31}$/)
+          .parse(d.key);
+        const data = unit(t.id).manual;
+        if (d.op === "track") (data.tools ??= {})[key] = value.parse(d.value);
+        else (data.journal ??= {})[key] = z.string().max(2000).parse(d.value);
+        break;
+      }
+      case "mob": {
+        requireAccess(t);
+        const data = unit(t.id).manual.tools,
+          bonus = data?.["Attack bonus"] || 0;
+        for (let i = 1; i <= Math.min(30, data?.Attackers || 0); i++)
+          write(
+            t.name + " · Attack " + i,
+            "1d20" + (bonus < 0 ? "" : "+") + bonus,
+            "normal",
+            "dm",
+            t.id,
+          );
+        break;
+      }
       case "hide":
       case "exclude": {
         requireAccess(t);

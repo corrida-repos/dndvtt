@@ -71,3 +71,25 @@ D&D Beyond campaign setup (optional)
 4. Players choose any free campaign character or paste its sheet URL and tap Join room. In Character, choose Place token and tap the map. On phones open Library first. Players need no extension or DM approval. Only invite trusted people. Anyone with the invitation can see the roster and claim an available character. Waystone does not verify ownership.
 
 This experimental extension reads rendered pages and sends the roster, stats and portraits to the local host. It never writes to Beyond. If another player changes a sheet, refresh the DM's copy if the change is missing. Refresh the campaign page after membership changes. Beyond layout changes or missing access can interrupt sync. Unlinked rooms still accept guests by display name.
+
+Running encounters
+
+Open Library and select Combat. Place character tokens first. The DM can
+roll all initiatives, just creatures or missing rolls. Each player can
+roll their own initiative or enter a result. Start combat when ready.
+Other rolls only show results. Edit HP, saves, conditions and inventory
+by hand. Clear a manual override to see the synced value again.
+
+Choose a unit in Combat and open Actions. Tap Preview on a spell, or pick
+a shape. Tap or drag to aim, pinch or scroll to zoom, and use Pan or Fit
+to reposition the map. The gold area and teal outlines are local guides.
+Back returns to the card. Choose the dice you want to roll there.
+
+Creatures lets the DM load a source book, open local 5etools JSON or make
+a unit. Saved groups start hidden by default. Choose Reveal in Combat.
+In a dark scene set light and personal sight in feet on each relevant unit.
+Use manual fog for walls. Tools contains private DM trackers and rolls.
+
+Beyond only reads sections rendered in the DM's open tabs. Visit the
+relevant sheet panels to capture additional information. Check imported
+statistics before play. The extension cannot update a Beyond sheet.

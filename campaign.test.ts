@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 
 test(
   "DM extension pairs a private campaign, syncs stats and admits only its characters",
-  { timeout: 55000 },
+  { timeout: 90000 },
   async (t) => {
     const dir = resolve("data/campaign-" + randomUUID()),
       password = randomUUID(),
@@ -217,6 +217,28 @@ test(
     }
     await player.getByText("Back", { exact: true }).tap();
     await player.getByText("Reroll", { exact: true }).waitFor();
+    await dm.getByText("Creatures", { exact: true }).click();
+    await dm.getByLabel("Unit name").fill("Sentinel");
+    await dm.getByLabel("HP", { exact: true }).fill("15");
+    await dm.getByText("Save creature", { exact: true }).click();
+    await dm.getByLabel("Quantity").fill("2");
+    await dm.getByText("Place Sentinel", { exact: true }).click();
+    await dm.locator(".board").click({ position: { x: 200, y: 200 } });
+    await dm.locator(".piece.secret").nth(1).waitFor();
+    await dm.getByTitle("Library").click();
+    await dm.getByText("Combat", { exact: true }).click();
+    await dm.getByText("Roll creatures", { exact: true }).click();
+    await dm.locator(".result").filter({ hasText: "Sentinel 2" }).waitFor();
+    assert.equal(await player.getByText(/Sentinel/).count(), 0);
+    await dm.locator(".order button").filter({ hasText: "Sentinel 1" }).click();
+    await dm.getByText("Reveal", { exact: true }).click();
+    await player.locator(".piece[title='Sentinel 1']").waitFor();
+    await dm.getByText("Tools", { exact: true }).click();
+    await dm.getByText("Mob", { exact: true }).click();
+    await dm.getByLabel("Attackers").fill("2");
+    await dm.getByLabel("Attackers").blur();
+    await dm.getByText("Roll up to 30 attacks").click();
+    await dm.locator(".result").filter({ hasText: "Attack 2" }).waitFor();
     const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
     await campaign
       .locator("article")

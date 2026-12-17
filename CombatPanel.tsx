@@ -1,3 +1,4 @@
+import { Inventory } from "./Tools";
 import { shapes, action, type Aim } from "./Aim";
 import React, { useState } from "react";
 import type { View } from "./shared";
@@ -357,6 +358,7 @@ export function CombatPanel({
               </button>
             </div>
           )}
+          <Inventory a={a} field={field} />
           {!!entry.overrides?.length && (
             <details>
               <summary>Clear manual overrides</summary>

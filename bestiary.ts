@@ -10,7 +10,7 @@ export function formatEntries(data: any): string {
   return String(data)
     .replace(
       /\{@hit ([+-]?\d+)\}/g,
-      (_, n) => "[1d20" + (+n >= 0 ? "+" : "") + n + "]",
+      (_, n) => "[1d20" + (+n >= 0 ? "+" : "") + Number(n) + "]",
     )
     .replace(/\{@(?:damage|dice) ([^|}]+)[^}]*\}/g, "[$1]")
     .replace(/\{@\w+ ([^|}]+)[^}]*\}/g, "$1");
@@ -66,8 +66,20 @@ export function creature(m: any) {
     notes,
     cr,
     speed: m.speed?.walk?.number ?? m.speed?.walk,
-    bonus: m.initiative?.initiative,
-    mode: m.initiative?.advantageMode === "adv" ? "advantage" : "normal",
+    bonus:
+      m.initiative?.initiative ??
+      (m.initiative?.proficiency
+        ? Math.floor((dex - 10) / 2) +
+          m.initiative.proficiency *
+            (2 + Math.floor((Math.max(1, Number(cr) || 1) - 1) / 4))
+        : undefined),
+    mode:
+      m.initiative?.advantageMode === "dis"
+        ? "disadvantage"
+        : m.initiative?.advantageMode === "adv" ||
+            /advantage on (?:its )?initiative/i.test(notes)
+          ? "advantage"
+          : "normal",
   };
   return {
     name: String(m.name),

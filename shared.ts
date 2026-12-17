@@ -152,6 +152,7 @@ export type Character = {
   hp?: number;
   maxHp?: number;
   speed?: number;
+  initiativeMode?: "normal" | "advantage" | "disadvantage";
   initiative?: number;
   passive?: number;
   scores: Partial<Record<(typeof abilities)[number], number>>;

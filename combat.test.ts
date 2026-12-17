@@ -108,3 +108,30 @@ test("area controls measure radius, direction and visible targets", () => {
     !geometry({ ...a, shape: "Cone", target: { x: -2, y: 0 } }).hit(target),
   );
 });
+test("DM tool notes and mob results remain private and never change stats", () => {
+  const s = scene();
+  for (const [key, value] of [
+    ["Attackers", 3],
+    ["Attack bonus", 5],
+  ])
+    combat(s, [], dm, { op: "track", id: "pc", key, value });
+  combat(s, [], dm, { op: "journal", id: "pc", key: "Naval", value: "secret" });
+  const before = structuredClone(s.battle!.units);
+  combat(s, [], dm, { op: "mob", id: "pc" });
+  assert.deepEqual(s.battle!.units, before);
+  assert.equal(tracker(s, [], s.tokens, dm).log.length, 3);
+  const player = tracker(s, [], s.tokens, pc);
+  assert.equal(player.log.length, 0);
+  assert.ok(!JSON.stringify(player).includes("secret"));
+});
+test("published initiative includes proficiency and expertise", () => {
+  const spec = { name: "Test", source: "TEST", dex: 14, cr: "5" };
+  assert.equal(
+    creature({ ...spec, initiative: { proficiency: 2 } }).base.bonus,
+    8,
+  );
+  assert.equal(
+    creature({ ...spec, initiative: { proficiency: 1 } }).base.bonus,
+    5,
+  );
+});

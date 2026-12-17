@@ -323,6 +323,7 @@ const sheet = z.object({
   hp: stat,
   maxHp: stat,
   ac: stat,
+  initiativeMode: z.enum(["normal", "advantage", "disadvantage"]).optional(),
   initiative: stat,
   speed: stat,
   passive: stat,

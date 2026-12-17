@@ -124,6 +124,24 @@
         '.ddbc-initiative-box__value,.ct-initiative-box__value,[class*="initiativeBox" i],[class*="initiative-box" i]',
       ),
     );
+    const initBox = first(
+      document,
+      '.ddbc-initiative-box,.ct-initiative-box,[class*="initiativeBox" i],[class*="initiative-box" i]',
+    );
+    const hint = [
+      txt(initBox),
+      ...Array.from(
+        initBox?.querySelectorAll("[aria-label],[title]") || [],
+        (x) => x.getAttribute("aria-label") || x.title,
+      ),
+    ].join(" ");
+    const initiativeMode = initBox
+      ? /disadvantage/i.test(hint)
+        ? "disadvantage"
+        : /advantage/i.test(hint)
+          ? "advantage"
+          : "normal"
+      : undefined;
     const speed = number(
       read(
         '.ddbc-speed-box__box-value,.ct-speed-box__box-value,.ddbc-speed-box__value,[class*="speedBox" i],[class*="speed-box" i]',
@@ -189,6 +207,7 @@
         hp,
         maxHp,
         initiative,
+        initiativeMode,
         speed,
         passive,
       },

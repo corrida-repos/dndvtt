@@ -1,3 +1,4 @@
+import { Tools } from "./Tools";
 import { shapes, geometry, Overlay, type Aim } from "./Aim";
 import { Creatures } from "./Creatures";
 import { CombatPanel } from "./CombatPanel";
@@ -612,8 +613,12 @@ function Board({
           <strong>{aim.name}</strong>
           <span>
             {geometry(aim).distance} ft{" "}
-            {aim.range > 0 ? "/ " + aim.range + " ft" : ""} ·{" "}
-            {s.tokens.filter(geometry(aim).hit).length} in area
+            {aim.shape === "Range"
+              ? "/ " + aim.size + " ft"
+              : aim.range > 0
+                ? "/ " + aim.range + " ft"
+                : ""}{" "}
+            · {s.tokens.filter(geometry(aim).hit).length} in area
           </span>
           <button onClick={() => aimAt(undefined)}>Back</button>
         </div>
@@ -1369,11 +1374,21 @@ function Board({
       )}
       {panel && !watch && (
         <aside
-          className={["Combat", "Creatures"].includes(tab) ? "fighting" : ""}
+          className={
+            ["Combat", "Creatures", "Tools"].includes(tab) ? "fighting" : ""
+          }
         >
           <div className="row">
             {(dm
-              ? ["Tokens", "Maps", "Scenes", "Party", "Combat", "Creatures"]
+              ? [
+                  "Tokens",
+                  "Maps",
+                  "Scenes",
+                  "Party",
+                  "Combat",
+                  "Creatures",
+                  "Tools",
+                ]
               : v.characters?.length
                 ? ["Character", "Tokens", "Party", "Combat"]
                 : ["Tokens", "Party", "Combat"]
@@ -1390,7 +1405,9 @@ function Board({
               <X />
             </button>
           </div>
-          {tab === "Creatures" ? (
+          {tab === "Tools" ? (
+            <Tools v={v} send={send} />
+          ) : tab === "Creatures" ? (
             <Creatures
               v={v}
               room={room}
