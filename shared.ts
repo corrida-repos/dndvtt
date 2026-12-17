@@ -141,6 +141,7 @@ export function cursorColor(id: string) {
 
 export const abilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"] as const;
 export type Character = {
+  sections?: Record<string, string[]>;
   id: string;
   name: string;
   asset: string;

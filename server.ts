@@ -299,6 +299,24 @@ const stat = z.number().int().min(-100).max(100000).optional();
 const sheet = z.object({
   id: sheetId,
   name: label,
+  sections: z
+    .partialRecord(
+      z.enum([
+        "Skills",
+        "Saves",
+        "Attacks",
+        "Spells",
+        "Slots",
+        "Inventory",
+        "Features",
+        "Resources",
+        "Defenses",
+        "Senses",
+        "Forms",
+      ]),
+      z.array(z.string().max(320)).max(100),
+    )
+    .optional(),
   classes: z.string().max(120).optional(),
   level: stat,
   hp: stat,
@@ -459,6 +477,7 @@ app.post("/api/bridge", async (req) => {
   const c = {
     ...previous,
     ...stats,
+    sections: { ...previous.sections, ...stats.sections },
     scores: { ...previous?.scores, ...stats.scores },
     asset,
     updated: Date.now(),

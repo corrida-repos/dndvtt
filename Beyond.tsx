@@ -142,6 +142,16 @@ function CharacterCard({
           : (now - c.updated > 150000 ? "Last seen " : "Synced ") +
             new Date(c.updated).toLocaleTimeString()}
       </small>
+      {Object.entries(c.sections || {}).map(([title, rows]) => (
+        <details key={title}>
+          <summary>
+            {title} · {rows.length}
+          </summary>
+          {rows.map((row, i) => (
+            <p key={i}>{row}</p>
+          ))}
+        </details>
+      ))}
       <a
         href={sheetLink(c.id)}
         className="row"

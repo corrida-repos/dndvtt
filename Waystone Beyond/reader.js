@@ -132,6 +132,36 @@
     const passive = number(
       read('.ct-senses__callout-value,[class*="senses"] [class*="callout"]'),
     );
+    // Capture only known rows from rendered character panels, never the full page.
+    const sections = {};
+    for (const [category, selector] of Object.entries({
+      Skills: '.ct-skills__item,.ddbc-skills__item,[class*="skillRow" i]',
+      Saves:
+        '.ddbc-saving-throws-summary__ability,.ct-saving-throws-summary__ability,[class*="savingThrowItem" i]',
+      Attacks: '.ct-combat-attack,.ddbc-combat-attack,[class*="attackRow" i]',
+      Spells: '.ct-spells-spell,.ddbc-spells-spell,[class*="spellRow" i]',
+      Slots: '.ct-spells-level-casting,[class*="spellSlots" i]',
+      Inventory:
+        '.ct-equipment-item,.ddbc-equipment-item,[class*="equipmentRow" i]',
+      Features:
+        '.ct-feature-snippet,.ddbc-feature-snippet,[class*="featureSnippet" i]',
+      Resources: '.ct-limited-use,.ddbc-limited-use,[class*="limitedUse" i]',
+      Defenses: '.ct-defenses,.ddbc-defenses,[class*="defenses" i]',
+      Senses: '.ct-senses,.ddbc-senses,[class*="sensesSummary" i]',
+      Forms:
+        '.ct-creatures__item,[class*="creatureRow" i],[class*="wildShape" i]',
+    })) {
+      const rows = Array.from(document.querySelectorAll(selector), (el) => {
+        const boxes = Array.from(el.querySelectorAll('input[type="checkbox"]'));
+        return (
+          txt(el).replace(/\s+/g, " ") +
+          (boxes.length
+            ? " " + boxes.filter((b) => b.checked).length + "/" + boxes.length
+            : "")
+        ).slice(0, 320);
+      }).filter(Boolean);
+      if (rows.length) sections[category] = [...new Set(rows)].slice(0, 100);
+    }
     const avatar = first(
       document,
       '.ddbc-character-avatar__portrait,.ct-character-avatar__portrait,[class*="avatar" i] img,[class*="portrait" i],img[src*="/avatars/"]',
@@ -151,6 +181,7 @@
       character: {
         id,
         name,
+        sections,
         classes: details.slice(0, 120) || undefined,
         level,
         scores,
