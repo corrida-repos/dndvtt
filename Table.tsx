@@ -968,8 +968,9 @@ export default function Table({ room }: { room: string }) {
   useEffect(() => {
     const sock = (socket.current = io({
       auth: { room },
-      transports: ["websocket"],
+      transports: ["polling", "websocket"],
     }));
+    sock.on("connect_error", () => M("Connection failed. Retrying…"));
     sock.on("view", (v) => {
       V(v);
       D({});

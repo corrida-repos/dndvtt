@@ -113,20 +113,21 @@ const label = z.string().trim().min(1).max(64),
 app.setErrorHandler((e: any, _, reply) => {
   const code = e instanceof z.ZodError ? 400 : e.statusCode || 500;
   if (code >= 500) app.log.error(e);
-  reply
-    .code(code)
-    .send({
-      error:
-        code === 403
-          ? e.message
-          : code === 413
-            ? "Image exceeds 25 MB"
-            : "Request failed. Check your input.",
-    });
+  reply.code(code).send({
+    error:
+      code === 403
+        ? e.message
+        : code === 413
+          ? "Image exceeds 25 MB"
+          : "Request failed. Check your input.",
+  });
 });
 function origin(headers: any) {
   return (
     !headers.origin ||
+    (!env.PUBLIC_URL &&
+      !!env.CODEX_PREVIEW_HOST &&
+      headers.origin === "https://" + env.CODEX_PREVIEW_HOST) ||
     headers.origin ===
       (env.PUBLIC_URL ||
         (headers.origin.startsWith("https://") ? "https://" : "http://") +

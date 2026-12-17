@@ -228,9 +228,9 @@ function Dashboard() {
 function App() {
   const [user, set] = useState<any>();
   useEffect(() => {
-    api("me").then(set);
+    api("me").then(set, () => set(null));
   }, []);
-  if (user === undefined) return null;
+  if (user === undefined) return <Login />;
   if (route === "join" || !user) return <Login />;
   if (route === "room" || !user.dm) return <Table room={key || user.room} />;
   return <Dashboard />;

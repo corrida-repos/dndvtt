@@ -13,6 +13,7 @@ async function start() {
     env: {
       ...process.env,
       PUBLIC_URL: "",
+      CODEX_PREVIEW_HOST: "table.example.test",
       PORT: "3719",
       DATA_DIR: dir,
       DM_PASSWORD: password,
@@ -38,6 +39,24 @@ const b = await chromium.launch({
   args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
 });
 try {
+  const narrow = await b.newPage({ viewport: { width: 412, height: 553 } });
+  await narrow.route("**/api/me", (route) => route.abort());
+  await narrow.goto(url);
+  await narrow.getByRole("button", { name: "Sign in" }).waitFor();
+  await narrow.screenshot({ path: dir + "/narrow.png" });
+  const script = await narrow
+    .locator("script[type=module]")
+    .getAttribute("src");
+  for (const [origin, expected] of [
+    ["https://table.example.test", 200],
+    ["https://unrelated.example.test", 403],
+  ] as const) {
+    const response = await narrow.request.get(url + script, {
+      headers: { origin },
+    });
+    assert.equal(response.status(), expected);
+  }
+  await narrow.close();
   const dm = await b.newPage(),
     pl = await b.newPage({
       viewport: { width: 1024, height: 768 },
