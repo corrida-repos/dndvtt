@@ -228,7 +228,11 @@
       const data = id ? sheet(id) : { type: "roster", roster: roster() };
       if (!data || (campaign && !data.roster)) return;
       const json = JSON.stringify(data);
-      if (last === json && Date.now() - sent < 60000) return;
+      if (last === json && Date.now() - sent < 60000) {
+        if (!id || Date.now() - sent < 4500) return;
+        const status = await chrome.runtime.sendMessage({ type: "poll", id });
+        if (!status?.refresh) return;
+      }
       const reply = await chrome.runtime.sendMessage(data);
       if (reply?.ok) {
         last = json;

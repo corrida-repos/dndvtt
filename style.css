@@ -1174,3 +1174,5 @@ label.upload.primary {
   padding: 1px 5px;
   border-radius: 5px;
 }
+.partyGrid {width:100%;font-size:12px;border-collapse:collapse}
+.partyGrid td,.partyGrid th {text-align:left;padding:5px 2px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}

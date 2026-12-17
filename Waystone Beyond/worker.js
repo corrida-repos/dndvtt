@@ -111,6 +111,8 @@ async function handle(msg, sender) {
     }
     return { ok: true };
   }
+  if (msg.type === "poll" && id && msg.id === id && pair.ids.includes(id))
+    return post(pair, { poll: id });
   if (
     msg.type !== "sheet" ||
     !id ||

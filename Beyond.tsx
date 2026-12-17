@@ -97,6 +97,8 @@ function CharacterCard({
   room: string;
   place: (asset: string) => void;
 }) {
+  const [status, statusTo] = useState("");
+  useEffect(() => statusTo(""), [c.updated]);
   const [now, tick] = useState(Date.now());
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 15000);
@@ -142,11 +144,32 @@ function CharacterCard({
           : (now - c.updated > 150000 ? "Last seen " : "Synced ") +
             new Date(c.updated).toLocaleTimeString()}
       </small>
+      <button
+        onClick={async () => {
+          try {
+            await api("characters/" + room, {
+              action: "refresh",
+              character: c.id,
+            });
+            statusTo("Requested a fresh reading from the DM’s sheet tab.");
+          } catch (e: any) {
+            statusTo(e.message);
+          }
+        }}
+      >
+        Refresh snapshot
+      </button>
+      {status && <small>{status}</small>}
       {Object.entries(c.sections || {}).map(([title, rows]) => (
         <details key={title}>
           <summary>
             {title} · {rows.length}
           </summary>
+          <small>
+            {c.captured?.[title]
+              ? "Captured " + new Date(c.captured[title]).toLocaleString()
+              : "Saved section"}
+          </small>
           {rows.map((row, i) => (
             <p key={i}>{row}</p>
           ))}
@@ -257,14 +280,67 @@ export function BeyondPanel({
             <Link2 />
             {v.campaign ? "Reconnect campaign" : "Link campaign"}
           </button>
+          {!!v.characters?.length && (
+            <details open>
+              <summary>Party overview</summary>
+              <table className="partyGrid">
+                <thead>
+                  <tr>
+                    <th>PC</th>
+                    <th>HP</th>
+                    <th>AC</th>
+                    <th>Passive</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {v.characters.map((c) => {
+                    const actor = v.scene.tokens.find(
+                      (t) => t.asset === c.asset,
+                    );
+                    const a = v.tracker.entries.find(
+                      (e) => e.id === actor?.id,
+                    )?.stats;
+                    return (
+                      <tr key={c.id}>
+                        <td>{c.name}</td>
+                        <td>
+                          {a?.hp ?? c.hp ?? "–"}/{a?.maxHp ?? c.maxHp ?? "–"}
+                        </td>
+                        <td>{a?.ac ?? c.ac ?? "–"}</td>
+                        <td>{c.passive ?? "–"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {!v.synced && (
+                <button
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Allow joins from the last saved roster? Membership changes will not be checked until you reconnect.",
+                      )
+                    )
+                      api("characters/" + room, { action: "snapshot" }).catch(
+                        (e) => show(e.message),
+                      );
+                  }}
+                >
+                  Use saved roster
+                </button>
+              )}
+            </details>
+          )}
           {v.campaign && (
             <>
               <p>
-                {v.synced
-                  ? "Roster connected"
-                  : v.linked
-                    ? "Waiting for campaign data…"
-                    : "Reconnect before guests join."}
+                {v.offline
+                  ? "Using saved roster"
+                  : v.synced
+                    ? "Roster connected"
+                    : v.linked
+                      ? "Waiting for campaign data…"
+                      : "Reconnect before guests join."}
               </p>
               <button
                 onClick={async () => {

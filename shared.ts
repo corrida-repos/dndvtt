@@ -54,6 +54,7 @@ export type View = {
   characters?: Character[];
   campaign?: string;
   synced?: number;
+  offline?: boolean;
   linked?: boolean;
 
   name: string;
@@ -146,6 +147,7 @@ export function cursorColor(id: string) {
 
 export const abilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"] as const;
 export type Character = {
+  captured?: Record<string, number>;
   sections?: Record<string, string[]>;
   id: string;
   name: string;

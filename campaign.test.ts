@@ -187,6 +187,12 @@ test(
     await sheet.locator("#hp").evaluate((el) => (el.textContent = "14"));
     await player.getByTitle("Library").tap();
     await player.getByText("14/39", { exact: true }).waitFor();
+    const res = await player.request.post(url + "/api/characters/" + room.id, {
+      data: { action: "refresh", character: "802" },
+    });
+    assert.equal(res.status(), 403);
+    await player.getByText("Refresh snapshot").tap();
+    await player.getByText(/Requested a fresh reading/).waitFor();
     await player.getByText("Combat", { exact: true }).tap();
     await player.getByText("Roll initiative", { exact: true }).tap();
     await player.getByText("Reroll", { exact: true }).waitFor();

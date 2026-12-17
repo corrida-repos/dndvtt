@@ -279,6 +279,8 @@ app.post("/api/login", restricted, async (req, reply) => {
   return issue(reply, dmUser);
 });
 const links = new WeakMap<Room, string>();
+const pendingSync = new WeakSet<Character>();
+const offline = new WeakSet<Room>();
 const refreshed = new WeakMap<Room, number>();
 const claiming = new Map<string, number>();
 function claimed(r: Room, id: string) {
@@ -358,8 +360,24 @@ app.get("/api/portrait/:invite/:character", async (req, reply) => {
 });
 app.post("/api/characters/:id", async (req) => {
   const { r, u } = access(req);
-  check(u.dm);
   const { action, campaign } = req.body as any;
+  if (action === "refresh") {
+    const c = r.characters?.find((x) => x.id === (req.body as any).character);
+    check(c && (u.dm || pcId(r, c.id) === u.id));
+    check(links.has(r), "DM must reconnect the campaign first");
+    pendingSync.add(c);
+    return {};
+  }
+  check(u.dm);
+  if (action === "snapshot") {
+    check(r.campaign && r.characters?.length);
+    links.delete(r);
+    offline.add(r);
+    refreshed.set(r, Date.now());
+    broadcast(r.id);
+    return {};
+  }
+  offline.delete(r);
   if (action === "pair") {
     const next = sheetId.parse(campaign);
     check(
@@ -389,6 +407,10 @@ app.post("/api/bridge", async (req) => {
   const { code, character, campaign, roster } = req.body as any;
   const r = [...rooms.values()].find((x) => code && links.get(x) === code);
   check(r && r.campaign === campaign, "Reconnect the campaign in Waystone.");
+  if ((req.body as any).poll) {
+    const c = r.characters?.find((x) => x.id === (req.body as any).poll);
+    return { refresh: !!c && pendingSync.has(c) };
+  }
   if (roster) {
     const records = z
       .array(z.object({ id: sheetId, name: label }))
@@ -485,11 +507,18 @@ app.post("/api/bridge", async (req) => {
     ...previous,
     ...stats,
     sections: { ...previous.sections, ...stats.sections },
+    captured: {
+      ...previous.captured,
+      ...Object.fromEntries(
+        Object.keys(stats.sections || {}).map((k) => [k, Date.now()]),
+      ),
+    },
     scores: { ...previous?.scores, ...stats.scores },
     asset,
     updated: Date.now(),
   };
   Object.assign(previous, c);
+  pendingSync.delete(previous);
   save(r);
   broadcast(r.id);
   return { portrait: !!asset };
@@ -805,6 +834,7 @@ function broadcast(id: string) {
       ),
       campaign: u.dm ? r.campaign : undefined,
       synced: u.dm ? refreshed.get(r) : undefined,
+      offline: offline.has(r),
       linked: u.dm && links.has(r),
       me: u.id,
       dm: u.dm,
