@@ -1,3 +1,4 @@
+import { combat, tracker, reconcile, available } from "./combat.ts";
 import { testPlayers } from "./probe.ts";
 import { HomeHost } from "./host.ts";
 import { createReadStream } from "node:fs";
@@ -635,7 +636,7 @@ app.get("/api/image/:id/:asset", async (req, reply) => {
       (u.dm ||
         (!a.map &&
           (a.owner === u.id ||
-            s.tokens.some((t) => t.asset === a.id && visible(s, t))))),
+            s.tokens.some((t) => t.asset === a.id && available(s, t))))),
   );
   return appReplyImage(a.id);
 });
@@ -726,7 +727,7 @@ function broadcast(id: string) {
       cells = new Set(s.cells);
     const tokens = u.dm
       ? s.tokens
-      : s.tokens.filter((t) => visible(s, t, cells));
+      : s.tokens.filter((t) => available(s, t, cells));
     const assets = u.dm
       ? [
           ...new Map(
@@ -755,7 +756,13 @@ function broadcast(id: string) {
       invite: u.dm ? r.invite : "",
       assets,
       scenes: u.dm ? r.scenes.map(({ name, id }) => ({ name, id })) : [],
-      scene: { ...s, tokens, map: u.dm ? s.map : s.map ? "masked" : "" },
+      tracker: tracker(s, r.characters || [], tokens, u),
+      scene: {
+        ...s,
+        battle: undefined,
+        tokens,
+        map: u.dm ? s.map : s.map ? "masked" : "",
+      },
     });
   }
 }
@@ -831,7 +838,9 @@ io.on("connection", (sock) => {
       ].includes(d.type)
         ? structuredClone(s.tokens)
         : null;
-      if (d.type === "undo" || d.type === "redo") {
+      if (d.type === "combat") {
+        combat(s, r.characters || [], u, d);
+      } else if (d.type === "undo" || d.type === "redo") {
         check(dm);
         const undo = d.type === "undo";
         const prev = (undo ? stack.undo : stack.redo).pop();
@@ -913,7 +922,7 @@ io.on("connection", (sock) => {
             (dm ||
               (!t.locked &&
                 (!t.controller || t.controller === u.id) &&
-                visible(s, t))),
+                available(s, t))),
           "Token unavailable",
         );
         const key = room + s.id + t.id,
@@ -938,7 +947,7 @@ io.on("connection", (sock) => {
                 m !== sock &&
                 current(r, m.data.preview).id === s.id &&
                 (m.data.user.dm ||
-                  (visible(s, t) && visible(s, { ...p, size: t.size })))
+                  (available(s, t) && visible(s, { ...p, size: t.size })))
               )
                 m.emit("motion", { ...p, id: t.id });
             return;
@@ -1070,6 +1079,7 @@ io.on("connection", (sock) => {
         if (stack.undo.length > 25) stack.undo.shift();
         stack.redo = [];
       }
+      reconcile(s, r.characters || []);
       save(r);
       broadcast(room);
     } catch (e: any) {

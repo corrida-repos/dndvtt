@@ -1,3 +1,4 @@
+import { CombatPanel } from "./CombatPanel";
 import { BeyondPanel } from "./Beyond";
 import React, { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
@@ -517,6 +518,11 @@ function Board({
     temp && t
       ? feet(temp, t)
       : ps.reduce((n, p, i) => (i ? n + feet(p, ps[i - 1]) : 0), 0);
+  const turn = v.tracker.entries.find((e) => e.id === v.tracker.active);
+  useEffect(() => {
+    if (turn && !watch)
+      notify(turn.name + "’s turn · Round " + v.tracker.round);
+  }, [turn?.id, v.tracker.round]);
   const fogPath = React.useMemo(
     () =>
       s.cells
@@ -743,7 +749,12 @@ function Board({
                 <div
                   key={a.id}
                   className={
-                    "piece " + (selected.includes(a.id) ? "chosen" : "")
+                    "piece " +
+                    (turn?.id === a.id ? "turn " : "") +
+                    (v.tracker.entries.some((e) => e.id === a.id && e.hidden)
+                      ? "secret "
+                      : "") +
+                    (selected.includes(a.id) ? "chosen" : "")
                   }
                   data-id={a.id}
                   style={{
@@ -1222,13 +1233,13 @@ function Board({
         )}
       </div>
       {panel && !watch && (
-        <aside>
+        <aside className={tab === "Combat" ? "fighting" : ""}>
           <div className="row">
             {(dm
-              ? ["Tokens", "Maps", "Scenes", "Party"]
+              ? ["Tokens", "Maps", "Scenes", "Party", "Combat"]
               : v.characters?.length
-                ? ["Character", "Tokens", "Party"]
-                : ["Tokens", "Party"]
+                ? ["Character", "Tokens", "Party", "Combat"]
+                : ["Tokens", "Party", "Combat"]
             ).map((k) => (
               <button
                 key={k}
@@ -1242,7 +1253,9 @@ function Board({
               <X />
             </button>
           </div>
-          {tab === "Character" ? (
+          {tab === "Combat" ? (
+            <CombatPanel v={v} send={send} selected={sel} />
+          ) : tab === "Character" ? (
             <BeyondPanel
               room={room}
               v={v}
@@ -1494,7 +1507,13 @@ export default function Table({ room }: { room: string }) {
                   assets: [],
                   scene: {
                     ...v.scene,
-                    tokens: v.scene.tokens.filter((t) => visible(v.scene, t)),
+                    tokens: v.scene.tokens.filter(
+                      (t) =>
+                        visible(v.scene, t) &&
+                        !v.tracker.entries.some(
+                          (e) => e.id === t.id && e.hidden,
+                        ),
+                    ),
                   },
                 }
               : v

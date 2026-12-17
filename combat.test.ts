@@ -1,0 +1,73 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { combat, tracker, roll, available } from "./combat.ts";
+import type { Scene } from "./shared.ts";
+const dm = { id: "dm", name: "DM", dm: true },
+  pc = { id: "pc", name: "Mage", dm: false };
+function scene() {
+  return {
+    cells: [],
+    dark: false,
+    tokens: [dm, pc].map((u, i) => ({
+      ...u,
+      owner: u.id,
+      asset: u.id,
+      x: i,
+      y: 0,
+      size: 1,
+    })),
+  } as unknown as Scene;
+}
+test("rolls have no side effects on unit state", () => {
+  const s = scene();
+  combat(s, [], pc, { op: "field", key: "hp", value: 20, id: "pc" });
+  const before = structuredClone(s.battle!.units);
+  combat(s, [], pc, {
+    op: "roll",
+    formula: "2d6+4",
+    critical: true,
+    mode: "normal",
+    scope: "private",
+  });
+  assert.deepEqual(s.battle!.units, before);
+  assert.equal(tracker(s, [], s.tokens, dm).log.length, 0);
+  assert.equal(roll("1d20+5", "advantage", false, () => 12).total, 17);
+  assert.equal(roll("2d6-1", "normal", true, () => 3).total, 11);
+  assert.throws(() => roll("999d8"));
+});
+test("initiative, ownership, ties, turn order and hidden combatants", () => {
+  const s = scene();
+  const run = (op: string, data = {}) => combat(s, [], dm, { op, ...data });
+  const view = () =>
+    tracker(
+      s,
+      [],
+      s.tokens.filter((t) => available(s, t)),
+      pc,
+    );
+  assert.throws(() => combat(s, [], pc, { op: "initiative", group: "all" }));
+  assert.throws(() =>
+    combat(s, [], pc, { op: "field", id: "dm", key: "hp", value: 0 }),
+  );
+  run("initiative", { group: "creatures" });
+  assert.equal(view().log.length, 1);
+  combat(s, [], pc, { op: "initiative", group: "one", id: "pc" });
+  run("initiative", { group: "missing" });
+  assert.equal(view().log.length, 2);
+  for (const id of ["dm", "pc"]) run("set", { id, value: 12 });
+  run("field", { id: "dm", key: "tie", value: 3 });
+  run("start");
+  assert.equal(view().active, "dm");
+  run("hide", { id: "dm" });
+  assert.equal(view().active, "");
+  assert.equal(view().log.length, 1);
+  assert.ok(!view().entries.some((e) => e.id === "dm"));
+  run("next");
+  assert.equal(view().active, "pc");
+  run("next");
+  assert.equal(view().round, 2);
+  run("prev");
+  assert.equal(view().round, 1);
+  run("reset");
+  assert.ok(view().entries.every((e) => e.initiative === undefined));
+});

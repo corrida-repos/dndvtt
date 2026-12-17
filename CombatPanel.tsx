@@ -1,0 +1,265 @@
+import React, { useState } from "react";
+import type { View } from "./shared";
+import type { Stats } from "./combat";
+type Send = (type: string, data?: any) => void;
+function NumberField({
+  label,
+  value,
+  save,
+}: {
+  label: string;
+  value?: number;
+  save: (v: number | null) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <input
+        aria-label={label}
+        type="number"
+        key={String(value)}
+        defaultValue={value}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+        }}
+        onBlur={(e) => {
+          const x = e.target.value;
+          if (x !== String(value ?? "")) save(x === "" ? null : Number(x));
+        }}
+      />
+    </label>
+  );
+}
+export function CombatPanel({
+  v,
+  send,
+  selected,
+}: {
+  v: View;
+  send: Send;
+  selected: string;
+}) {
+  const { entries, log, round, active } = v.tracker;
+  const [id, pick] = useState(selected),
+    [formula, set] = useState("1d20"),
+    [mode, M] = useState("normal"),
+    [scope, V] = useState("public");
+  React.useEffect(() => pick(selected), [selected]);
+  const entry =
+      entries.find((e) => e.id === id) ?? entries.find((e) => e.stats),
+    a = entry?.stats;
+  const act = (op: string, data = {}) =>
+    send("combat", { op, id: entry?.id, ...data });
+  const field = (key: keyof Stats, value: unknown) =>
+    act("field", { key, value });
+  const dice = (formula: string, label = "Dice", critical = false) =>
+    act("roll", {
+      id: label === "Dice" ? undefined : entry?.id,
+      formula,
+      label,
+      critical,
+      scope,
+      mode,
+    });
+  return (
+    <section className="combat">
+      <h3>{round ? "Round " + round : "Initiative"}</h3>
+      {v.dm && (
+        <>
+          <div className="cluster">
+            {["all", "creatures", "missing"].map((group) => (
+              <button key={group} onClick={() => act("initiative", { group })}>
+                Roll {group}
+              </button>
+            ))}
+          </div>
+          <div className="cluster">
+            {round ? (
+              <>
+                <button onClick={() => act("prev")}>Previous</button>
+                <button className="primary" onClick={() => act("next")}>
+                  Next turn
+                </button>
+                <button onClick={() => act("end")}>End</button>
+              </>
+            ) : (
+              <button className="primary" onClick={() => act("start")}>
+                Start combat
+              </button>
+            )}
+            <button
+              onClick={() => {
+                if (confirm("Clear all initiatives and end combat?"))
+                  act("reset");
+              }}
+            >
+              Reset
+            </button>
+          </div>
+        </>
+      )}
+      {entries.length === 0 && <p>Place a token on the map to add it here.</p>}
+      <div className="order">
+        {entries.map((e) => (
+          <button
+            key={e.id}
+            className={entry?.id === e.id ? "on" : ""}
+            onClick={() => pick(e.id)}
+          >
+            <b>
+              {active === e.id ? "▶ " : ""}
+              {e.excluded ? "–" : (e.initiative ?? "?")}
+            </b>
+            <span>
+              {e.name}
+              {e.hidden ? " · hidden" : ""}
+            </span>
+            <small>{e.stats?.hp != null ? e.stats.hp + " HP" : ""}</small>
+          </button>
+        ))}
+      </div>
+      {entry && a && (
+        <div key={entry.id} className="unitcard">
+          <h3>{entry.name}</h3>
+          <div className="cluster">
+            <NumberField
+              label="Initiative"
+              value={entry.initiative}
+              save={(value) => act("set", { value })}
+            />
+            <button
+              disabled={entry.excluded}
+              onClick={() => act("initiative", { group: "one" })}
+            >
+              {entry.initiative == null ? "Roll initiative" : "Reroll"}
+            </button>
+          </div>
+          <label>
+            Initiative roll
+            <select
+              value={a.mode || "normal"}
+              onChange={(e) => field("mode", e.target.value)}
+            >
+              <option>normal</option>
+              <option>advantage</option>
+              <option>disadvantage</option>
+            </select>
+          </label>
+          <div className="statgrid">
+            {Object.entries({
+              bonus: "Init mod",
+              dex: "DEX",
+              ac: "AC",
+              hp: "HP",
+              maxHp: "Max HP",
+              temp: "Temp HP",
+              speed: "Speed",
+              success: "Saves ✓",
+              failure: "Saves ×",
+              ...(v.dm ? { tie: "Tie priority" } : {}),
+            }).map(([k, label]) => (
+              <NumberField
+                key={k}
+                label={label}
+                value={a[k as keyof Stats] as number}
+                save={(val) => field(k as keyof Stats, val)}
+              />
+            ))}
+          </div>
+          <label>
+            Conditions
+            <input
+              key={a.conditions}
+              defaultValue={a.conditions}
+              placeholder="Prone, poisoned…"
+              onBlur={(e) => field("conditions", e.target.value)}
+            />
+          </label>
+          <div className="cluster">
+            <button
+              className={a.concentration ? "on" : ""}
+              onClick={() => field("concentration", !a.concentration)}
+            >
+              Concentrating
+            </button>
+            <button onClick={() => dice("1d20", "Death save")}>
+              Death save
+            </button>
+          </div>
+          {v.dm && (
+            <div className="cluster">
+              <button onClick={() => field("party", !a.party)}>
+                {a.party ? "Party" : "Creature"}
+              </button>
+              <button onClick={() => act("hide")}>
+                {entry.hidden ? "Reveal" : "Hide"}
+              </button>
+              <button onClick={() => act("exclude")}>
+                {entry.excluded ? "Include" : "Exclude"}
+              </button>
+            </div>
+          )}
+          {!!entry.overrides?.length && (
+            <details>
+              <summary>Clear manual overrides</summary>
+              <div className="cluster">
+                {entry.overrides.map((k) => (
+                  <button key={k} onClick={() => field(k as keyof Stats, null)}>
+                    {k} ×
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+      )}
+      <h3>Dice</h3>
+      <div className="cluster">
+        <select
+          aria-label="Roll mode"
+          value={mode}
+          onChange={(e) => M(e.target.value)}
+        >
+          <option>normal</option>
+          <option>advantage</option>
+          <option>disadvantage</option>
+        </select>
+        <select
+          aria-label="Visibility"
+          value={scope}
+          onChange={(e) => V(e.target.value)}
+        >
+          <option value="public">Everyone</option>
+          <option value="dm">DM + me</option>
+          <option value="private">Only me</option>
+        </select>
+      </div>
+      <form
+        className="cluster"
+        onSubmit={(e) => {
+          e.preventDefault();
+          dice(formula);
+        }}
+      >
+        <input
+          aria-label="Dice formula"
+          value={formula}
+          onChange={(e) => set(e.target.value)}
+        />
+        <button className="primary">Roll</button>
+        <button type="button" onClick={() => dice(formula, "Dice", true)}>
+          Critical
+        </button>
+      </form>
+      {log.map((l) => (
+        <div key={l.id} className="result">
+          <b>{l.total}</b>
+          {l.who} · {l.label}
+          <small>
+            {l.scope} · {l.formula} {l.detail}
+          </small>
+        </div>
+      ))}
+    </section>
+  );
+}

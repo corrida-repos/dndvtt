@@ -29,6 +29,7 @@ export type Stroke = {
   color: string;
 };
 export type Scene = {
+  battle?: import("./combat.ts").Battle;
   id: string;
   name: string;
   map: string;
@@ -42,6 +43,7 @@ export type Scene = {
   revision: string;
 };
 export type View = {
+  tracker: import("./combat.ts").Tracker;
   characters?: Character[];
   campaign?: string;
   synced?: number;

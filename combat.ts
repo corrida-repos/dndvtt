@@ -1,0 +1,318 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { visible, type Token, type Scene, type Character } from "./shared.ts";
+
+const value = z.number().int().min(-100).max(100000);
+const fields = z
+  .object({
+    hp: value,
+    maxHp: value,
+    temp: value,
+    ac: value,
+    speed: value,
+    dex: value,
+    bonus: value,
+    tie: value,
+    mode: z.enum(["normal", "advantage", "disadvantage"]),
+    conditions: z.string().max(250),
+    concentration: z.boolean(),
+    success: z.number().int().min(0).max(3),
+    failure: z.number().int().min(0).max(3),
+    notes: z.string().max(4000),
+    party: z.boolean(),
+  })
+  .partial();
+export type Stats = z.infer<typeof fields>;
+export type Unit = {
+  manual: Stats;
+  initiative?: number;
+  excluded?: boolean;
+  hidden?: boolean;
+  base?: Stats;
+};
+type Roll = {
+  id: string;
+  who: string;
+  author: string;
+  label: string;
+  formula: string;
+  detail: string;
+  total: number;
+  scope: string;
+  token?: string;
+};
+export type Battle = {
+  units: Record<string, Unit>;
+  round: number;
+  active: string;
+  log: Roll[];
+};
+export type Entry = {
+  id: string;
+  name: string;
+  initiative?: number;
+  stats?: Stats;
+  overrides?: string[];
+  excluded?: boolean;
+  hidden?: boolean;
+};
+export type Tracker = {
+  entries: Entry[];
+  round: number;
+  active: string;
+  log: Roll[];
+};
+export function fresh(): Battle {
+  return { units: {}, round: 0, active: "", log: [] };
+}
+type Actor = { id: string; dm: boolean; name: string };
+export function roll(
+  input: string,
+  mode = "normal",
+  critical = false,
+  die = (n: number) => randomInt(1, n + 1),
+) {
+  const src = input.replace(/\s/g, "").toLowerCase();
+  if (
+    !/^[+-]?(?:\d{0,3}d\d{1,4}|\d{1,5})(?:[+-](?:\d{0,3}d\d{1,4}|\d{1,5})){0,11}$/.test(
+      src,
+    )
+  )
+    throw Error("Invalid formula");
+  let total = 0,
+    budget = 150;
+  const detail = src
+    .match(/[+-]?[^+-]+/g)!
+    .map((term) => {
+      const sign = term.startsWith("-") ? -1 : 1;
+      const [count, sides] = term.replace(/^[+-]/, "").split("d");
+      if (!sides) {
+        total += Number(term);
+        return term;
+      }
+      const n = Number(count || 1) * (critical ? 2 : 1),
+        faces = Number(sides);
+      if (n < 1 || faces < 2 || (budget -= n) < 0) throw Error("Dice limits");
+      const dice = Array.from({ length: n }, () => die(faces));
+      const pick = faces === 20 && n === 1 && mode !== "normal";
+      if (pick) dice.push(die(faces));
+      total +=
+        sign *
+        (pick
+          ? mode === "advantage"
+            ? Math.max(...dice)
+            : Math.min(...dice)
+          : dice.reduce((x, y) => x + y, 0));
+      return (sign < 0 ? "−" : "+") + "[" + dice.join(", ") + "]";
+    })
+    .join(" ");
+  return {
+    formula:
+      src +
+      (critical ? " ×2 dice" : "") +
+      (mode === "normal" ? "" : " " + mode),
+    total,
+    detail,
+  };
+}
+export function available(s: Scene, t: Token, cells?: Set<string>) {
+  return !s.battle?.units[t.id]?.hidden && visible(s, t, cells);
+}
+function controls(t: Token, u: Actor) {
+  return u.dm || (t.controller || t.owner) === u.id;
+}
+function entries(s: Scene, chars: Character[]): Entry[] {
+  const b = s.battle;
+  return s.tokens
+    .map((t) => {
+      const c = chars.find((c) => c.asset === t.asset),
+        a = b?.units[t.id];
+      const stats: Stats = {
+        party: !!c || t.owner !== "dm",
+        ...(c
+          ? {
+              hp: c.hp,
+              maxHp: c.maxHp,
+              ac: c.ac,
+              speed: c.speed,
+              dex: c.scores.DEX,
+              bonus: c.initiative,
+            }
+          : {}),
+        ...a?.base,
+        ...a?.manual,
+      };
+      stats.bonus ??= Math.floor(((stats.dex ?? 10) - 10) / 2);
+      return {
+        id: t.id,
+        name: t.name,
+        initiative: a?.initiative,
+        stats,
+        hidden: a?.hidden,
+        overrides: Object.keys(a?.manual || {}),
+        excluded: a?.excluded,
+      };
+    })
+    .sort(
+      (a, b) =>
+        Number(!!a.excluded) - Number(!!b.excluded) ||
+        (b.initiative ?? -Infinity) - (a.initiative ?? -Infinity) ||
+        (b.stats?.tie || 0) - (a.stats?.tie || 0) ||
+        (b.stats?.bonus || 0) - (a.stats?.bonus || 0) ||
+        (b.stats?.dex ?? 10) - (a.stats?.dex ?? 10) ||
+        a.name.localeCompare(b.name, undefined, { numeric: true }) ||
+        a.id.localeCompare(b.id),
+    );
+}
+export function tracker(
+  s: Scene,
+  chars: Character[],
+  tokens: Token[],
+  u: Actor,
+): Tracker {
+  const b = s.battle || fresh(),
+    allowed = new Map(tokens.map((t) => [t.id, t]));
+  const list = entries(s, chars)
+    .filter((e) => allowed.has(e.id) && (u.dm || !e.excluded))
+    .map((e) =>
+      controls(allowed.get(e.id)!, u)
+        ? e
+        : { id: e.id, name: e.name, initiative: e.initiative },
+    );
+  return {
+    entries: list,
+    round: b.round,
+    active: allowed.has(b.active) ? b.active : "",
+    log: b.log.filter(
+      (l) =>
+        (!l.token || allowed.has(l.token)) &&
+        (l.scope === "public" ||
+          l.author === u.id ||
+          (l.scope === "dm" && u.dm)),
+    ),
+  };
+}
+function requireAccess(ok: unknown): asserts ok {
+  if (!ok)
+    throw Object.assign(Error("Combat action unavailable"), {
+      statusCode: 403,
+    });
+}
+const mode = z.enum(["normal", "advantage", "disadvantage"]);
+export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
+  const b = (s.battle ??= fresh()),
+    all = entries(s, chars),
+    order = all.filter((e) => !e.excluded && e.initiative !== undefined);
+  const unit = (id: string) => (b.units[id] ??= { manual: {} });
+  const t = s.tokens.find((t) => t.id === d.id);
+  const write = (
+    label: string,
+    formula: string,
+    m: string,
+    scope: string,
+    id?: string,
+    crit = false,
+  ) => {
+    const result = {
+      ...roll(formula, m, crit),
+      id: randomUUID(),
+      label,
+      scope,
+      token: id,
+      author: u.id,
+      who: u.name,
+    };
+    b.log = [result, ...b.log.slice(0, 99)];
+    return result.total;
+  };
+  const authorized = t && (u.dm || available(s, t)) && controls(t, u);
+  if (d.op === "roll") {
+    requireAccess(!d.id || authorized);
+    write(
+      z
+        .string()
+        .max(80)
+        .parse(d.label || "Dice"),
+      z.string().max(100).parse(d.formula),
+      mode.parse(d.mode),
+      z.enum(["public", "private", "dm"]).parse(d.scope),
+      t?.id,
+      d.critical === true,
+    );
+  } else if (d.op === "initiative") {
+    const group = z.enum(["all", "creatures", "missing", "one"]).parse(d.group);
+    requireAccess(group === "one" ? authorized : u.dm);
+    for (const e of all) {
+      if (
+        e.excluded ||
+        (group === "one" && e.id !== d.id) ||
+        (group === "creatures" && e.stats?.party) ||
+        (group === "missing" && e.initiative !== undefined)
+      )
+        continue;
+      const bonus = e.stats?.bonus || 0;
+      unit(e.id).initiative = write(
+        e.name + " · Initiative",
+        "1d20" + (bonus < 0 ? "" : "+") + bonus,
+        e.stats?.mode || "normal",
+        "public",
+        e.id,
+      );
+    }
+  } else if (d.op === "field") {
+    requireAccess(authorized && t);
+    const k = z
+      .enum(Object.keys(fields.shape) as [string, ...string[]])
+      .parse(d.key);
+    requireAccess(u.dm || !["tie", "party"].includes(k));
+    if (d.value === null) delete unit(t.id).manual[k as keyof Stats];
+    else Object.assign(unit(t.id).manual, fields.parse({ [k]: d.value }));
+  } else if (d.op === "set") {
+    requireAccess(authorized && t);
+    unit(t.id).initiative = d.value === null ? undefined : value.parse(d.value);
+  } else {
+    requireAccess(u.dm);
+    switch (d.op) {
+      case "hide":
+      case "exclude": {
+        requireAccess(t);
+        const key = d.op === "hide" ? "hidden" : "excluded";
+        unit(t.id)[key] = !unit(t.id)[key];
+        break;
+      }
+      case "reset":
+        for (const a of Object.values(b.units)) delete a.initiative;
+      case "end":
+        b.round = 0;
+        b.active = "";
+        break;
+      case "start":
+        requireAccess(order.length);
+        b.active = order[0].id;
+        b.round = 1;
+        break;
+      case "prev":
+      case "next": {
+        requireAccess(b.round && order.length);
+        const i =
+          order.findIndex((e) => e.id === b.active) +
+          (d.op === "next" ? 1 : -1);
+        if (i < 0 && b.round === 1) return;
+        b.round += i < 0 ? -1 : i >= order.length ? 1 : 0;
+        b.active = order[(i + order.length) % order.length].id;
+        break;
+      }
+      default:
+        requireAccess(false);
+    }
+  }
+}
+export function reconcile(s: Scene, chars: Character[]) {
+  const b = s.battle;
+  if (!b?.active) return;
+  const order = entries(s, chars).filter(
+    (e) => !e.excluded && e.initiative !== undefined,
+  );
+  if (!order.some((e) => e.id === b.active)) b.active = order[0]?.id || "";
+  if (!b.active) b.round = 0;
+}
