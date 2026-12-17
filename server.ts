@@ -1,4 +1,11 @@
-import { combat, tracker, reconcile, available } from "./combat.ts";
+import {
+  template,
+  fresh,
+  combat,
+  tracker,
+  reconcile,
+  available,
+} from "./combat.ts";
 import { testPlayers } from "./probe.ts";
 import { HomeHost } from "./host.ts";
 import { createReadStream } from "node:fs";
@@ -44,6 +51,8 @@ raw.exec(
 );
 const db = drizzle(raw);
 type Room = {
+  collection?: import("./combat.ts").Template[];
+  legacy?: boolean;
   campaign?: string;
   characters?: Character[];
   id: string;
@@ -756,6 +765,8 @@ function broadcast(id: string) {
       invite: u.dm ? r.invite : "",
       assets,
       scenes: u.dm ? r.scenes.map(({ name, id }) => ({ name, id })) : [],
+      collection: u.dm ? r.collection : undefined,
+      legacy: r.legacy,
       tracker: tracker(s, r.characters || [], tokens, u),
       scene: {
         ...s,
@@ -829,6 +840,8 @@ io.on("connection", (sock) => {
       }
       const stack = changes(s);
       const before = [
+        "prepare",
+        "deploy",
         "place",
         "drop",
         "edit",
@@ -982,6 +995,81 @@ io.on("connection", (sock) => {
       } else {
         check(dm);
         switch (d.type) {
+          case "edition":
+            r.legacy = !!d.legacy;
+            break;
+          case "saveUnit": {
+            const spec = template.parse(d.unit);
+            check(
+              spec.asset &&
+                r.assets.some(
+                  (a) => a.id === spec.asset && !a.map && a.owner === "dm",
+                ),
+            );
+            const list = (r.collection ??= []);
+            check(list.length < 200);
+            list.push(spec);
+            break;
+          }
+          case "forget":
+            r.collection = r.collection?.filter((a) => a.asset !== d.asset);
+            break;
+          case "prepare":
+          case "deploy": {
+            const rows =
+              d.type === "prepare"
+                ? z
+                    .array(z.object({ name: label, x: num, y: num }))
+                    .min(1)
+                    .max(100)
+                    .parse(d.rows)
+                    .map((row) => ({
+                      ...row,
+                      spec: r.collection?.find((a) => a.name === row.name),
+                    }))
+                : Array.from(
+                    { length: z.number().int().min(1).max(30).parse(d.count) },
+                    (_, i) => {
+                      const spec = r.collection?.find(
+                          (a) => a.asset === d.asset,
+                        ),
+                        p = point.parse(d),
+                        size = spec?.size || 1;
+                      return {
+                        spec,
+                        x: p.x + (i % 5) * size,
+                        y: p.y + Math.floor(i / 5) * size,
+                      };
+                    },
+                  );
+            check(
+              rows.every((row) => row.spec?.asset && inside(row)),
+              "Check unit names and map positions",
+            );
+            const b = (s.battle ??= fresh());
+            for (const [i, row] of rows.entries()) {
+              const spec = row.spec!,
+                id = uid();
+              s.tokens.push({
+                id,
+                x: row.x,
+                y: row.y,
+                name: spec.name + (rows.length > 1 ? " " + (i + 1) : ""),
+                asset: spec.asset!,
+                angle: 0,
+                locked: false,
+                owner: u.id,
+                size: spec.size,
+                showLabel: true,
+              });
+              b.units[id] = {
+                manual: {},
+                base: spec.base,
+                hidden: d.type === "prepare" || !!d.hidden,
+              };
+            }
+            break;
+          }
           case "folder": {
             const a = get(d.asset, !!d.map);
             a.folder = z.string().trim().max(48).parse(d.folder);

@@ -121,6 +121,25 @@ export function CombatPanel({
       {entry && a && (
         <div key={entry.id} className="unitcard">
           <h3>{entry.name}</h3>
+          {a.notes && (
+            <details open>
+              <summary>Actions &amp; statistics</summary>
+              <div style={{ whiteSpace: "pre-wrap" }}>
+                {a.notes.split(/(\[[0-9d+ \-]+\])/gi).map((part, i) =>
+                  i % 2 ? (
+                    <button
+                      key={i}
+                      onClick={() => dice(part.slice(1, -1), entry.name)}
+                    >
+                      {part.slice(1, -1)}
+                    </button>
+                  ) : (
+                    part
+                  ),
+                )}
+              </div>
+            </details>
+          )}
           <div className="cluster">
             <NumberField
               label="Initiative"

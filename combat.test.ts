@@ -71,3 +71,19 @@ test("initiative, ownership, ties, turn order and hidden combatants", () => {
   run("reset");
   assert.ok(view().entries.every((e) => e.initiative === undefined));
 });
+import { creature, difficulty } from "./bestiary.ts";
+test("bestiary preserves rolls, CR and starting statistics", () => {
+  const wolf = creature({
+    name: "Test",
+    source: "TEST",
+    ac: [12],
+    size: ["M"],
+    dex: 14,
+    hp: { average: 9 },
+    cr: "1/4",
+    action: [{ name: "Bite", entries: ["{@hit 4} {@damage 2d6 + 2}"] }],
+  });
+  assert.equal(wolf.base.hp, 9);
+  assert.match(wolf.base.notes!, /\[1d20\+4\]/);
+  assert.match(difficulty([1], ["1/4"]), /^50 XP/);
+});

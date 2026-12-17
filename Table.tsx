@@ -1,3 +1,4 @@
+import { Creatures } from "./Creatures";
 import { CombatPanel } from "./CombatPanel";
 import { BeyondPanel } from "./Beyond";
 import React, { useEffect, useRef, useState } from "react";
@@ -133,6 +134,11 @@ function Board({
     [query, search] = useState(""),
     [folder, setFolder] = useState("*"),
     [sel, S] = useState(""),
+    [deploy, setDeploy] = useState<{
+      key: string;
+      count: number;
+      hidden: boolean;
+    }>(),
     [asset, A] = useState(""),
     [temp, D] = useState<Token | null>(null),
     [ps, L] = useState<Point[]>([]),
@@ -220,6 +226,7 @@ function Board({
     menuAt(null);
     S("");
     A("");
+    setDeploy(undefined);
     T(k);
     L([]);
     D(null);
@@ -290,8 +297,16 @@ function Board({
   }
   const pos = (p: Point, size = 1) => (mag ? snap(p, size) : p);
   function place(id: string, p: Point) {
-    send("place", { asset: id, ...pos({ x: p.x - 0.5, y: p.y - 0.5 }) });
+    if (deploy?.key === id) {
+      send("deploy", {
+        asset: id,
+        ...deploy,
+        ...pos({ x: p.x - 0.5, y: p.y - 0.5 }),
+      });
+      setDeploy(undefined);
+    } else send("place", { asset: id, ...pos({ x: p.x - 0.5, y: p.y - 0.5 }) });
     A("");
+    setDeploy(undefined);
   }
   function fog(points: Point[]) {
     if (points.some((p) => Math.abs(p.x) > 300 || Math.abs(p.y) > 300)) {
@@ -822,6 +837,7 @@ function Board({
                 onClick={() => {
                   T("Select");
                   A("");
+                  setDeploy(undefined);
                   setMulti(!multi);
                 }}
               >
@@ -1233,10 +1249,12 @@ function Board({
         )}
       </div>
       {panel && !watch && (
-        <aside className={tab === "Combat" ? "fighting" : ""}>
+        <aside
+          className={["Combat", "Creatures"].includes(tab) ? "fighting" : ""}
+        >
           <div className="row">
             {(dm
-              ? ["Tokens", "Maps", "Scenes", "Party", "Combat"]
+              ? ["Tokens", "Maps", "Scenes", "Party", "Combat", "Creatures"]
               : v.characters?.length
                 ? ["Character", "Tokens", "Party", "Combat"]
                 : ["Tokens", "Party", "Combat"]
@@ -1253,7 +1271,19 @@ function Board({
               <X />
             </button>
           </div>
-          {tab === "Combat" ? (
+          {tab === "Creatures" ? (
+            <Creatures
+              v={v}
+              room={room}
+              send={send}
+              place={(key, count, hidden) => {
+                mode("Select");
+                A(key);
+                setDeploy({ key, count, hidden });
+                P(false);
+              }}
+            />
+          ) : tab === "Combat" ? (
             <CombatPanel v={v} send={send} selected={sel} />
           ) : tab === "Character" ? (
             <BeyondPanel

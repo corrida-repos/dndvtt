@@ -18,10 +18,19 @@ const fields = z
     concentration: z.boolean(),
     success: z.number().int().min(0).max(3),
     failure: z.number().int().min(0).max(3),
-    notes: z.string().max(4000),
+    cr: z.string().max(10),
+    notes: z.string().max(12000),
     party: z.boolean(),
   })
   .partial();
+export const template = z.object({
+  name: z.string().trim().min(1).max(64),
+  base: fields,
+  size: z.number().min(0.5).max(4),
+  asset: z.string().optional(),
+  source: z.string().max(64).optional(),
+});
+export type Template = z.infer<typeof template>;
 export type Stats = z.infer<typeof fields>;
 export type Unit = {
   manual: Stats;

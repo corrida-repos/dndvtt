@@ -43,6 +43,8 @@ export type Scene = {
   revision: string;
 };
 export type View = {
+  collection?: import("./combat.ts").Template[];
+  legacy?: boolean;
   tracker: import("./combat.ts").Tracker;
   characters?: Character[];
   campaign?: string;
