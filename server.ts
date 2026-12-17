@@ -1,3 +1,4 @@
+import { HomeHost } from "./host.ts";
 import { createReadStream } from "node:fs";
 import { backup } from "./backups.ts";
 import Fastify from "fastify";
@@ -65,7 +66,8 @@ function save(body: Room) {
     .run();
   rooms.set(body.id, body);
 }
-const password = env.DM_PASSWORD;
+const home = env.WAYSTONE_HOME === "1" ? new HomeHost() : null;
+const password = env.DM_PASSWORD || (home ? uid() : undefined);
 if (!password || password.length < 12)
   throw Error("Set DM_PASSWORD to at least 12 characters");
 const hash = await argon.hash(password);
@@ -97,7 +99,7 @@ function issue(reply: any, u: User) {
   reply.setCookie("sid", key, {
     httpOnly: true,
     sameSite: "lax",
-    secure: !!env.PUBLIC_URL,
+    secure: home ? !u.dm : !!env.PUBLIC_URL,
     path: "/",
     maxAge: ttl,
   });
@@ -135,7 +137,16 @@ function origin(headers: any) {
   );
 }
 app.addHook("onRequest", async (req, reply) => {
-  check(origin(req.headers));
+  if (home) {
+    check(home.allowed(req.raw));
+    if (home.player(req.raw)) {
+      check(!session(req.cookies.sid)?.dm);
+      if (req.url === "/")
+        return reply
+          .type("text/plain")
+          .send("Open the full room invitation from your DM.");
+    }
+  } else check(origin(req.headers));
   reply
     .header("X-Content-Type-Options", "nosniff")
     .header("Referrer-Policy", "no-referrer")
@@ -147,7 +158,32 @@ app.get("/api/me", (req) => {
   return u ? { name: u.name, dm: u.dm, room: u.room } : null;
 });
 const restricted = { config: { rateLimit: { max: 10, timeWindow: 60000 } } };
+const dmUser: User = {
+  dm: true,
+  id: "dm",
+  name: "Dungeon Master",
+  room: "",
+  invite: "",
+};
+if (home)
+  app.get("/host/:token", async (req, reply) => {
+    check(
+      !home.player(req.raw) && home.redeem((req.params as any).token),
+      "This private link expired. Press Enter in the Waystone window.",
+    );
+    issue(reply, dmUser);
+    return reply.redirect("/");
+  });
+app.get("/api/hosting", (req) => {
+  check(session(req.cookies.sid)?.dm);
+  return { home: !!home, origin: home?.inviteOrigin || "" };
+});
 app.post("/api/login", restricted, async (req, reply) => {
+  check(!home?.player(req.raw), "Use your DM's room invitation");
+  check(
+    !home || env.DM_PASSWORD,
+    "Press Enter in the Waystone window to sign in",
+  );
   check(
     await argon.verify(
       hash,
@@ -158,13 +194,7 @@ app.post("/api/login", restricted, async (req, reply) => {
     ),
     "Incorrect password",
   );
-  return issue(reply, {
-    dm: true,
-    id: "dm",
-    name: "Dungeon Master",
-    room: "",
-    invite: "",
-  });
+  return issue(reply, dmUser);
 });
 app.post("/api/join", restricted, async (req, reply) => {
   const { invite, name } = req.body as any,
@@ -371,7 +401,8 @@ app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
 });
 const io = new Server(app.server, {
   maxHttpBufferSize: 500000,
-  allowRequest: (req, done) => done(null, origin(req.headers)),
+  allowRequest: (req, done) =>
+    done(null, home ? home.allowed(req) : origin(req.headers)),
 });
 function members(id: string) {
   return [...io.sockets.sockets.values()].filter((s) => s.data.room === id);
@@ -423,7 +454,12 @@ io.on("connection", (sock) => {
   const u = session(sid),
     room = sock.handshake.auth.room,
     r = rooms.get(room);
-  if (!u || !r || (!u.dm && u.room !== room)) {
+  if (
+    !u ||
+    !r ||
+    (u.dm && home?.player(sock.request)) ||
+    (!u.dm && u.room !== room)
+  ) {
     sock.disconnect();
     return;
   }
@@ -647,8 +683,12 @@ app.setNotFoundHandler((req, reply) =>
     ? reply.code(404).send({})
     : reply.sendFile("index.html"),
 );
-await app.listen({ port: Number(env.PORT || 3000), host: "0.0.0.0" });
-if (env.PUBLIC_URL || env.BACKUP_DIR) {
+await app.listen({
+  port: Number(env.PORT || 3000),
+  host: home ? "127.0.0.1" : "0.0.0.0",
+});
+if (home) await home.start(app.server);
+if (home || env.PUBLIC_URL || env.BACKUP_DIR) {
   let running = false;
   const daily = async () => {
     if (running) return;

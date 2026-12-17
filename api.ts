@@ -17,7 +17,20 @@ export async function api(path: string, body?: any) {
   return result;
 }
 export async function invite(key: string) {
-  const url = location.origin + "/join/" + key;
+  let hosting;
+  try {
+    hosting = await api("hosting");
+  } catch {
+    alert("Could not check the player link. Please try again.");
+    return;
+  }
+  if (hosting.home && !hosting.origin) {
+    alert(
+      "The player tunnel is offline or still connecting. Check the Waystone window and try again.",
+    );
+    return;
+  }
+  const url = (hosting.origin || location.origin) + "/join/" + key;
   try {
     await navigator.clipboard.writeText(url);
     alert("Invite link copied");

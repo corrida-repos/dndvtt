@@ -2,6 +2,24 @@
 
 A personal virtual tabletop for one DM and invited players. The server persists rooms, scene state and artwork in a local data directory. Players connect over WebSockets and need no account.
 
+## Default setup for this project
+
+Waystone is for one DM who always hosts on their own computer. Keep DM controls local, store campaigns on that computer and support remote guests by invitation. The default Windows release uses a free Cloudflare Quick Tunnel. The developer server and VPS setup below are optional.
+
+### Windows x64
+
+Extract the entire release ZIP, then double-click **Start Waystone.cmd**. No separate Node, Cloudflare account or domain is needed. The launcher opens the browser using a private, one-use link. Press Enter in the launcher to sign in again. Anyone with access to that launcher can act as DM. Protect your Windows account.
+
+When the terminal reports **Player tunnel online**, click **Invite** in the room. Send only the full room invitation. Anyone with that link can join. A new hostname is allocated on each start. Rotate an invitation to revoke the existing room secret. Type Q and Enter to shut down. Keep the computer awake for guests. You can work locally if the tunnel fails. [Cloudflare Quick Tunnels](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/do-more-with-tunnels/trycloudflare/) are intended for testing and have no uptime guarantee.
+
+The dashboard listens on 127.0.0.1 port 3377. A second loopback port receives traffic from cloudflared and rejects DM sessions. Player traffic passes through Cloudflare. The private dashboard uses a local session cookie. The player browser receives a secure cookie for the current tunnel hostname.
+
+Data and backups live under `%LOCALAPPDATA%\Waystone` across upgrades. Stop the launcher before copying data. Preserve existing files before restoring a snapshot. Replace the data directory with a copy of a dated backup folder and relaunch. Keep an off-device copy. Each daily backup contains copies of all referenced assets. See the upload limits below.
+
+### Build a Windows release
+
+On Linux with Node 24, npm, curl, zip and unzip installed, run `npm ci`, then `bash package-windows.sh`. This builds the client, assembles Windows x64 dependencies and verifies the pinned Node and cloudflared downloads against SHA-256 checksums. The resulting ZIP excludes campaign data and credentials. Build staging folders are under data/portable-*. The Windows command file requires the packaged files to be present.
+
 ## Run locally
 
 Use Node 24, npm, and a current browser. From the repository directory run these commands once.

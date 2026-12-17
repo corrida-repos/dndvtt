@@ -1,0 +1,28 @@
+WAYSTONE | Windows 10/11 x64
+
+1. Extract the entire ZIP into a folder on your PC. Keep the files together.
+2. Double-click Start Waystone.cmd. Keep its window open while playing.
+   The dashboard opens in your browser. Press Enter in the launcher to reopen
+   it. Keep the private one-use dashboard link to yourself.
+3. Create or open a room. When the launcher says Player tunnel online, use
+   Invite inside your room and send the full copied link to your players.
+   Players enter a name. They need no installation or account.
+4. Type Q and press Enter in the launcher to stop. After a restart send a
+   fresh invitation. The free Cloudflare address changes each time.
+
+Keep your PC awake and online. Cloudflare carries the player traffic.
+Quick Tunnels have no uptime guarantee. You can still prepare maps offline.
+If Cloudflare cannot connect, check your connection and firewall, then restart.
+No port forwarding is required. Only people you trust should get the link.
+Rotate the invite on the dashboard to disconnect guests and revoke the link.
+
+Campaigns and daily backups are stored outside this folder. Paste this path
+into File Explorer to find them:
+
+%LOCALAPPDATA%\Waystone
+
+Copy this folder to another drive periodically with Waystone stopped.
+To update, stop Waystone and unzip the newer version into a fresh folder.
+Running under the same Windows account loads your saved campaigns.
+The default storage limit is 2048 MiB. You can set the STORAGE_MB environment
+variable to increase it. Keep space for seven daily backup copies.

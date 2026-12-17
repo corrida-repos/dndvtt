@@ -5,3 +5,5 @@ data
 backups
 .env*
 *.log
+
+/Waystone-Windows-x64.zip
