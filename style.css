@@ -519,3 +519,147 @@ label.upload.primary {
   overflow-wrap: anywhere;
   max-width: 230px;
 }
+
+/* Shared touch controls and the compact player layout. */
+.guest input,
+.player select {
+  font-size: 16px;
+}
+.player .area {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+.player .board img {
+  -webkit-user-drag: none;
+}
+@media (pointer: coarse) {
+  .player button,
+  .player label.upload {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .player nav button {
+    height: 44px;
+  }
+  .player button svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (max-width: 960px), (max-height: 500px) {
+  .table aside {
+    position: absolute;
+    inset: 60px 0 0 auto;
+    z-index: 6;
+    max-width: 100%;
+    overscroll-behavior: contain;
+  }
+  .player .sceneName {
+    display: none;
+  }
+  .player header {
+    padding: 0 8px;
+  }
+  .player header .row {
+    flex-wrap: nowrap;
+  }
+  .player header strong {
+    max-width: 36vw;
+  }
+  .player nav {
+    display: flex;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 6px;
+    padding: 4px;
+  }
+  .player nav button {
+    width: 44px;
+    height: 44px;
+  }
+  .player .bottom {
+    bottom: 6px;
+    padding: 4px;
+    gap: 0;
+  }
+  .player .options {
+    top: 64px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 12px);
+    max-height: 42%;
+    padding: 4px 44px 4px 6px;
+  }
+  .player .options .row {
+    justify-content: center;
+  }
+  .player .area {
+    inset: 62px 0;
+  }
+  .player .toast {
+    max-width: 90vw;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .guest.login {
+    display: grid;
+    grid-template-columns: 35% 65%;
+  }
+  .guest .art {
+    height: 100%;
+    min-height: 100dvh;
+  }
+  .guest .brand {
+    font-size: 16px;
+    left: 4%;
+  }
+  .guest .entry {
+    min-height: 100dvh;
+    padding: 14px 20px;
+  }
+  .guest .entry small,
+  .guest .sigil,
+  .guest .caption {
+    display: none;
+  }
+  .guest .entry label {
+    margin: 12px 0 6px;
+  }
+  .guest .entry .primary {
+    margin-top: 12px;
+  }
+  .player {
+    grid-template-rows: 48px 1fr;
+  }
+  .player aside {
+    top: 48px;
+  }
+  .player nav,
+  .player .bottom {
+    flex-direction: column;
+    left: 5px;
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+    max-height: 100%;
+    overflow: auto;
+  }
+  .player nav button,
+  .player .bottom button {
+    min-height: 36px;
+    height: clamp(36px, 14dvh, 44px);
+    flex-shrink: 0;
+  }
+  .player .bottom {
+    left: auto;
+    right: 5px;
+  }
+  .player .area {
+    inset: 0 64px;
+  }
+  .player .options {
+    top: 4px;
+    max-width: calc(100% - 136px);
+  }
+}

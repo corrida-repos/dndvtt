@@ -75,6 +75,8 @@ function line(shape: string, ps: Point[]) {
     />
   );
 }
+const compact = () =>
+  matchMedia("(max-width: 960px), (max-height: 500px)").matches;
 function Board({
   room,
   v,
@@ -99,7 +101,7 @@ function Board({
   const [menu, menuAt] = useState<Point | null>(null),
     hold = useRef<any>(null);
   const [cam, C] = useState({ ...zero, z: 1 }),
-    [panel, P] = useState(innerWidth > 750),
+    [panel, P] = useState(!compact()),
     [tab, B] = useState("Tokens"),
     [tool, T] = useState("Select"),
     [grid, G] = useState(true),
@@ -142,15 +144,19 @@ function Board({
     };
   }
   function fit() {
+    if (!area.current) return;
     const p = center(),
       z = 0.94 * Math.min((2 * p.x) / s.w, (2 * p.y) / s.h);
     C({ z, x: p.x - (s.w * z) / 2, y: p.y - (s.h * z) / 2 });
   }
   useEffect(() => {
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  }, [panel]);
+    const observer = new ResizeObserver(fit);
+    observer.observe(area.current!);
+    return () => {
+      observer.disconnect();
+      clearTimeout(hold.current);
+    };
+  }, []);
   function zoom(f: number, p = center()) {
     const z = Math.max(0.025, Math.min(16, cam.z * f));
     C({ z, x: p.x - image(p).x * z, y: p.y - image(p).y * z });
@@ -197,6 +203,12 @@ function Board({
     if (touch.current.size > 1) {
       drag.current = null;
       D(null);
+      const [a, b] = [...touch.current.values()];
+      pinch.current = {
+        base: cam.z,
+        length: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+        anchor: image({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }),
+      };
       return;
     }
     const el = (e.target as HTMLElement).closest(
@@ -221,13 +233,16 @@ function Board({
     }
     const pan = tool === "Pan" || e.button === 1 || (e.button === 2 && !tok);
     if (!pan) {
-      if (asset) return place(asset, p);
+      if (asset) {
+        drag.current = { asset };
+        return;
+      }
       if (tool === "Align") {
         L(ps.length === 1 ? [...ps, image(a)] : [image(a)]);
         return;
       }
       if (tool === "Ping") {
-        send("ping", p);
+        drag.current = { ping: true };
         return;
       }
       if (tool === "Erase") {
@@ -263,12 +278,21 @@ function Board({
     if (touch.current.size === 2) {
       const [a, b] = [...touch.current.values()],
         len = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinch.current)
-        zoom(len / pinch.current, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-      pinch.current = len;
+      const start = pinch.current;
+      if (start) {
+        const z = Math.max(
+          0.025,
+          Math.min(16, (start.base * len) / start.length),
+        );
+        C({
+          z,
+          x: (a.x + b.x) / 2 - start.anchor.x * z,
+          y: (a.y + b.y) / 2 - start.anchor.y * z,
+        });
+      }
       return;
     }
-    if (!d) return;
+    if (!d || d.asset || d.ping) return;
     if (d.cam && Math.hypot(a.x - d.a.x, a.y - d.a.y) > 6)
       clearTimeout(hold.current);
     if (d.cam)
@@ -304,6 +328,8 @@ function Board({
     drag.current = null;
     D(null);
     if (!d || e.type === "pointercancel") return;
+    if (d.asset) return place(d.asset, world(local(e)));
+    if (d.ping) return send("ping", world(local(e)));
     if (d.next) send("drop", d.next);
     if (d.points && tool === "Draw") {
       send("draw", { points: d.points, color, width, shape });
@@ -325,7 +351,7 @@ function Board({
       else {
         mode("Select");
         A(a.id);
-        notify("Click the map to place your token");
+        if (compact()) P(false);
       }
     } catch (e: any) {
       notify(e.message);
@@ -352,7 +378,7 @@ function Board({
     [s.cells],
   );
   return (
-    <main className="table">
+    <main className={dm ? "table" : "table player"}>
       <header>
         <div className="row">
           {dm && (
@@ -389,7 +415,15 @@ function Board({
               Leave
             </button>
           )}
-          <button title="Library" onClick={() => P(!panel)}>
+          <button
+            title="Library"
+            aria-label="Token library"
+            aria-expanded={panel}
+            onClick={() => {
+              if (!panel) B("Tokens");
+              P(!panel);
+            }}
+          >
             <PanelRight />
           </button>
         </div>
@@ -552,6 +586,8 @@ function Board({
                 key={k}
                 className={tool === k ? "on" : ""}
                 title={k}
+                aria-label={k}
+                aria-pressed={tool === k}
                 onClick={() => mode(k)}
               >
                 <I />
@@ -841,7 +877,7 @@ function Board({
                 </button>
               ),
             )}
-            <button onClick={() => P(false)}>
+            <button aria-label="Close library" onClick={() => P(false)}>
               <X />
             </button>
           </div>
@@ -938,7 +974,7 @@ function Board({
                           mode("Select");
                           A(a.id);
                         }
-                        if (innerWidth < 750) P(false);
+                        if (compact()) P(false);
                       }}
                     >
                       <img draggable={false} src={img(a.id)} />

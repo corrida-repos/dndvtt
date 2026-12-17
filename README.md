@@ -33,6 +33,10 @@ npm start
 
 Open http://localhost:3000 and use the password in `.env`. Keep that file private. Rebuild after frontend changes. Override PORT or DATA_DIR as needed. Local HTTP is intended for testing. Use HTTPS for remote sessions.
 
+## Players on laptops, tablets and phones
+
+Everyone opens the same full HTTPS invitation in a current browser, allows cookies and enters a display name. No app, account or local network is required for players. Use the mouse wheel or pinch to zoom, drag empty space to pan and drag unlocked tokens to move them. The top-right library button opens the token picker on smaller screens. After uploading or choosing a token, tap the map to place it. On a phone, turn sideways for a wider map. The DM must keep the launcher running.
+
 ## Play
 
 1. Create a room. Open **Maps**, select whether to start covered and upload PNG, JPEG or WebP artwork. Each upload opens a private scene. Click an existing map to reuse it. **Scenes** lets you revisit prepared encounters.

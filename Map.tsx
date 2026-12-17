@@ -1,12 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 export function Tiles({ src, w, h }: { src: string; w: number; h: number }) {
   const host = useRef<HTMLDivElement>(null);
-  const [fallback, set] = useState(false);
+  const [fallback, set] = useState(
+    () => matchMedia("(pointer: coarse)").matches || w * h > 16000000,
+  );
   const tiles: { x: number; y: number; url: string }[] = [];
   for (let x = 0; x < w; x += 1024)
     for (let y = 0; y < h; y += 1024)
       tiles.push({ x, y, url: src + "/" + x / 1024 + "/" + y / 1024 });
   useEffect(() => {
+    if (fallback) return;
     let dead = false,
       dispose = () => {};
     async function paint() {
@@ -51,14 +54,21 @@ export function Tiles({ src, w, h }: { src: string; w: number; h: number }) {
       dead = true;
       dispose();
     };
-  }, [src]);
+  }, [src, fallback]);
   return fallback ? (
     <>
       {tiles.map((t) => (
         <img
           key={t.url}
           className="absolute"
-          style={{ left: t.x, top: t.y }}
+          alt=""
+          draggable={false}
+          style={{
+            left: t.x,
+            top: t.y,
+            maxWidth: "none",
+            pointerEvents: "none",
+          }}
           src={t.url}
         />
       ))}

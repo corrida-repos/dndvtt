@@ -26,3 +26,14 @@ To update, stop Waystone and unzip the newer version into a fresh folder.
 Running under the same Windows account loads your saved campaigns.
 The default storage limit is 2048 MiB. You can set the STORAGE_MB environment
 variable to increase it. Keep space for seven daily backup copies.
+
+PLAYERS | Laptop, tablet or phone
+
+Open the full room link in a current browser such as Chrome, Safari, Edge
+or Firefox. Allow cookies, enter a display name and choose Join room.
+Only the DM runs the launcher. Players can use a different network.
+
+On touchscreens, pinch to zoom and slide on the empty map to pan.
+Drag an unlocked token to move it. Tap the library at the top right
+to upload a token, then tap the map to place it. Rotate your device
+to switch layouts. If an old link fails, ask for the latest room link.

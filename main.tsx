@@ -49,7 +49,7 @@ function Login({ onLogin }: { onLogin: (user: Viewer) => void }) {
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
   return (
-    <main className="login">
+    <main className={join ? "login guest" : "login"}>
       <section className="art">
         <Landscape />
         <Brand />

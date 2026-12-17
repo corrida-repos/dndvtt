@@ -74,9 +74,10 @@ try {
       viewport: { width: 1024, height: 768 },
       hasTouch: true,
     });
+  const browserErrors: string[] = [];
   for (const p of [dm, pl]) {
     p.setDefaultTimeout(5000);
-    p.on("pageerror", console.error);
+    p.on("pageerror", (e) => browserErrors.push(e.message));
     p.on("response", (r) => {
       if (r.status() >= 400) console.log(r.status(), r.url());
     });
@@ -207,13 +208,103 @@ try {
   await dm.locator(".ping").waitFor();
   await pl.waitForTimeout(700);
   await pl.screenshot({ path: dir + "/board.png" });
+  // All device classes follow the same player link, without DM credentials.
+  for (const [width, height] of [
+    [1366, 768],
+    [768, 1024],
+    [390, 844],
+    [844, 390],
+    [320, 568],
+  ]) {
+    const mobile = width < 1000;
+    const device = await b.newPage({
+      viewport: { width, height },
+      hasTouch: mobile,
+      isMobile: mobile,
+    });
+    device.on("pageerror", (e) => browserErrors.push(e.message));
+    device.setDefaultTimeout(6000);
+    await device.goto(url + "/join/" + r.invite);
+    await device.locator("#value").fill("Guest " + width);
+    const join = device.getByText("Join room");
+    if (mobile) await join.tap();
+    else await join.click();
+    await device.locator(".piece").nth(1).waitFor();
+    if (mobile)
+      await device.locator('.board img[src*="/api/tile/"]').first().waitFor();
+    await device.screenshot({ path: dir + "/player-" + width + ".png" });
+    for (const button of await device
+      .locator("nav button,.bottom button,header button")
+      .all()) {
+      const box = (await button.boundingBox())!;
+      assert.ok(
+        box.x >= 0 &&
+          box.y >= 0 &&
+          box.x + box.width <= width &&
+          box.y + box.height <= height,
+        "clipped " + width + " " + (await button.getAttribute("title")),
+      );
+    }
+    if (width === 390) {
+      await device.locator("[title=Library]").tap();
+      await upload(device, "Ranger");
+      await device.getByText("Place token · Cancel").waitFor();
+      await device.locator("aside").waitFor({ state: "hidden" });
+      const input = await device.context().newCDPSession(device);
+      const gesture = async (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        xs: number[],
+        y: number,
+      ) =>
+        input.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: xs.map((x, id) => ({ x, y, id })),
+        });
+      await gesture("touchStart", [155, 235], 450);
+      await gesture("touchMove", [105, 285], 450);
+      await gesture("touchEnd", [], 450);
+      await device.waitForFunction(
+        () =>
+          document.querySelector(".board")!.getBoundingClientRect().width > 500,
+      );
+      assert.equal(await device.locator(".piece").count(), 2);
+      await device.touchscreen.tap(140, 480);
+      const ranger = device.locator(".piece[title=Ranger]");
+      await ranger.waitFor();
+      const box = (await ranger.boundingBox())!;
+      const start = box.x + box.width / 2;
+      await gesture("touchStart", [start], box.y + box.height / 2);
+      await gesture(
+        "touchMove",
+        [start + box.width * 3],
+        box.y + box.height / 2,
+      );
+      await gesture("touchEnd", [], 0);
+      await device.waitForFunction(
+        (x) =>
+          document
+            .querySelector(".piece[title=Ranger]")!
+            .getBoundingClientRect().x > x,
+        box.x + 2 * box.width,
+      );
+      await dm.locator(".piece[title=Ranger]").waitFor();
+      await device.setViewportSize({ width: 844, height: 390 });
+      await device.waitForFunction(
+        () =>
+          document.querySelector(".board")!.getBoundingClientRect().width < 500,
+      );
+      await ranger.waitFor();
+    }
+    await device.close();
+  }
   child.kill();
   await once(child, "exit");
   child = await start();
   await dm.reload();
   await dm.locator(".piece").nth(1).waitFor();
   await dm.waitForSelector(".piece svg");
-  console.log("Session and restart checks passed");
+  assert.deepEqual(browserErrors, []);
+  console.log("Device, session and restart checks passed");
 } finally {
   await b.close();
   child.kill();
