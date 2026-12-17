@@ -848,6 +848,26 @@ function broadcast(id: string) {
       tracker: tracker(s, r.characters || [], tokens, u),
       scene: {
         ...s,
+        effects: s.effects?.flatMap((e) => {
+          const t = tokens.find((x) => x.id === e.id);
+          if (!t) return [];
+          const origin = e.attached
+            ? { x: t.x + t.size / 2, y: t.y + t.size / 2 }
+            : e.origin;
+          const target = e.attached
+            ? {
+                x: e.target.x + origin.x - e.origin.x,
+                y: e.target.y + origin.y - e.origin.y,
+              }
+            : e.target;
+          if (
+            !u.dm &&
+            (!visible(s, { ...origin, size: 0.01 }, cells) ||
+              !visible(s, { ...target, size: 0.01 }, cells))
+          )
+            return [];
+          return [{ ...e, origin, target }];
+        }),
         battle: undefined,
         tokens,
         map: u.dm ? s.map : s.map ? "masked" : "",
@@ -948,7 +968,52 @@ io.on("connection", (sock) => {
           ? snapshot(s)
           : null;
       const before = historyBefore?.tokens;
-      if (d.type === "combat") {
+      if (d.type === "pin") {
+        check(dm || r.permissions?.share !== false);
+        const t = s.tokens.find((t) => t.id === d.id);
+        check(
+          t &&
+            (dm ||
+              ((t.controller || t.owner) === u.id &&
+                available(playerScene(), t))),
+        );
+        const target = point.parse(d.target);
+        check(
+          inside(target) &&
+            (dm || visible(playerScene(), { ...target, size: 0.01 })),
+          "Choose a revealed point",
+        );
+        const list = (s.effects ??= []);
+        check(list.length < 30, "Remove an old area first");
+        const shape = z
+          .enum([
+            "Circle",
+            "Cone",
+            "Cube",
+            "Line",
+            "Range",
+            "Cylinder",
+            "Emanation",
+          ])
+          .parse(d.shape);
+        const origin = { x: t.x + t.size / 2, y: t.y + t.size / 2 };
+        list.push({
+          key: uid(),
+          id: t.id,
+          name: label.parse(d.name),
+          shape,
+          origin,
+          target: ["Emanation", "Range"].includes(shape) ? origin : target,
+          owner: u.id,
+          size: z.number().min(1).max(600).parse(d.size),
+          width: z.number().min(1).max(60).optional().parse(d.width),
+          attached: d.attached === true,
+        });
+      } else if (d.type === "unpin") {
+        s.effects = s.effects?.filter(
+          (e) => e.key !== d.key || (!dm && e.owner !== u.id),
+        );
+      } else if (d.type === "combat") {
         combat(s, r.characters || [], u, d);
       } else if (d.type === "undo" || d.type === "redo") {
         check(dm);
@@ -1344,6 +1409,10 @@ io.on("connection", (sock) => {
             (d.op === "hide" || ["light", "sight"].includes(d.key))))
       )
         s.revision = uid();
+      if (before)
+        s.effects = s.effects?.filter((e) =>
+          s.tokens.some((t) => t.id === e.id),
+        );
       reconcile(s, r.characters || []);
       save(r);
       broadcast(room);

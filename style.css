@@ -1176,3 +1176,7 @@ label.upload.primary {
 }
 .partyGrid {width:100%;font-size:12px;border-collapse:collapse}
 .partyGrid td,.partyGrid th {text-align:left;padding:5px 2px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
+.extraAim span {max-width:170px;overflow:auto;white-space:nowrap;flex:1}
+.extraAim {flex:1}
+.aimSize {overflow-x:auto;justify-content:safe center}
+.aimSize>* {flex-shrink:0}

@@ -1,7 +1,9 @@
+import { diskArea, polygonArea } from "./coverage";
 import React from "react";
 import type { Token, Point, View } from "./shared";
 export type Aim = {
   name: string;
+  width?: number;
   shape: string;
   size: number;
   range: number;
@@ -12,7 +14,15 @@ export type Aim = {
   mode?: string;
   scope?: string;
 };
-export const shapes = ["Circle", "Cone", "Line", "Cube", "Range"];
+export const shapes = [
+  "Circle",
+  "Cone",
+  "Line",
+  "Cube",
+  "Cylinder",
+  "Emanation",
+  "Range",
+];
 // Only offer dice printed on the action. Never turn ranges or save DCs into rolls.
 export function formulas(line: string) {
   const matches = line
@@ -93,28 +103,58 @@ export function geometry(a: Aim) {
     r = a.size / 5,
     ang = Math.atan2(t.y - o.y, t.x - o.x),
     dir = shape === "Line" || shape === "Cone",
-    center = dir || shape === "Range" ? o : t;
-  const inside = (x: number, y: number) => {
+    center = dir || shape === "Range" || shape === "Emanation" ? o : t;
+  const w = (a.width || 5) / 10;
+  const rotate = ([x, y]: number[]) => ({
+    x: center.x + x * Math.cos(ang) - y * Math.sin(ang),
+    y: center.y + x * Math.sin(ang) + y * Math.cos(ang),
+  });
+  const polygon = dir
+    ? (shape === "Cone"
+        ? [
+            [0, 0],
+            [r, -r / 2],
+            [r, r / 2],
+          ]
+        : [
+            [0, -w],
+            [r, -w],
+            [r, w],
+            [0, w],
+          ]
+      ).map(rotate)
+    : null;
+  const covered = (x: number, y: number) => {
     const dx = x - center.x,
-      dy = y - center.y,
-      u = dx * Math.cos(ang) + dy * Math.sin(ang),
-      v = Math.abs(-dx * Math.sin(ang) + dy * Math.cos(ang));
-    if (dir) return u >= 0 && u <= r && v <= (shape === "Cone" ? u / 2 : 0.5);
-    return shape === "Cube"
-      ? Math.max(Math.abs(dx), Math.abs(dy)) <= r / 2
-      : Math.hypot(dx, dy) <= r;
+      dy = y - center.y;
+    if (polygon) return polygonArea(polygon, x, y) >= 0.5 - 1e-8;
+    if (shape === "Cube")
+      return (
+        Math.max(0, Math.min(dx + 1, r / 2) - Math.max(dx, -r / 2)) *
+          Math.max(0, Math.min(dy + 1, r / 2) - Math.max(dy, -r / 2)) >=
+        0.5
+      );
+    return diskArea(dx, dy, r) >= 0.5 - 1e-8;
   };
   const hit = (t: Token) => {
     const n = Math.max(1, Math.ceil(t.size));
     for (let i = 0; i < n; i++)
       for (let j = 0; j < n; j++)
-        if (
-          inside(t.x + ((i + 0.5) * t.size) / n, t.y + ((j + 0.5) * t.size) / n)
-        )
-          return true;
+        if (covered(Math.floor(t.x) + i, Math.floor(t.y) + j)) return true;
     return false;
   };
+  function shading() {
+    if (r > 35 || shape === "Range") return "";
+    const d = Math.ceil(r * 1.2 + w + 1);
+    let path = "";
+    for (let x = Math.floor(center.x) - d; x <= center.x + d; x++)
+      for (let y = Math.floor(center.y) - d; y <= center.y + d; y++)
+        if (covered(x, y)) path += "M" + x + " " + y + "h1v1h-1Z";
+    return path;
+  }
   return {
+    covered,
+    shading,
     center,
     ang,
     r,
@@ -127,8 +167,16 @@ export function geometry(a: Aim) {
         (shape === "Range" ? a.size : a.range),
   };
 }
-export function Overlay({ a, tokens }: { a: Aim; tokens: Token[] }) {
-  const { center, ang, r, hit, beyond } = geometry(a),
+export function Overlay({
+  a,
+  tokens,
+  pinned,
+}: {
+  a: Aim;
+  tokens: Token[];
+  pinned?: boolean;
+}) {
+  const { center, ang, r, hit, beyond, shading } = geometry(a),
     o = a.origin,
     t = a.target;
   return (
@@ -139,7 +187,8 @@ export function Overlay({ a, tokens }: { a: Aim; tokens: Token[] }) {
       fill="#ffb35644"
       pointerEvents="none"
     >
-      {a.range > 0 && a.shape !== "Range" && (
+      {!pinned && <path d={shading()} fill="#ffcc6740" strokeWidth=".019" />}
+      {!pinned && a.range > 0 && a.shape !== "Range" && (
         <circle
           cx={o.x}
           cy={o.y}
@@ -148,7 +197,9 @@ export function Overlay({ a, tokens }: { a: Aim; tokens: Token[] }) {
           strokeDasharray=".22 .13"
         />
       )}
-      <line x1={o.x} y1={o.y} x2={t.x} y2={t.y} strokeDasharray=".14 .13" />
+      {!pinned && (
+        <line x1={o.x} y1={o.y} x2={t.x} y2={t.y} strokeDasharray=".14 .13" />
+      )}
       <g transform={`translate(${center.x} ${center.y})`}>
         {a.shape === "Cube" ? (
           <rect x={-r / 2} y={-r / 2} width={r} height={r} />
@@ -160,9 +211,9 @@ export function Overlay({ a, tokens }: { a: Aim; tokens: Token[] }) {
         ) : a.shape === "Line" ? (
           <rect
             transform={`rotate(${(ang * 180) / Math.PI})`}
-            y={-0.5}
+            y={-(a.width || 5) / 10}
             width={r}
-            height={1}
+            height={(a.width || 5) / 5}
           />
         ) : (
           <circle r={r} />
@@ -180,8 +231,12 @@ export function Overlay({ a, tokens }: { a: Aim; tokens: Token[] }) {
           fill="none"
         />
       ))}
-      <circle cx={o.x} cy={o.y} r=".2" fill="#ffe5ab" />
-      <circle cx={t.x} cy={t.y} r=".24" stroke="white" fill="#1c2531" />
+      {!pinned && (
+        <>
+          <circle cx={o.x} cy={o.y} r=".2" fill="#ffe5ab" />
+          <circle cx={t.x} cy={t.y} r=".24" stroke="white" fill="#1c2531" />
+        </>
+      )}
     </g>
   );
 }

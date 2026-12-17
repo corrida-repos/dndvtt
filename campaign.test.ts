@@ -242,7 +242,12 @@ test(
       }
       await player.screenshot({ path: dir + "/aim" + width + ".png" });
     }
+    await player.getByLabel("Targets and sharing").tap();
+    await player.getByText("Attach", { exact: true }).tap();
+    await guest.locator(".template").waitFor();
     await player.getByText("Back", { exact: true }).tap();
+    await player.getByText("Dismiss", { exact: true }).tap();
+    await guest.locator(".template").waitFor({ state: "detached" });
     await player.getByText("Reroll", { exact: true }).waitFor();
     assert.equal(
       await player

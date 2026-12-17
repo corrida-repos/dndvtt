@@ -173,3 +173,33 @@ test("movement is advisory, rewindable and end turn is authorized once", () => {
   assert.equal(view().active, "dm");
   assert.throws(() => run("endTurn"));
 });
+import { diskArea, polygonArea } from "./coverage.ts";
+import { spellAim } from "./Library.tsx";
+test("templates use half-square overlap and scalable dice", () => {
+  assert.ok(Math.abs(diskArea(0, 0, 1) - Math.PI / 4) < 1e-8);
+  assert.equal(
+    polygonArea(
+      [
+        { x: 0, y: 0 },
+        { x: 1, y: 0 },
+        { x: 0, y: 1 },
+      ],
+      0,
+      0,
+    ),
+    0.5,
+  );
+  const a = spellAim(
+    scene().tokens[0],
+    {
+      name: "Arc",
+      level: 1,
+      range: { type: "cone", distance: { type: "feet", amount: 15 } },
+      entries: ["{@damage 3d6}"],
+      entriesHigherLevel: ["{@scaledamage 3d6|1-9|1d6}"],
+    },
+    3,
+  );
+  assert.equal(a.shape, "Cone");
+  assert.deepEqual(a.formulas, ["5d6"]);
+});

@@ -117,6 +117,7 @@ function Board({
 }) {
   const s = v.scene,
     dm = v.dm;
+  const [details, expand] = useState(false);
   const [aim, aimAt] = useState<Aim>(),
     [panAim, panMode] = useState(false);
   const previousCamera = useRef<{ x: number; y: number; z: number } | null>(
@@ -221,6 +222,7 @@ function Board({
   function preview(a: Aim) {
     previousCamera.current = cam;
     panMode(false);
+    expand(false);
     aimAt(a);
     menuAt(null);
     D(null);
@@ -913,6 +915,20 @@ function Board({
                   </div>
                 );
               })}
+              {!watch && !aim && !!s.effects?.length && (
+                <svg className="aimOverlay" width={s.w} height={s.h}>
+                  <g transform={`translate(${g.x} ${g.y}) scale(${g.size})`}>
+                    {s.effects.map((e) => (
+                      <Overlay
+                        key={e.key}
+                        a={{ ...e, range: 0, formulas: [] }}
+                        tokens={s.tokens}
+                        pinned
+                      />
+                    ))}
+                  </g>
+                </svg>
+              )}
               {aim && (
                 <svg
                   aria-hidden
@@ -1410,39 +1426,83 @@ function Board({
       </div>
       {aim && (
         <div className="aimDock">
-          <div className="aimSize">
-            <select
-              aria-label="Template shape"
-              value={aim.shape}
-              onChange={(e) => aimAt({ ...aim, shape: e.target.value })}
-            >
-              {shapes.map((k) => (
-                <option key={k}>{k}</option>
-              ))}
-            </select>
-            <button
-              aria-label="Smaller"
-              onClick={() => aimAt({ ...aim, size: Math.max(5, aim.size - 5) })}
-            >
-              −
-            </button>
-            <span>{aim.size} ft</span>
-            <button
-              aria-label="Larger"
-              onClick={() =>
-                aimAt({ ...aim, size: Math.min(600, aim.size + 5) })
-              }
-            >
-              +
-            </button>
-            <button
-              className={panAim ? "on" : ""}
-              onClick={() => panMode(!panAim)}
-            >
-              {panAim ? "Aim" : "Pan"}
-            </button>
-            <button onClick={() => frame(aim)}>Fit</button>
-          </div>
+          {details ? (
+            <div className="aimSize extraAim">
+              <button onClick={() => expand(false)}>Aim</button>
+              {aim.shape === "Line" && (
+                <select
+                  aria-label="Line width"
+                  value={aim.width || 5}
+                  onChange={(e) => aimAt({ ...aim, width: +e.target.value })}
+                >
+                  {[5, 10, 15, 20, 30, 60].map((n) => (
+                    <option key={n} value={n}>
+                      {n} ft wide
+                    </option>
+                  ))}
+                </select>
+              )}
+              {(dm || v.permissions?.share !== false) &&
+                ["Pin", "Attach"].map((k) => (
+                  <button
+                    key={k}
+                    onClick={() =>
+                      send("pin", { ...aim, attached: k === "Attach" })
+                    }
+                  >
+                    {k}
+                  </button>
+                ))}
+              <span>
+                {s.tokens
+                  .filter(geometry(aim).hit)
+                  .map((t) => t.name)
+                  .join(", ") || "No targets"}
+              </span>
+            </div>
+          ) : (
+            <div className="aimSize">
+              <select
+                aria-label="Template shape"
+                value={aim.shape}
+                onChange={(e) => aimAt({ ...aim, shape: e.target.value })}
+              >
+                {shapes.map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+              <button
+                aria-label="Smaller"
+                onClick={() =>
+                  aimAt({ ...aim, size: Math.max(5, aim.size - 5) })
+                }
+              >
+                −
+              </button>
+              <span>{aim.size} ft</span>
+              <button
+                aria-label="Larger"
+                onClick={() =>
+                  aimAt({ ...aim, size: Math.min(600, aim.size + 5) })
+                }
+              >
+                +
+              </button>
+              <button
+                className={panAim ? "on" : ""}
+                onClick={() => panMode(!panAim)}
+              >
+                {panAim ? "Aim" : "Pan"}
+              </button>
+              <button onClick={() => frame(aim)}>Fit</button>
+              <button
+                aria-label="Targets and sharing"
+                onClick={() => expand(true)}
+              >
+                •••
+              </button>
+            </div>
+          )}
           {aim.formulas.length > 0 && <AimDice aim={aim} v={v} send={send} />}
         </div>
       )}

@@ -28,7 +28,12 @@ export type Stroke = {
   width: number;
   color: string;
 };
+export type Effect = Pick<
+  import("./Aim.tsx").Aim,
+  "name" | "id" | "target" | "origin" | "shape" | "size" | "width"
+> & { owner: string; key: string; attached: boolean };
 export type Scene = {
+  effects?: Effect[];
   lighting?: "Bright" | "Dim" | "Dark";
   battle?: import("./combat.ts").Battle;
   id: string;

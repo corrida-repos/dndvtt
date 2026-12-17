@@ -1,3 +1,4 @@
+import { Spellbook } from "./Library";
 import { Inventory } from "./Tools";
 import { shapes, action, formulas, type Aim } from "./Aim";
 import React, { useState } from "react";
@@ -118,6 +119,16 @@ export function CombatPanel({
           </select>
         </label>
       )}
+      {v.scene.effects?.map((e) => (
+        <div key={e.key} className="cluster">
+          ◉ {e.name} · {e.size} ft {e.shape}
+          {(v.dm || v.me === e.owner) && (
+            <button onClick={() => send("unpin", { key: e.key })}>
+              Dismiss
+            </button>
+          )}
+        </div>
+      ))}
       {entries.length === 0 && <p>Place a token on the map to add it here.</p>}
       <div className="order">
         {entries.map((e) => (
@@ -200,6 +211,7 @@ export function CombatPanel({
                   </button>
                 ))}
               </div>
+              <Spellbook t={token} preview={preview} legacy={v.legacy} />
               {Object.entries(sheet?.sections || {})
                 .filter(([k]) =>
                   ["Attacks", "Spells", "Skills", "Saves", "Features"].includes(
