@@ -47,6 +47,7 @@ export type Unit = {
   form?: Template;
 };
 type Roll = {
+  request?: string;
   id: string;
   who: string;
   author: string;
@@ -251,6 +252,10 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
   ) => {
     const result = {
       ...roll(formula, m, crit),
+      request:
+        d.op === "roll"
+          ? z.string().uuid().optional().parse(d.request)
+          : undefined,
       id: randomUUID(),
       label,
       scope,

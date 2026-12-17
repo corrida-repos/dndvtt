@@ -135,3 +135,18 @@ test("published initiative includes proficiency and expertise", () => {
     5,
   );
 });
+import { formulas } from "./Aim.tsx";
+test("action roll choices distinguish modifiers, combined dice and distances", () => {
+  assert.deepEqual(formulas("Bolt +7 range 120 ft. 2d8 + 4 + 1d6"), [
+    "1d20+7",
+    "2d8+4+1d6",
+  ]);
+  assert.deepEqual(formulas("Save DC 15 · 20 ft radius"), []);
+  assert.deepEqual(formulas("Cone [1d20-1] [2d6 + 4]"), ["1d20-1", "2d6+4"]);
+  const a = action(
+    "pc",
+    scene().tokens[1],
+    "Blast 30 ft range 10 ft radius 2d6",
+  );
+  assert.equal(geometry({ ...a, target: { x: 6.5, y: 5.5 } }).beyond, true);
+});

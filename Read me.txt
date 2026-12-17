@@ -83,7 +83,10 @@ by hand. Clear a manual override to see the synced value again.
 Choose a unit in Combat and open Actions. Tap Preview on a spell, or pick
 a shape. Tap or drag to aim, pinch or scroll to zoom, and use Pan or Fit
 to reposition the map. The gold area and teal outlines are local guides.
-Back returns to the card. Choose the dice you want to roll there.
+If dice are available, choose the formula and audience at the bottom,
+then tap Roll without leaving the map. The total appears beside Roll.
+Out-of-range targets are marked in coral. Back returns to the card.
+Open the roll history for dice details. Apply any effects by hand.
 
 Creatures lets the DM load a source book, open local 5etools JSON or make
 a unit. Saved groups start hidden by default. Choose Reveal in Combat.

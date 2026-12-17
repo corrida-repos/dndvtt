@@ -1,5 +1,5 @@
 import { Tools } from "./Tools";
-import { shapes, geometry, Overlay, type Aim } from "./Aim";
+import { shapes, geometry, Overlay, AimDice, type Aim } from "./Aim";
 import { Creatures } from "./Creatures";
 import { CombatPanel } from "./CombatPanel";
 import { BeyondPanel } from "./Beyond";
@@ -231,8 +231,14 @@ function Board({
     if (aim) frame(aim);
   }, [aim?.id, aim?.size, aim?.shape]);
   useEffect(() => {
-    if (aim && !s.tokens.some((t) => t.id === aim.id)) aimAt(undefined);
-  }, [aim, s.tokens]);
+    if (!aim) return;
+    const actor = s.tokens.find((t) => t.id === aim.id);
+    if (!actor || !v.tracker.entries.some((e) => e.id === aim.id && e.stats))
+      return aimAt(undefined);
+    const origin = { x: actor.x + actor.size / 2, y: actor.y + actor.size / 2 };
+    if (origin.x !== aim.origin.x || origin.y !== aim.origin.y)
+      aimAt({ ...aim, origin });
+  }, [aim, s.tokens, v.tracker.entries]);
   useEffect(() => {
     const observer = new ResizeObserver(() => {
       if (aiming.current) frame(aiming.current);
@@ -611,14 +617,17 @@ function Board({
       {aim && (
         <div className="aimTitle">
           <strong>{aim.name}</strong>
-          <span>
+          <span className={geometry(aim).beyond ? "tooFar" : ""}>
             {geometry(aim).distance} ft{" "}
             {aim.shape === "Range"
               ? "/ " + aim.size + " ft"
               : aim.range > 0
                 ? "/ " + aim.range + " ft"
                 : ""}{" "}
-            · {s.tokens.filter(geometry(aim).hit).length} in area
+            ·{" "}
+            {geometry(aim).beyond
+              ? "Out of range"
+              : s.tokens.filter(geometry(aim).hit).length + " in area"}
           </span>
           <button onClick={() => aimAt(undefined)}>Back</button>
         </div>
@@ -809,7 +818,6 @@ function Board({
                     {line(tool === "Measure" ? "Brush" : shape, ps)}
                   </g>
                 )}
-                {aim && <Overlay a={aim} tokens={s.tokens} />}
               </g>
               {tool === "Align" &&
                 ps.map((p, i) => (
@@ -879,6 +887,13 @@ function Board({
                 </div>
               );
             })}
+            {aim && (
+              <svg aria-hidden className="aimOverlay" width={s.w} height={s.h}>
+                <g transform={`translate(${g.x} ${g.y}) scale(${g.size})`}>
+                  <Overlay a={aim} tokens={s.tokens} />
+                </g>
+              </svg>
+            )}
             {cursors.map((c) => (
               <div
                 key={c.id}
@@ -1341,35 +1356,40 @@ function Board({
       </div>
       {aim && (
         <div className="aimDock">
-          <select
-            aria-label="Template shape"
-            value={aim.shape}
-            onChange={(e) => aimAt({ ...aim, shape: e.target.value })}
-          >
-            {shapes.map((k) => (
-              <option key={k}>{k}</option>
-            ))}
-          </select>
-          <button
-            aria-label="Smaller"
-            onClick={() => aimAt({ ...aim, size: Math.max(5, aim.size - 5) })}
-          >
-            −
-          </button>
-          <span>{aim.size} ft</span>
-          <button
-            aria-label="Larger"
-            onClick={() => aimAt({ ...aim, size: Math.min(600, aim.size + 5) })}
-          >
-            +
-          </button>
-          <button
-            className={panAim ? "on" : ""}
-            onClick={() => panMode(!panAim)}
-          >
-            {panAim ? "Aim" : "Pan"}
-          </button>
-          <button onClick={() => frame(aim)}>Fit</button>
+          <div className="aimSize">
+            <select
+              aria-label="Template shape"
+              value={aim.shape}
+              onChange={(e) => aimAt({ ...aim, shape: e.target.value })}
+            >
+              {shapes.map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+            <button
+              aria-label="Smaller"
+              onClick={() => aimAt({ ...aim, size: Math.max(5, aim.size - 5) })}
+            >
+              −
+            </button>
+            <span>{aim.size} ft</span>
+            <button
+              aria-label="Larger"
+              onClick={() =>
+                aimAt({ ...aim, size: Math.min(600, aim.size + 5) })
+              }
+            >
+              +
+            </button>
+            <button
+              className={panAim ? "on" : ""}
+              onClick={() => panMode(!panAim)}
+            >
+              {panAim ? "Aim" : "Pan"}
+            </button>
+            <button onClick={() => frame(aim)}>Fit</button>
+          </div>
+          {aim.formulas.length > 0 && <AimDice aim={aim} v={v} send={send} />}
         </div>
       )}
       {panel && !watch && (

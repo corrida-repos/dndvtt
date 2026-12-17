@@ -108,7 +108,7 @@ test(
           : `<h1 class="ddbc-character-name">${who}</h1>
  <img class="ddbc-character-avatar__portrait" src="data:image/png;base64,${art}"/>
  <div class="ct-quick-info__health"><div class="styles_innerContainer"><div class="styles_item">Current <button id="hp">21</button></div><div class="styles_item">Max 39</div></div></div>
- <div class="ct-spells-spell">Fireball 150 ft 20 ft radius 8d6</div><div class="ct-skills__item">Arcana +4</div><div class="ddbc-character-summary__classes">Druid 5</div>
+ <div class="ct-spells-spell">Fireball 150 ft 20 ft radius 8d6</div><div class="ct-spells-spell">Ray +7 range 60 ft 2d8+4</div><div class="ct-skills__item">Arcana +4</div><div class="ddbc-character-summary__classes">Druid 5</div>
  <div class="ddbc-armor-class-box__value">17</div>
  <div class="ddbc-ability-summary">STR <span class="ddbc-ability-summary__secondary">12</span></div>`;
       return route.fulfill({
@@ -155,7 +155,7 @@ test(
     await player.getByTitle("Library").tap();
     await player.getByText("21/39", { exact: true }).waitFor();
     assert.equal(await player.locator(".characterCard").count(), 1);
-    await player.getByText("Spells · 1").click();
+    await player.getByText("Spells · 2").click();
     await player.getByText(/Fireball 150/).waitFor();
     assert.equal(await player.getByTitle("Armor class").innerText(), "17");
     assert.equal(
@@ -213,10 +213,59 @@ test(
       await player
         .locator(".area")
         .tap({ position: { x: width * 0.55, y: area.height * 0.5 } });
+      if (width === 412) {
+        const path = player.locator(".template line");
+        const x = await path.getAttribute("x2");
+        await player.getByLabel("Share action roll").selectOption("private");
+        await player.locator(".aimDice button").tap();
+        await player
+          .locator(".aimDice output")
+          .filter({ hasText: /^\d+$/ })
+          .waitFor();
+        const total = Number(
+          await player.locator(".aimDice output").textContent(),
+        );
+        assert.ok(total >= 8 && total <= 48);
+        assert.equal(await path.getAttribute("x2"), x);
+        assert.equal(
+          await player
+            .locator(".aimDice")
+            .evaluate((el) => el.scrollWidth <= el.clientWidth),
+          true,
+        );
+      }
       await player.screenshot({ path: dir + "/aim" + width + ".png" });
     }
     await player.getByText("Back", { exact: true }).tap();
     await player.getByText("Reroll", { exact: true }).waitFor();
+    assert.equal(
+      await player
+        .locator(".unitcard")
+        .getByLabel("HP", { exact: true })
+        .inputValue(),
+      "14",
+    );
+    assert.equal(
+      await player.locator(".result").filter({ hasText: "Fireball" }).count(),
+      1,
+    );
+    await player.setViewportSize({ width: 390, height: 844 });
+    await player
+      .locator(".actionRow")
+      .filter({ hasText: "Ray +7" })
+      .getByText("Preview")
+      .tap();
+    await player.getByLabel("D20 roll mode").selectOption("advantage");
+    await player.getByLabel("Share action roll").selectOption("private");
+    await player.locator(".aimDice button").tap();
+    await player
+      .locator(".aimDice output")
+      .filter({ hasText: /^\d+$/ })
+      .waitFor();
+    await player.getByLabel("Action dice").selectOption("2d8+4");
+    assert.equal(await player.locator(".aimDice output").textContent(), "—");
+    assert.equal(await player.getByLabel("D20 roll mode").count(), 0);
+    await player.getByText("Back", { exact: true }).tap();
     await dm.getByText("Creatures", { exact: true }).click();
     await dm.getByLabel("Unit name").fill("Sentinel");
     await dm.getByLabel("HP", { exact: true }).fill("15");
@@ -227,6 +276,10 @@ test(
     await dm.locator(".piece.secret").nth(1).waitFor();
     await dm.getByTitle("Library").click();
     await dm.getByText("Combat", { exact: true }).click();
+    assert.equal(
+      await dm.locator(".result").filter({ hasText: "Fireball" }).count(),
+      0,
+    );
     await dm.getByText("Roll creatures", { exact: true }).click();
     await dm.locator(".result").filter({ hasText: "Sentinel 2" }).waitFor();
     assert.equal(await player.getByText(/Sentinel/).count(), 0);

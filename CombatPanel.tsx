@@ -1,5 +1,5 @@
 import { Inventory } from "./Tools";
-import { shapes, action, type Aim } from "./Aim";
+import { shapes, action, formulas, type Aim } from "./Aim";
 import React, { useState } from "react";
 import type { View } from "./shared";
 import type { Stats } from "./combat";
@@ -36,7 +36,7 @@ export function CombatPanel({
   v,
   send,
   selected,
-  preview,
+  preview: showPreview,
 }: {
   v: View;
   send: Send;
@@ -49,6 +49,7 @@ export function CombatPanel({
     [mode, M] = useState("normal"),
     [scope, V] = useState("public");
   React.useEffect(() => pick(selected), [selected]);
+  const preview = (a: Aim) => showPreview({ ...a, mode, scope });
   const entry =
       entries.find((e) => e.id === id) ?? entries.find((e) => e.stats),
     a = entry?.stats;
@@ -221,26 +222,16 @@ export function CombatPanel({
                               Preview
                             </button>
                           )}
-                          {Array.from(
-                            line.matchAll(
-                              /\b\d+d\d+(?:\s*[-+]\s*\d+)?|(?:^|\s)[+-]\d+\b/gi,
-                            ),
-                            ([match], j) => {
-                              const formula = /d/i.test(match)
-                                ? match
-                                : "1d20" + match.trim();
-                              return (
-                                <button
-                                  key={j}
-                                  onClick={() =>
-                                    dice(formula, line.slice(0, 65))
-                                  }
-                                >
-                                  {formula}
-                                </button>
-                              );
-                            },
-                          )}
+                          {formulas(line).map((formula, j) => {
+                            return (
+                              <button
+                                key={j}
+                                onClick={() => dice(formula, line.slice(0, 65))}
+                              >
+                                {formula}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     ))}

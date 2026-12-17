@@ -1,5 +1,5 @@
 import React from "react";
-import type { Token, Point } from "./shared";
+import type { Token, Point, View } from "./shared";
 export type Aim = {
   name: string;
   shape: string;
@@ -8,9 +8,24 @@ export type Aim = {
   origin: Point;
   target: Point;
   id: string;
-  formula?: string;
+  formulas: string[];
+  mode?: string;
+  scope?: string;
 };
 export const shapes = ["Circle", "Cone", "Line", "Cube", "Range"];
+// Only offer dice printed on the action. Never turn ranges or save DCs into rolls.
+export function formulas(line: string) {
+  const matches = line
+    .replaceAll("−", "-")
+    .matchAll(/\b\d+d\d+(?:\s*[+-]\s*\d+(?:d\d+)?)*|(?:^|\s)[+-]\d+\b/gi);
+  return [
+    ...new Set(
+      Array.from(matches, ([s]) =>
+        /d/i.test(s) ? s.replace(/\s/g, "").toLowerCase() : "1d20" + s.trim(),
+      ),
+    ),
+  ];
+}
 export function action(
   id: string,
   t: Token,
@@ -65,12 +80,12 @@ export function action(
       preset?.[1] ??
       (shape === "Range"
         ? size
-        : range && range[0] !== dim?.[0]
+        : range && range.index !== dim?.index
           ? Number(range[1])
           : 0),
     origin,
     target: { x: origin.x + Math.min(size / 5, 4), y: origin.y },
-    formula: line.match(/\b\d+d\d+(?:\s*[-+]\s*\d+)?/i)?.[0],
+    formulas: formulas(line),
   };
 }
 export function geometry(a: Aim) {
@@ -105,19 +120,21 @@ export function geometry(a: Aim) {
     r,
     dir,
     hit,
-    distance: Math.round(
-      Math.max(Math.abs(t.x - o.x), Math.abs(t.y - o.y)) * 5,
-    ),
+    distance: Math.round(Math.hypot(t.x - o.x, t.y - o.y) * 5),
+    beyond:
+      (shape === "Range" || (!dir && a.range > 0)) &&
+      Math.hypot(t.x - o.x, t.y - o.y) * 5 >
+        (shape === "Range" ? a.size : a.range),
   };
 }
 export function Overlay({ a, tokens }: { a: Aim; tokens: Token[] }) {
-  const { center, ang, r, hit } = geometry(a),
+  const { center, ang, r, hit, beyond } = geometry(a),
     o = a.origin,
     t = a.target;
   return (
     <g
       className="template"
-      stroke="#ffd484"
+      stroke={beyond ? "#ff907c" : "#ffd484"}
       strokeWidth=".055"
       fill="#ffb35644"
       pointerEvents="none"
@@ -166,5 +183,100 @@ export function Overlay({ a, tokens }: { a: Aim; tokens: Token[] }) {
       <circle cx={o.x} cy={o.y} r=".2" fill="#ffe5ab" />
       <circle cx={t.x} cy={t.y} r=".24" stroke="white" fill="#1c2531" />
     </g>
+  );
+}
+
+export function AimDice({
+  aim,
+  v,
+  send,
+}: {
+  aim: Aim;
+  v: View;
+  send: (type: string, data: unknown) => void;
+}) {
+  const [formula, choose] = React.useState(aim.formulas[0]);
+  const [scope, share] = React.useState(aim.scope || "public");
+  const [mode, setMode] = React.useState(aim.mode || "normal");
+  const [request, setRequest] = React.useState("");
+  const [timeout, expired] = React.useState(false);
+  const result = request
+    ? v.tracker.log.find((r) => r.author === v.me && r.request === request)
+    : undefined;
+  React.useEffect(() => {
+    if (!request || result) return;
+    const timer = setTimeout(() => expired(true), 6000);
+    return () => clearTimeout(timer);
+  }, [request, result]);
+  const test = /^1d20\b/.test(formula);
+  function roll() {
+    const request = crypto.randomUUID();
+    expired(false);
+    setRequest(request);
+    send("combat", {
+      op: "roll",
+      id: aim.id,
+      formula,
+      scope,
+      mode: test ? mode : "normal",
+      label: aim.name,
+      request,
+    });
+  }
+  return (
+    <div
+      className="aimDice"
+      onChange={() => {
+        setRequest("");
+        expired(false);
+      }}
+    >
+      {aim.formulas.length > 1 ? (
+        <select
+          aria-label="Action dice"
+          value={formula}
+          onChange={(e) => choose(e.target.value)}
+        >
+          {aim.formulas.map((f) => (
+            <option key={f}>{f}</option>
+          ))}
+        </select>
+      ) : (
+        <strong>{formula}</strong>
+      )}
+      {test && (
+        <select
+          aria-label="D20 roll mode"
+          value={mode}
+          onChange={(e) => setMode(e.target.value)}
+        >
+          <option value="normal">D20</option>
+          <option value="advantage">Adv</option>
+          <option value="disadvantage">Dis</option>
+        </select>
+      )}
+      <select
+        aria-label="Share action roll"
+        value={scope}
+        onChange={(e) => share(e.target.value)}
+      >
+        <option value="public">Everyone</option>
+        <option value="dm">DM + me</option>
+        <option value="private">Only me</option>
+      </select>
+      <button
+        className="primary"
+        onClick={roll}
+        disabled={!!request && !result && !timeout}
+      >
+        Roll
+      </button>
+      <output
+        aria-label="Action result"
+        title={result ? result.formula + " " + result.detail : ""}
+      >
+        {result ? result.total : timeout ? "Check log" : request ? "…" : "—"}
+      </output>
+    </div>
   );
 }

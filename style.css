@@ -1036,3 +1036,61 @@ label.upload.primary {
 .aimDock select {
   width: 80px;
 }
+
+.aimOverlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.aimTitle .tooFar {
+  color: #ffa68e;
+}
+.aimSize,
+.aimDice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.aimDice {
+  border-left: 1px solid #35444d;
+  padding-left: 9px;
+}
+.aimDice strong,
+.aimDice select,
+.aimSize select {
+  min-width: 0;
+  max-width: 96px;
+  flex-shrink: 1;
+  width: auto;
+}
+.aimDice output {
+  font-size: 17px;
+  font-weight: 600;
+  min-width: 36px;
+  text-align: center;
+  color: #ffda87;
+}
+.aimDice button.primary {
+  width: auto;
+}
+@media (max-width: 680px) {
+  .aimDock {
+    flex-direction: column;
+  }
+  .aimDice {
+    border: 0;
+    padding: 0;
+  }
+  .table.aiming .aimDock :is(button, select) {
+    padding-inline: 6px;
+    min-width: 30px;
+  }
+  .aimSize,
+  .aimDice {
+    width: 100%;
+  }
+}
