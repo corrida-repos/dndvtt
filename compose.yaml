@@ -1,0 +1,31 @@
+services:
+  tabletop:
+    build: .
+    restart: unless-stopped
+    environment:
+      DM_PASSWORD: ${DM_PASSWORD:?Set a private password in .env}
+      PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      STORAGE_MB: ${STORAGE_MB:-2048}
+    volumes:
+      - data:/app/data
+      - backups:/app/backups
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    depends_on:
+      - tabletop
+volumes:
+  certificates:
+  data:
+  backups:

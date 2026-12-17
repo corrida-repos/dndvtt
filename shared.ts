@@ -1,0 +1,118 @@
+export type Point = { x: number; y: number };
+export type Grid = Point & { size: number; color: string; opacity: number };
+export type Asset = {
+  id: string;
+  name: string;
+  map: boolean;
+  w: number;
+  h: number;
+  owner: string;
+};
+export type Token = Point & {
+  id: string;
+  asset: string;
+  name: string;
+  size: number;
+  angle: number;
+  locked: boolean;
+  owner: string;
+};
+export type Stroke = {
+  id: string;
+  owner: string;
+  points: Point[];
+  shape: string;
+  width: number;
+  color: string;
+};
+export type Scene = {
+  id: string;
+  name: string;
+  map: string;
+  w: number;
+  h: number;
+  grid: Grid;
+  tokens: Token[];
+  ink: Stroke[];
+  dark: boolean;
+  cells: string[];
+  revision: string;
+};
+export type View = {
+  name: string;
+  active: string;
+  scene: Scene;
+  scenes: { id: string; name: string }[];
+  assets: Asset[];
+  invite: string;
+  me: string;
+  dm: boolean;
+  people: { id: string; name: string }[];
+};
+export const feet = (a: Point, b: Point) =>
+  Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
+export function snap(p: Point, size = 1) {
+  const step = Math.min(size, 1);
+  return { x: Math.round(p.x / step) * step, y: Math.round(p.y / step) * step };
+}
+export function calibrate(a: Point, b: Point, n: number) {
+  const size = Math.hypot(a.x - b.x, a.y - b.y) / n;
+  return { size, x: a.x % size, y: a.y % size };
+}
+export function visible(
+  s: Scene,
+  t: Point & { size: number },
+  cells = new Set(s.cells),
+) {
+  for (let x = Math.floor(t.x); x < Math.ceil(t.x + t.size); x++)
+    for (let y = Math.floor(t.y); y < Math.ceil(t.y + t.size); y++)
+      if (s.dark !== cells.has(x + "," + y)) return false;
+  return true;
+}
+export function terrain(s: Scene, points: Point[], shape: string, r: number) {
+  const g = s.grid,
+    a = points[0],
+    b = points.at(-1)!,
+    keys = new Set<string>();
+  const add = (x: number, y: number) => {
+    if (
+      x >= Math.floor(-g.x / g.size) &&
+      y >= Math.floor(-g.y / g.size) &&
+      x < (s.w - g.x) / g.size &&
+      y < (s.h - g.y) / g.size
+    )
+      keys.add(x + "," + y);
+  };
+  if (shape === "Brush") {
+    points.forEach((p, i) => {
+      const prev = points[i - 1] || p,
+        n = Math.max(1, Math.ceil(feet(p, prev) / 2.5));
+      for (let j = 0; j <= n; j++) {
+        const x = Math.floor(prev.x + ((p.x - prev.x) * j) / n),
+          y = Math.floor(prev.y + ((p.y - prev.y) * j) / n);
+        for (let u = 1 - r; u < r; u++)
+          for (let v = 1 - r; v < r; v++) add(x + u, y + v);
+      }
+    });
+  } else {
+    const xs = points.map((p) => p.x),
+      ys = points.map((p) => p.y);
+    const right = Math.ceil(Math.max(...xs)),
+      bottom = Math.ceil(Math.max(...ys));
+    for (let x = Math.floor(Math.min(...xs)); x < right; x++)
+      for (let y = Math.floor(Math.min(...ys)); y < bottom; y++) {
+        let inside = shape === "Rectangle";
+        if (!inside)
+          points.forEach((p, i) => {
+            const q = points[i - 1] || b;
+            if (
+              p.y > y + 0.5 !== q.y > y + 0.5 &&
+              x + 0.5 < ((q.x - p.x) * (y + 0.5 - p.y)) / (q.y - p.y) + p.x
+            )
+              inside = !inside;
+          });
+        if (inside) add(x, y);
+      }
+  }
+  return [...keys];
+}

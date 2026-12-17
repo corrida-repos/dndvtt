@@ -1,0 +1,665 @@
+import { createReadStream } from "node:fs";
+import { backup } from "./backups.ts";
+import Fastify from "fastify";
+import cookie from "@fastify/cookie";
+import files from "@fastify/static";
+import multipart from "@fastify/multipart";
+import rate from "@fastify/rate-limit";
+import { Server, Socket } from "socket.io";
+import { randomUUID as uid } from "node:crypto";
+import {
+  mkdirSync,
+  existsSync,
+  writeFileSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
+import { resolve } from "node:path";
+import sharp from "sharp";
+import argon from "argon2";
+import Database from "better-sqlite3";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { visible, type Scene, type Asset, type Token } from "./shared.ts";
+const env = process.env,
+  dir = resolve(env.DATA_DIR || "data");
+mkdirSync(dir, { recursive: true });
+const raw = new Database(dir + "/table.db");
+raw.pragma("journal_mode = WAL");
+raw.exec(
+  "CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, body TEXT, expires INTEGER)",
+);
+const db = drizzle(raw);
+type Room = {
+  id: string;
+  name: string;
+  active: string;
+  invite: string;
+  scenes: Scene[];
+  assets: Asset[];
+};
+type User = {
+  id: string;
+  name: string;
+  room: string;
+  invite: string;
+  dm: boolean;
+};
+const table = sqliteTable("rooms", {
+  id: text().primaryKey(),
+  body: text({ mode: "json" }).$type<Room>().notNull(),
+});
+const rooms = new Map(
+  db
+    .select()
+    .from(table)
+    .all()
+    .map((row) => [row.id, row.body]),
+);
+function save(body: Room) {
+  db.insert(table)
+    .values({ id: body.id, body })
+    .onConflictDoUpdate({ target: table.id, set: { body } })
+    .run();
+  rooms.set(body.id, body);
+}
+const password = env.DM_PASSWORD;
+if (!password || password.length < 12)
+  throw Error("Set DM_PASSWORD to at least 12 characters");
+const hash = await argon.hash(password);
+const app = Fastify({
+  logger: true,
+  disableRequestLogging: true,
+  trustProxy: env.PUBLIC_URL ? true : false,
+});
+await app.register(cookie);
+await app.register(multipart, {
+  limits: { files: 1, fileSize: 25 * 1024 * 1024 },
+});
+await app.register(rate, { max: 1200, timeWindow: 60000 });
+function session(sid = ""): User | undefined {
+  const row = raw
+    .prepare("SELECT body FROM sessions WHERE id=? AND expires>?")
+    .get(sid, Date.now()) as any;
+  if (!row) return;
+  const u: User = JSON.parse(row.body);
+  if (u.dm || rooms.get(u.room)?.invite === u.invite) return u;
+}
+function issue(reply: any, u: User) {
+  const key = uid(),
+    ttl = 86400 * 7;
+  raw.prepare("DELETE FROM sessions WHERE expires<=?").run(Date.now());
+  raw
+    .prepare("INSERT INTO sessions VALUES(?,?,?)")
+    .run(key, JSON.stringify(u), Date.now() + ttl * 1000);
+  reply.setCookie("sid", key, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: !!env.PUBLIC_URL,
+    path: "/",
+    maxAge: ttl,
+  });
+  return { name: u.name, dm: u.dm, room: u.room };
+}
+function check(ok: unknown, message = "Access denied"): asserts ok {
+  if (!ok) throw Object.assign(Error(message), { statusCode: 403 });
+}
+const label = z.string().trim().min(1).max(64),
+  color = z.string().regex(/^#[0-9a-f]{6}$/i),
+  num = z.number().min(-10000).max(10000),
+  point = z.object({ x: num, y: num });
+app.setErrorHandler((e: any, _, reply) => {
+  const code = e instanceof z.ZodError ? 400 : e.statusCode || 500;
+  if (code >= 500) app.log.error(e);
+  reply
+    .code(code)
+    .send({
+      error:
+        code === 403
+          ? e.message
+          : code === 413
+            ? "Image exceeds 25 MB"
+            : "Request failed. Check your input.",
+    });
+});
+function origin(headers: any) {
+  return (
+    !headers.origin ||
+    headers.origin ===
+      (env.PUBLIC_URL ||
+        (headers.origin.startsWith("https://") ? "https://" : "http://") +
+          headers.host)
+  );
+}
+app.addHook("onRequest", async (req, reply) => {
+  check(origin(req.headers));
+  reply
+    .header("X-Content-Type-Options", "nosniff")
+    .header("Referrer-Policy", "no-referrer")
+    .header("Cache-Control", "private, no-store");
+});
+app.get("/health", () => ({ ok: true }));
+app.get("/api/me", (req) => {
+  const u = session(req.cookies.sid);
+  return u ? { name: u.name, dm: u.dm, room: u.room } : null;
+});
+const restricted = { config: { rateLimit: { max: 10, timeWindow: 60000 } } };
+app.post("/api/login", restricted, async (req, reply) => {
+  check(
+    await argon.verify(
+      hash,
+      z
+        .string()
+        .max(512)
+        .parse((req.body as any).password),
+    ),
+    "Incorrect password",
+  );
+  return issue(reply, {
+    dm: true,
+    id: "dm",
+    name: "Dungeon Master",
+    room: "",
+    invite: "",
+  });
+});
+app.post("/api/join", restricted, async (req, reply) => {
+  const { invite, name } = req.body as any,
+    r = [...rooms.values()].find((r) => r.invite === invite);
+  check(r, "Invitation expired or invalid");
+  return issue(reply, {
+    dm: false,
+    id: uid(),
+    name: label.parse(name),
+    room: r.id,
+    invite,
+  });
+});
+app.post("/api/logout", async (req, reply) => {
+  raw.prepare("DELETE FROM sessions WHERE id=?").run(req.cookies.sid || "");
+  for (const s of io.sockets.sockets.values())
+    if (s.data.sid === req.cookies.sid) s.disconnect();
+  reply.clearCookie("sid", { path: "/" });
+  return {};
+});
+app.get("/api/rooms", (req) => {
+  check(session(req.cookies.sid)?.dm);
+  return [...rooms.values()].map(({ name, id, invite, scenes }) => ({
+    name,
+    id,
+    invite,
+    count: scenes.length,
+  }));
+});
+function scene(map?: Asset, dark = false): Scene {
+  return {
+    id: uid(),
+    name: map?.name || "Blank tabletop",
+    map: map?.id || "",
+    w: map?.w || 1800,
+    h: map?.h || 1200,
+    grid: {
+      size: (map?.w || 1800) / 30,
+      x: 0,
+      y: 0,
+      color: "#ffffff",
+      opacity: 0.25,
+    },
+    tokens: [],
+    ink: [],
+    dark,
+    cells: [],
+    revision: uid(),
+  };
+}
+app.post("/api/rooms", async (req) => {
+  check(session(req.cookies.sid)?.dm);
+  const { action, id, name } = req.body as any;
+  let r = rooms.get(id);
+  if (action === "create") {
+    const first = scene();
+    r = {
+      name: label.parse(name),
+      id: uid(),
+      active: first.id,
+      invite: uid(),
+      scenes: [first],
+      assets: [],
+    };
+  } else {
+    check(r);
+    if (action === "delete") {
+      db.delete(table).where(eq(table.id, id)).run();
+      rooms.delete(id);
+      broadcast(id);
+      return {};
+    }
+    if (action === "duplicate")
+      r = {
+        ...structuredClone(r),
+        id: uid(),
+        invite: uid(),
+        name: r.name + " copy",
+      };
+    if (action === "rename") r.name = label.parse(name);
+    if (action === "rotate") r.invite = uid();
+  }
+  save(r);
+  broadcast(r.id);
+  return { id: r.id, invite: r.invite };
+});
+function access(req: any) {
+  const u = session(req.cookies.sid),
+    r = rooms.get(req.params.id);
+  check(u && r && (u.dm || u.room === r.id));
+  return { r, u };
+}
+app.post("/api/upload/:id/:kind", restricted, async (req) => {
+  const { u, r } = access(req),
+    map = (req.params as any).kind === "map";
+  check(!map || u.dm);
+  const file = await req.file();
+  check(file);
+  const input = sharp(await file.toBuffer(), { limitInputPixels: 50000000 });
+  const info = await input.metadata();
+  check(
+    ["jpeg", "webp", "png"].includes(info.format),
+    "Choose PNG, JPEG or WebP",
+  );
+  const max = map ? 6400 : 512,
+    id = uid();
+  const { data, info: out } = await input
+    .rotate()
+    .resize(max, max, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 92 })
+    .toBuffer({ resolveWithObject: true });
+  check(rooms.has(r.id) && session(req.cookies.sid));
+  check(
+    readdirSync(dir).reduce((n, f) => n + statSync(dir + "/" + f).size, 0) +
+      data.length <
+      Number(env.STORAGE_MB || 2048) * 1048576,
+    "Storage full",
+  );
+  writeFileSync(dir + "/" + id, data);
+  const a = {
+    id,
+    name: file.filename.replace(/\.[^.]*$/, "").slice(0, 60) || "Upload",
+    w: out.width,
+    h: out.height,
+    map,
+    owner: u.id,
+  };
+  r.assets.push(a);
+  save(r);
+  broadcast(r.id);
+  return a;
+});
+function current(r: Room, id?: string) {
+  return (
+    r.scenes.find((s) => s.id === id) ||
+    r.scenes.find((s) => s.id === r.active)!
+  );
+}
+app.get("/api/image/:id/:asset", async (req, reply) => {
+  reply.type("image/webp");
+  const { u, r } = access(req),
+    a = (u.dm ? [...rooms.values()].flatMap((r) => r.assets) : r.assets).find(
+      (a) => a.id === (req.params as any).asset,
+    ),
+    s = current(r);
+  check(
+    a &&
+      (u.dm ||
+        (!a.map &&
+          (a.owner === u.id ||
+            s.tokens.some((t) => t.asset === a.id && visible(s, t))))),
+  );
+  return appReplyImage(a.id);
+});
+function appReplyImage(id: string) {
+  return createReadStream(dir + "/" + id);
+}
+app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
+  const { u, r } = access(req),
+    p = req.params as any,
+    s = current(r, p.scene);
+  check(
+    s.id === p.scene &&
+      s.revision === p.rev &&
+      s.map &&
+      (u.dm || s.id === r.active),
+  );
+  const left = Number(p.x) * 1024,
+    top = Number(p.y) * 1024,
+    width = Math.min(1024, s.w - left),
+    height = Math.min(1024, s.h - top);
+  check(
+    [top, left].every((k) => Number.isSafeInteger(k) && k >= 0) &&
+      width > 0 &&
+      height > 0,
+  );
+  const img = sharp(dir + "/" + s.map)
+    .extract({ left, top, width, height })
+    .ensureAlpha();
+  reply.type("image/webp");
+  if (u.dm || (!s.dark && !s.cells.length))
+    return img.webp({ quality: 92 }).toBuffer();
+  const g = s.grid,
+    cells = new Set(s.cells),
+    buf = await img.raw().toBuffer();
+  const xs = Array.from({ length: width }, (_, i) =>
+    Math.floor((i + left - g.x) / g.size),
+  );
+  for (let y = 0; y < height; y++) {
+    const row = Math.floor((y + top - g.y) / g.size);
+    let prev = NaN,
+      hide = false;
+    for (let x = 0; x < width; x++) {
+      if (xs[x] !== prev) {
+        prev = xs[x];
+        hide = s.dark !== cells.has(prev + "," + row);
+      }
+      if (hide) buf.writeUInt32BE(0x10181fff, 4 * (y * width + x));
+    }
+  }
+  return sharp(buf, { raw: { width, height, channels: 4 } })
+    .webp({ quality: 92 })
+    .toBuffer();
+});
+const io = new Server(app.server, {
+  maxHttpBufferSize: 500000,
+  allowRequest: (req, done) => done(null, origin(req.headers)),
+});
+function members(id: string) {
+  return [...io.sockets.sockets.values()].filter((s) => s.data.room === id);
+}
+function broadcast(id: string) {
+  const r = rooms.get(id),
+    all = members(id);
+  const people = all
+    .map((s) => s.data.user)
+    .map(({ name, id }) => ({ name, id }));
+  for (const sock of all) {
+    const u = session(sock.data.sid);
+    if (!u || !r) {
+      sock.disconnect();
+      continue;
+    }
+    const s = current(r, u.dm ? sock.data.preview : undefined),
+      cells = new Set(s.cells);
+    const tokens = u.dm
+      ? s.tokens
+      : s.tokens.filter((t) => visible(s, t, cells));
+    const assets = u.dm
+      ? [
+          ...new Map(
+            [...rooms.values()].flatMap((r) => r.assets).map((a) => [a.id, a]),
+          ).values(),
+        ]
+      : r.assets.filter(
+          (a) =>
+            !a.map &&
+            (a.owner === u.id || tokens.some((t) => t.asset === a.id)),
+        );
+    sock.emit("view", {
+      name: r.name,
+      me: u.id,
+      dm: u.dm,
+      people,
+      active: r.active,
+      invite: u.dm ? r.invite : "",
+      assets,
+      scenes: u.dm ? r.scenes.map(({ name, id }) => ({ name, id })) : [],
+      scene: { ...s, tokens, map: u.dm ? s.map : s.map ? "masked" : "" },
+    });
+  }
+}
+const holds = new Map<string, { socket: string; until: number }>();
+io.on("connection", (sock) => {
+  const sid = app.parseCookie(sock.handshake.headers.cookie || "").sid;
+  const u = session(sid),
+    room = sock.handshake.auth.room,
+    r = rooms.get(room);
+  if (!u || !r || (!u.dm && u.room !== room)) {
+    sock.disconnect();
+    return;
+  }
+  Object.assign(sock.data, { sid, room, user: u });
+  broadcast(room);
+  sock.on("disconnect", () => {
+    for (const [key, h] of holds) if (h.socket === sock.id) holds.delete(key);
+    broadcast(room);
+  });
+  let count = 0,
+    time = 0;
+  sock.on("act", (d: any) => {
+    try {
+      if (Date.now() - time > 1000) {
+        count = 0;
+        time = Date.now();
+      }
+      check(++count < 90 && session(sid) && rooms.has(room));
+      const s = current(r, u.dm ? sock.data.preview : undefined),
+        dm = u.dm;
+      check(s.id === d.scene, "Scene changed");
+      const get = (id: string, map: boolean) => {
+        const a = (
+          dm ? [...rooms.values()].flatMap((r) => r.assets) : r.assets
+        ).find((a) => a.id === id && a.map === map);
+        check(a && (dm || a.owner === u.id));
+        if (!r.assets.includes(a)) r.assets.push(a);
+        return a;
+      };
+      const inside = (p: { x: number; y: number }) =>
+        p.x >= -1 &&
+        p.y >= -1 &&
+        p.x <= s.w / s.grid.size + 1 &&
+        p.y <= s.h / s.grid.size + 1;
+      if (d.type === "ping") {
+        const p = point.parse(d);
+        check(inside(p));
+        for (const m of members(room))
+          if (current(r, m.data.preview).id === s.id) m.emit("ping", p);
+        return;
+      } else if (d.type === "place") {
+        const a = get(d.asset, false),
+          p = point.parse(d);
+        check(
+          inside(p) && (dm || visible(s, { ...p, size: 1 })),
+          "Choose a revealed square",
+        );
+        s.tokens.push({
+          ...p,
+          id: uid(),
+          angle: 0,
+          asset: a.id,
+          name: a.name,
+          owner: u.id,
+          size: 1,
+          locked: false,
+        });
+      } else if (d.type === "draw") {
+        const ink = z
+          .object({
+            points: z.array(point).min(1).max(2048),
+            width: z.number().min(1).max(20),
+            color,
+            shape: z.enum(["Brush", "Rectangle", "Line", "Circle"]),
+          })
+          .parse(d);
+        s.ink.push({ ...ink, owner: u.id, id: uid() });
+      } else if (d.type === "erase") {
+        s.ink = s.ink.filter(
+          (i) =>
+            !(dm || i.owner === u.id) || !(d.id === i.id || d.id === "all"),
+        );
+      } else if (["drag", "drop", "edit", "remove", "copy"].includes(d.type)) {
+        const t = s.tokens.find((t) => t.id === d.id);
+        check(t && (dm || (!t.locked && visible(s, t))), "Token unavailable");
+        const key = room + s.id + t.id,
+          h = holds.get(key);
+        check(
+          !h ||
+            h.socket === sock.id ||
+            Date.now() > h.until ||
+            (dm && d.type === "edit"),
+          "Another player is moving this token",
+        );
+        if (d.type === "drag" || d.type === "drop") {
+          const p = point.parse(d);
+          check(
+            inside(p) && (dm || visible(s, { ...p, size: t.size })),
+            "Choose a revealed square",
+          );
+          if (d.type === "drag") {
+            holds.set(key, { socket: sock.id, until: Date.now() + 2500 });
+            for (const m of members(room))
+              if (
+                m !== sock &&
+                current(r, m.data.preview).id === s.id &&
+                (m.data.user.dm ||
+                  (visible(s, t) && visible(s, { ...p, size: t.size })))
+              )
+                m.emit("motion", { ...p, id: t.id });
+            return;
+          }
+          Object.assign(t, p);
+        } else {
+          check(dm || t.owner === u.id);
+          if (d.type === "remove") s.tokens = s.tokens.filter((x) => x !== t);
+          if (d.type === "copy") s.tokens.push({ ...t, id: uid(), x: t.x + 1 });
+          if (d.type === "edit")
+            Object.assign(
+              t,
+              z
+                .object({
+                  name: label,
+                  size: z.union([
+                    z.literal(0.5),
+                    z.literal(1),
+                    z.literal(2),
+                    z.literal(3),
+                    z.literal(4),
+                  ]),
+                  angle: num,
+                  locked: dm ? z.boolean() : z.literal(false),
+                })
+                .parse(d),
+            );
+        }
+        holds.delete(key);
+      } else {
+        check(dm);
+        switch (d.type) {
+          case "kick":
+            for (const m of members(room))
+              if (!m.data.user.dm && m.data.user.id === d.id) {
+                raw.prepare("DELETE FROM sessions WHERE id=?").run(m.data.sid);
+                m.disconnect();
+              }
+            break;
+          case "new": {
+            const fresh = scene(
+              d.asset ? get(d.asset, true) : undefined,
+              !!d.dark,
+            );
+            r.scenes.push(fresh);
+            sock.data.preview = fresh.id;
+            break;
+          }
+          case "preview":
+            check(r.scenes.some((x) => x.id === d.id));
+            sock.data.preview = d.id;
+            break;
+          case "live":
+            r.active = s.id;
+            sock.data.preview = undefined;
+            break;
+          case "title":
+            s.name = label.parse(d.name);
+            break;
+          case "delete":
+            check(s.id !== r.active);
+            r.scenes = r.scenes.filter((x) => x !== s);
+            sock.data.preview = undefined;
+            break;
+          case "grid": {
+            const g = z
+              .object({
+                x: num,
+                y: num,
+                size: z
+                  .number()
+                  .min(Math.max(2, s.w / 250, s.h / 250))
+                  .max(6400),
+                opacity: z.number().min(0).max(1),
+                color,
+              })
+              .parse(d.grid);
+            check(
+              Math.abs(g.x) <= g.size && Math.abs(g.y) <= g.size,
+              "Offsets must be within one square",
+            );
+            if (
+              s.cells.length &&
+              (g.x !== s.grid.x || g.y !== s.grid.y || g.size !== s.grid.size)
+            ) {
+              s.cells = [];
+              s.dark = true;
+            }
+            s.grid = g;
+            s.revision = uid();
+            break;
+          }
+          case "fog": {
+            if (d.all) {
+              s.dark = !!d.hide;
+              s.cells = [];
+            } else {
+              const cells = new Set(s.cells);
+              for (const key of z
+                .array(z.string().regex(/^-?\d{1,3},-?\d{1,3}$/))
+                .parse(d.keys))
+                if (!!d.hide === s.dark) cells.delete(key);
+                else cells.add(key);
+              s.cells = [...cells];
+            }
+            s.revision = uid();
+            break;
+          }
+          default:
+            return;
+        }
+      }
+      save(r);
+      broadcast(room);
+    } catch (e: any) {
+      sock.emit("problem", e.statusCode ? e.message : "Invalid change");
+    }
+  });
+});
+await app.register(files, { root: resolve("dist") });
+app.setNotFoundHandler((req, reply) =>
+  req.url.startsWith("/api/")
+    ? reply.code(404).send({})
+    : reply.sendFile("index.html"),
+);
+await app.listen({ port: Number(env.PORT || 3000), host: "0.0.0.0" });
+if (env.PUBLIC_URL || env.BACKUP_DIR) {
+  let running = false;
+  const daily = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await backup(raw, dir, env.BACKUP_DIR);
+    } catch (err) {
+      app.log.error(err);
+    } finally {
+      running = false;
+    }
+  };
+  void daily();
+  setInterval(daily, 3600000).unref();
+}

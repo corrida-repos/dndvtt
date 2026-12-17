@@ -1,0 +1,238 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Dices,
+  DoorOpen,
+  Eye,
+  EyeOff,
+  KeyRound,
+  ArrowRight,
+  Plus,
+  Copy,
+  Link2,
+  Trash2,
+  Pencil,
+  RefreshCw,
+  Hexagon,
+  Layers,
+  LogOut,
+} from "lucide-react";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/cinzel/latin-600.css";
+import "./style.css";
+import Landscape from "./Landscape";
+import Table from "./Table";
+import { api, invite } from "./api";
+function Brand() {
+  return (
+    <div className="brand">
+      <svg
+        width="40"
+        height="44"
+        viewBox="0 0 40 44"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      >
+        <path d="M20 2L38 12V32L20 42L2 32V12ZM2 12L20 9L38 12L32 30L20 42L8 30L2 12M20 2V9L8 30H32L20 9M2 32L8 30M32 30L38 32" />
+      </svg>
+      Waystone
+    </div>
+  );
+}
+const [, route, key] = location.pathname.split("/");
+function Login() {
+  const join = route === "join",
+    [show, set] = useState(false),
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false);
+  return (
+    <main className="login">
+      <section className="art">
+        <Landscape />
+        <Brand />
+        <div className="caption">
+          <div className="orn">✦</div>
+          <h2>Adventure awaits.</h2>
+          <p>Gather your party around a shared virtual tabletop.</p>
+        </div>
+      </section>
+      <section className="entry">
+        <Brand />
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            wait(true);
+            const value = new FormData(e.currentTarget).get("value");
+            try {
+              const u = await api(
+                join ? "join" : "login",
+                join ? { name: value, invite: key } : { password: value },
+              );
+              location.replace(join ? "/room/" + u.room : "/");
+            } catch (e: any) {
+              fail(e.message);
+              wait(false);
+            }
+          }}
+        >
+          <div className="sigil">
+            <Hexagon size={64} strokeWidth={0.8} />
+            {join ? <Dices /> : <KeyRound />}
+          </div>
+          <h1>{join ? "Join the party" : "Welcome back"}</h1>
+          <p>
+            {join
+              ? "Choose a display name for this session."
+              : "Sign in to manage your tabletop rooms."}
+          </p>
+          <label htmlFor="value">{join ? "Display name" : "DM password"}</label>
+          <div className="field">
+            {join ? <DoorOpen /> : <KeyRound />}
+            <input
+              id="value"
+              name="value"
+              autoComplete={join ? "nickname" : "current-password"}
+              type={show || join ? "text" : "password"}
+              required
+              maxLength={join ? 64 : 512}
+              placeholder={join ? "Enter your name" : "Enter your password"}
+            />
+            {!join && (
+              <button
+                type="button"
+                aria-label="Toggle password visibility"
+                onClick={() => set(!show)}
+              >
+                {show ? <EyeOff /> : <Eye />}
+              </button>
+            )}
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <button className="primary w-full" disabled={busy}>
+            {busy ? "Connecting…" : join ? "Join room" : "Sign in"}
+            <ArrowRight />
+          </button>
+          {!join && (
+            <>
+              <div className="orn">✦</div>
+              <p className="hint">
+                Joining as a player?
+                <br />
+                Use the invite link from your DM.
+              </p>
+            </>
+          )}
+        </form>
+        <small>WAYSTONE &nbsp; / &nbsp; VIRTUAL TABLETOP</small>
+      </section>
+    </main>
+  );
+}
+function Dashboard() {
+  const [rooms, set] = useState<any[]>([]),
+    [name, change] = useState("");
+  function load() {
+    api("rooms").then(set);
+  }
+  useEffect(load, []);
+  async function action(action: string, r?: any) {
+    try {
+      const n = action === "rename" ? prompt("Room name", r.name) : name;
+      if (
+        (action === "rename" && !n) ||
+        (["rotate", "delete"].includes(action) &&
+          !confirm(
+            action === "rotate"
+              ? "Disconnect players and replace invite link?"
+              : "Permanently delete this room?",
+          ))
+      )
+        return;
+      const result = await api("rooms", { action, name: n, id: r?.id });
+      if (action === "create") location.href = "/room/" + result.id;
+      else load();
+    } catch (e: any) {
+      alert(e.message);
+    }
+  }
+  return (
+    <div className="dash">
+      <header>
+        <Brand />
+        <button
+          onClick={async () => {
+            await api("logout", {});
+            location.reload();
+          }}
+        >
+          <LogOut /> Sign out
+        </button>
+      </header>
+      <main>
+        <div className="hero">
+          <Landscape />
+          <h1>Your rooms</h1>
+          <p>Create a tabletop or resume your adventure.</p>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              action("create");
+            }}
+          >
+            <input
+              required
+              maxLength={64}
+              placeholder="New room name"
+              value={name}
+              onChange={(e) => change(e.target.value)}
+            />
+            <button className="primary">
+              <Plus /> Create room
+            </button>
+          </form>
+        </div>
+        <div className="cards">
+          {rooms.map((r) => (
+            <article key={r.id}>
+              <h2>{r.name}</h2>
+              <p>
+                <Layers /> {r.count} scenes
+              </p>
+              <div className="row">
+                <a className="primary" href={"/room/" + r.id}>
+                  Open room <ArrowRight />
+                </a>
+                <button title="Copy invite" onClick={() => invite(r.invite)}>
+                  <Link2 />
+                </button>
+                {[
+                  ["rename", Pencil],
+                  ["duplicate", Copy],
+                  ["rotate", RefreshCw],
+                  ["delete", Trash2],
+                ].map(([k, I]: any) => (
+                  <button key={k} title={k} onClick={() => action(k, r)}>
+                    <I />
+                  </button>
+                ))}
+              </div>
+            </article>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+function App() {
+  const [user, set] = useState<any>();
+  useEffect(() => {
+    api("me").then(set);
+  }, []);
+  if (user === undefined) return null;
+  if (route === "join" || !user) return <Login />;
+  if (route === "room" || !user.dm) return <Table room={key || user.room} />;
+  return <Dashboard />;
+}
+createRoot(document.getElementById("root")!).render(<App />);
