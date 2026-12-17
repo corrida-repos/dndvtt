@@ -56,6 +56,18 @@ try {
     });
     assert.equal(response.status(), expected);
   }
+  await narrow.unroute("**/api/me");
+  await narrow.route("**/api/login", async (route) => {
+    const response = await route.fetch();
+    const headers = response.headers();
+    delete headers["set-cookie"];
+    await narrow.context().clearCookies();
+    await route.fulfill({ status: 200, headers, body: await response.body() });
+  });
+  await narrow.locator("#value").fill(password);
+  await narrow.getByRole("button", { name: "Sign in" }).click();
+  await narrow.getByText(/retain the session/).waitFor({ timeout: 4000 });
+  assert.ok(await narrow.getByRole("button", { name: "Sign in" }).isEnabled());
   await narrow.close();
   const dm = await b.newPage(),
     pl = await b.newPage({
@@ -71,9 +83,14 @@ try {
     p.on("dialog", (d) => d.accept());
   }
   await dm.goto(url);
+  let navigations = 0;
+  dm.on("request", (request) => {
+    if (request.isNavigationRequest()) navigations++;
+  });
   await dm.locator("#value").fill(password);
   await dm.getByText("Sign in", { exact: true }).click();
   await dm.getByPlaceholder("New room name").fill("Lost valley");
+  assert.equal(navigations, 0);
   await dm.getByText("Create room").click();
   await dm.waitForSelector(".board");
   const r = (await (await dm.request.get(url + "/api/rooms")).json())[0];

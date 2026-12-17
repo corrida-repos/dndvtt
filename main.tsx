@@ -42,7 +42,8 @@ function Brand() {
   );
 }
 const [, route, key] = location.pathname.split("/");
-function Login() {
+type Viewer = { dm: boolean; room: string; name: string };
+function Login({ onLogin }: { onLogin: (user: Viewer) => void }) {
   const join = route === "join",
     [show, set] = useState(false),
     [error, fail] = useState(""),
@@ -63,6 +64,7 @@ function Login() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            fail("");
             wait(true);
             const value = new FormData(e.currentTarget).get("value");
             try {
@@ -70,9 +72,20 @@ function Login() {
                 join ? "join" : "login",
                 join ? { name: value, invite: key } : { password: value },
               );
-              location.replace(join ? "/room/" + u.room : "/");
+              const viewer = await api("me");
+              if (!viewer || viewer.dm !== u.dm || viewer.room !== u.room) {
+                throw new Error(
+                  "Your browser didn’t retain the session. Allow cookies for this preview and try again.",
+                );
+              }
+              history.replaceState(null, "", join ? "/room/" + u.room : "/");
+              onLogin(viewer);
             } catch (e: any) {
-              fail(e.message);
+              fail(
+                e.name === "TimeoutError"
+                  ? "Sign-in timed out. Refresh to check your session or try again."
+                  : e.message,
+              );
               wait(false);
             }
           }}
@@ -226,13 +239,17 @@ function Dashboard() {
   );
 }
 function App() {
-  const [user, set] = useState<any>();
+  const [user, set] = useState<Viewer | null>(null);
   useEffect(() => {
-    api("me").then(set, () => set(null));
+    if (route !== "join")
+      api("me").then(
+        (initial) => set((current) => current ?? initial),
+        () => {},
+      );
   }, []);
-  if (user === undefined) return <Login />;
-  if (route === "join" || !user) return <Login />;
-  if (route === "room" || !user.dm) return <Table room={key || user.room} />;
+  if (!user) return <Login onLogin={set} />;
+  if (route === "room" || !user.dm)
+    return <Table room={user.dm ? key : user.room} />;
   return <Dashboard />;
 }
 createRoot(document.getElementById("root")!).render(<App />);
