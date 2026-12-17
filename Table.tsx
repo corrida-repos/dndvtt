@@ -25,6 +25,13 @@ import {
   X,
   Users,
   RotateCw,
+  Undo2,
+  Redo2,
+  Eye,
+  Focus,
+  FolderInput,
+  Layers,
+  ClipboardPaste,
 } from "lucide-react";
 import {
   type Point,
@@ -33,6 +40,8 @@ import {
   type Stroke,
   type Token,
   calibrate,
+  visible,
+  cursorColor,
   snap,
   feet,
   terrain,
@@ -84,7 +93,15 @@ function Board({
   motion,
   ping,
   notify,
+  watch,
+  toggleWatch,
+  cursors,
+  focus,
 }: {
+  watch: boolean;
+  toggleWatch: () => void;
+  cursors: any[];
+  focus?: Point;
   room: string;
   v: View;
   send: (type: string, data?: any) => void;
@@ -98,7 +115,9 @@ function Board({
     drag = useRef<any>(null),
     touch = useRef(new Map<number, Point>()),
     pinch = useRef<any>(null);
-  const [menu, menuAt] = useState<Point | null>(null),
+  const [menu, menuAt] = useState<
+      (Point & { target: Point; token?: boolean }) | null
+    >(null),
     hold = useRef<any>(null);
   const [cam, C] = useState({ ...zero, z: 1 }),
     [panel, P] = useState(!compact()),
@@ -106,6 +125,11 @@ function Board({
     [tool, T] = useState("Select"),
     [grid, G] = useState(true),
     [mag, M] = useState(true),
+    [group, selectGroup] = useState<string[]>([]),
+    [multi, setMulti] = useState(false),
+    [clip, copyIds] = useState<string[]>([]),
+    [query, search] = useState(""),
+    [folder, setFolder] = useState("*"),
     [sel, S] = useState(""),
     [asset, A] = useState(""),
     [temp, D] = useState<Token | null>(null),
@@ -121,6 +145,23 @@ function Board({
     [busy, J] = useState(false);
   const g = tool === "Align" ? draft : s.grid,
     t = s.tokens.find((a) => a.id === sel);
+  const selected = group.filter((id) => s.tokens.some((t) => t.id === id));
+  const lastCursor = useRef(0);
+  const folders = Array.from(
+    new Set(
+      v.assets
+        .filter((a) => a.map === (tab === "Maps") && (dm || a.owner === v.me))
+        .map((a) => a.folder)
+        .filter(Boolean),
+    ),
+  ).sort();
+  const matching = v.assets.filter(
+    (a) =>
+      a.map === (tab === "Maps") &&
+      (dm || a.owner === v.me) &&
+      a.name.toLowerCase().includes(query.trim().toLowerCase()) &&
+      (folder === "*" || (a.folder || "") === folder),
+  );
   const pixel = (p: Point) => ({
     x: p.x * g.size + g.x,
     y: p.y * g.size + g.y,
@@ -161,7 +202,19 @@ function Board({
     const z = Math.max(0.025, Math.min(16, cam.z * f));
     C({ z, x: p.x - image(p).x * z, y: p.y - image(p).y * z });
   }
+  useEffect(() => {
+    if (!focus) return;
+    const a = pixel(focus),
+      c = center();
+    C((old) => ({ ...old, x: c.x - a.x * old.z, y: c.y - a.y * old.z }));
+  }, [focus]);
+  useEffect(() => {
+    setFolder("*");
+    search("");
+  }, [tab]);
   function mode(k: string) {
+    selectGroup([]);
+    setMulti(false);
     menuAt(null);
     S("");
     A("");
@@ -174,11 +227,65 @@ function Board({
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") mode("Select");
+      if (
+        (e.target as HTMLElement)?.closest(
+          "input,textarea,select,[contenteditable]",
+        )
+      )
+        return;
+      const k = e.key.toLowerCase();
+      if (watch && k === "escape") return toggleWatch();
+      if (e.altKey || watch) return;
+      if (e.ctrlKey || e.metaKey) {
+        if (!dm || !["z", "y", "c", "v"].includes(k)) return;
+        if (k === "c" && !selected.length) return;
+        if (k === "v" && !clip.length) return;
+        e.preventDefault();
+        if (k === "z" || k === "y")
+          send(k === "y" || e.shiftKey ? "redo" : "undo");
+        if (k === "c") {
+          copyIds(selected);
+          notify("Selection copied");
+        }
+        if (k === "v") paste();
+        return;
+      }
+      if (k === "delete" && dm && selected.length) remove();
+      if (k === "g") G(!grid);
+      if (k === "f") fit();
+      const shortcuts: Record<string, string> = {
+        escape: "Select",
+        v: "Select",
+        h: "Pan",
+        r: "Measure",
+        d: "Draw",
+        e: "Erase",
+        p: "Ping",
+      };
+      if (shortcuts[k]) mode(shortcuts[k]);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [s.grid]);
+  });
+  function paste(at?: Point) {
+    if (!clip.length) return;
+    const first = s.tokens.find((t) => t.id === clip[0]);
+    if (!first) return notify("Copy the selection again");
+    const where = at
+      ? pos({ x: at.x - first.size / 2, y: at.y - first.size / 2 }, first.size)
+      : { x: first.x + 1, y: first.y + 1 };
+    send("batch", {
+      action: "copy",
+      ids: clip,
+      x: where.x - first.x,
+      y: where.y - first.y,
+    });
+  }
+  function remove() {
+    if (selected.length > 1 && !confirm("Remove selected tokens?")) return;
+    send("batch", { action: "remove", ids: selected });
+    mode("Select");
+  }
   const pos = (p: Point, size = 1) => (mag ? snap(p, size) : p);
   function place(id: string, p: Point) {
     send("place", { asset: id, ...pos({ x: p.x - 0.5, y: p.y - 0.5 }) });
@@ -200,6 +307,10 @@ function Board({
     clearTimeout(hold.current);
     touch.current.set(e.pointerId, a);
     area.current!.setPointerCapture(e.pointerId);
+    if (watch && touch.current.size === 1) {
+      drag.current = { a, cam };
+      return;
+    }
     if (touch.current.size > 1) {
       drag.current = null;
       D(null);
@@ -216,13 +327,16 @@ function Board({
     ) as HTMLElement | null;
     const id = el?.dataset.id,
       tok = s.tokens.find((t) => t.id === id);
-    if (!tok && tool === "Select" && !asset) {
+    if (tool === "Select" && !asset && (!tok || dm)) {
       const open = () => {
-        S("");
+        S(tok?.id || "");
+        selectGroup(tok ? [tok.id] : []);
         drag.current = null;
         menuAt({
-          x: Math.min(a.x, area.current!.clientWidth - 155),
-          y: Math.min(a.y, area.current!.clientHeight - 160),
+          target: p,
+          token: !!tok,
+          x: Math.max(0, Math.min(a.x, area.current!.clientWidth - 155)),
+          y: Math.max(0, Math.min(a.y, area.current!.clientHeight - 232)),
         });
       };
       if (e.button === 2) {
@@ -261,9 +375,25 @@ function Board({
         L(initial);
         return;
       }
+      if (dm && tok && (e.shiftKey || multi)) {
+        const ids = selected.includes(tok.id)
+          ? selected.filter((x) => x !== tok.id)
+          : [...selected, tok.id];
+        selectGroup(ids);
+        S(ids.at(-1) || "");
+        return;
+      }
+      if (!tok || !selected.includes(tok.id)) selectGroup(tok ? [tok.id] : []);
       S(id || "");
       if (tok) {
-        if (!dm && tok.locked) return;
+        if (
+          !dm &&
+          (tok.locked || (tok.controller && tok.controller !== v.me))
+        ) {
+          notify(tok.locked ? "Token locked" : "Assigned to another player");
+          return;
+        }
+        if (e.button === 2) return;
         drag.current = { tok, p, last: 0 };
         return;
       }
@@ -274,6 +404,17 @@ function Board({
     const a = local(e),
       p = world(a),
       d = drag.current;
+    if (
+      !watch &&
+      Date.now() - lastCursor.current > 100 &&
+      p.x >= 0 &&
+      p.y >= 0 &&
+      p.x < s.w / g.size &&
+      p.y < s.h / g.size
+    ) {
+      lastCursor.current = Date.now();
+      send("cursor", p);
+    }
     if (touch.current.has(e.pointerId)) touch.current.set(e.pointerId, a);
     if (touch.current.size === 2) {
       const [a, b] = [...touch.current.values()],
@@ -299,6 +440,7 @@ function Board({
       return C({ ...cam, x: d.cam.x + a.x - d.a.x, y: d.cam.y + a.y - d.a.y });
     if (d.tok) {
       if (!d.next && feet(p, d.p) * scale < 15) return;
+      clearTimeout(hold.current);
       const m = {
         ...d.tok,
         ...pos(
@@ -308,7 +450,7 @@ function Board({
       };
       d.next = m;
       D(m);
-      if (Date.now() - d.last > 55) {
+      if (selected.length < 2 && Date.now() - d.last > 55) {
         send("drag", m);
         d.last = Date.now();
       }
@@ -330,7 +472,14 @@ function Board({
     if (!d || e.type === "pointercancel") return;
     if (d.asset) return place(d.asset, world(local(e)));
     if (d.ping) return send("ping", world(local(e)));
-    if (d.next) send("drop", d.next);
+    if (d.next && selected.length > 1)
+      send("batch", {
+        action: "move",
+        ids: selected,
+        x: d.next.x - d.tok.x,
+        y: d.next.y - d.tok.y,
+      });
+    else if (d.next) send("drop", d.next);
     if (d.points && tool === "Draw") {
       send("draw", { points: d.points, color, width, shape });
       L([]);
@@ -338,7 +487,7 @@ function Board({
     if (d.points && tool === "Fog") fog(d.points);
   }
   async function upload(file?: File) {
-    if (!file) return;
+    if (!file || watch) return;
     const body = new FormData();
     body.append("file", file);
     J(true);
@@ -400,12 +549,48 @@ function Board({
             {v.people.length}
           </button>
           {dm && (
+            <div className="row dm-actions">
+              <button
+                title="Undo token change"
+                disabled={!v.undo}
+                onClick={() => send("undo")}
+              >
+                <Undo2 />
+              </button>
+              <button
+                title="Redo token change"
+                disabled={!v.redo}
+                onClick={() => send("redo")}
+              >
+                <Redo2 />
+              </button>
+              <button title="Player view" onClick={toggleWatch}>
+                <Eye />
+              </button>
+              <button
+                title="Center party on my view"
+                disabled={!live}
+                onClick={() => {
+                  send("focus", world(center()));
+                  notify("Party centered");
+                }}
+              >
+                <Focus />
+              </button>
+            </div>
+          )}
+          {watch && (
+            <button className="primary" onClick={toggleWatch}>
+              Exit player view
+            </button>
+          )}
+          {dm && (
             <button className="primary" onClick={() => invite(v.invite)}>
               <Link2 />
               Invite
             </button>
           )}
-          {!dm && (
+          {!dm && !watch && (
             <button
               onClick={async () => {
                 await api("logout", {});
@@ -415,17 +600,19 @@ function Board({
               Leave
             </button>
           )}
-          <button
-            title="Library"
-            aria-label="Token library"
-            aria-expanded={panel}
-            onClick={() => {
-              if (!panel) B("Tokens");
-              P(!panel);
-            }}
-          >
-            <PanelRight />
-          </button>
+          {!watch && (
+            <button
+              title="Library"
+              aria-label="Token library"
+              aria-expanded={panel}
+              onClick={() => {
+                if (!panel) B("Tokens");
+                P(!panel);
+              }}
+            >
+              <PanelRight />
+            </button>
+          )}
         </div>
       </header>
       <div className="workspace">
@@ -463,6 +650,7 @@ function Board({
             {s.map && (
               <Tiles
                 key={s.revision}
+                masked={watch}
                 src={"/api/tile/" + room + "/" + s.id + "/" + s.revision}
                 w={s.w}
                 h={s.h}
@@ -541,12 +729,20 @@ function Board({
               const a =
                   temp?.id === token.id
                     ? temp
-                    : { ...token, ...motion[token.id] },
+                    : temp && t && selected.includes(token.id)
+                      ? {
+                          ...token,
+                          x: token.x + temp.x - t.x,
+                          y: token.y + temp.y - t.y,
+                        }
+                      : { ...token, ...motion[token.id] },
                 p = pixel(a);
               return (
                 <div
                   key={a.id}
-                  className={"piece " + (a.id === sel ? "chosen" : "")}
+                  className={
+                    "piece " + (selected.includes(a.id) ? "chosen" : "")
+                  }
                   data-id={a.id}
                   style={{
                     left: p.x,
@@ -562,9 +758,34 @@ function Board({
                     style={{ transform: "rotate(" + a.angle + "deg)" }}
                   />
                   {a.locked && <Lock />}
+                  {a.showLabel && (
+                    <span
+                      className="tokenLabel"
+                      style={{
+                        transform: "translateX(-50%) scale(" + 1 / cam.z + ")",
+                      }}
+                    >
+                      {a.name}
+                    </span>
+                  )}
                 </div>
               );
             })}
+            {cursors.map((c) => (
+              <div
+                key={c.id}
+                className="remoteCursor"
+                style={{
+                  color: cursorColor(c.id),
+                  left: pixel(c).x,
+                  top: pixel(c).y,
+                  transform: "scale(" + 1 / cam.z + ")",
+                }}
+              >
+                <MousePointer2 size={17} fill="currentColor" />
+                <span>{c.name}</span>
+              </div>
+            ))}
             {ping && (
               <div
                 key={ping.key}
@@ -579,44 +800,131 @@ function Board({
             )}
           </div>
         </div>
-        <nav className="float">
-          {Object.entries(tools).map(([k, I]) =>
-            !dm && ["Align", "Fog"].includes(k) ? null : (
+        {!watch && (
+          <nav className="float">
+            {dm && (
               <button
-                key={k}
-                className={tool === k ? "on" : ""}
-                title={k}
-                aria-label={k}
-                aria-pressed={tool === k}
-                onClick={() => mode(k)}
+                title="Multi-select"
+                className={multi ? "on" : ""}
+                onClick={() => {
+                  T("Select");
+                  A("");
+                  setMulti(!multi);
+                }}
               >
-                <I />
+                <Layers />
               </button>
-            ),
-          )}
-        </nav>
+            )}
+            {dm && clip.length > 0 && (
+              <button title="Paste" onClick={() => paste()}>
+                <ClipboardPaste />
+              </button>
+            )}
+            {Object.entries(tools).map(([k, I]) =>
+              !dm && ["Align", "Fog"].includes(k) ? null : (
+                <button
+                  key={k}
+                  className={tool === k ? "on" : ""}
+                  title={k}
+                  aria-label={k}
+                  aria-pressed={tool === k}
+                  onClick={() => mode(k)}
+                >
+                  <I />
+                </button>
+              ),
+            )}
+          </nav>
+        )}
         {menu && (
           <div
             className="float"
-            style={{ left: menu.x, top: menu.y, zIndex: 3 }}
+            style={{
+              left: menu.x,
+              top: menu.y,
+              zIndex: 3,
+              maxHeight: "85%",
+              overflow: "auto",
+            }}
           >
-            <button
-              onClick={() => {
-                fit();
-                menuAt(null);
-              }}
-            >
-              Fit map
-            </button>
-            <button
-              onClick={() => {
-                G(!grid);
-                menuAt(null);
-              }}
-            >
-              Toggle grid
-            </button>
-            {dm && <button onClick={() => mode("Align")}>Align grid</button>}
+            {menu.token && t && dm ? (
+              <>
+                <button
+                  onClick={() => {
+                    copyIds([t.id]);
+                    menuAt(null);
+                  }}
+                >
+                  Copy token
+                </button>
+                <button
+                  onClick={() => {
+                    edit({ locked: !t.locked });
+                    menuAt(null);
+                  }}
+                >
+                  {t.locked ? "Unlock" : "Lock"}
+                </button>
+                <button
+                  onClick={() => {
+                    edit({ showLabel: !t.showLabel });
+                    menuAt(null);
+                  }}
+                >
+                  {t.showLabel ? "Hide label" : "Show label"}
+                </button>
+                <button
+                  onClick={() => {
+                    remove();
+                    menuAt(null);
+                  }}
+                >
+                  Remove token
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => {
+                    fit();
+                    menuAt(null);
+                  }}
+                >
+                  Fit map
+                </button>
+                <button
+                  onClick={() => {
+                    G(!grid);
+                    menuAt(null);
+                  }}
+                >
+                  Toggle grid
+                </button>
+                {dm && live && (
+                  <button
+                    onClick={() => {
+                      send("focus", menu.target);
+                      menuAt(null);
+                    }}
+                  >
+                    Gather here
+                  </button>
+                )}
+                {dm && clip.length > 0 && (
+                  <button
+                    onClick={() => {
+                      paste(menu.target);
+                      menuAt(null);
+                    }}
+                  >
+                    Paste here
+                  </button>
+                )}
+                {dm && (
+                  <button onClick={() => mode("Align")}>Align grid</button>
+                )}
+              </>
+            )}
           </div>
         )}
         <div className="float bottom row">
@@ -645,7 +953,7 @@ function Board({
             <Magnet />
           </button>
         </div>
-        {(!live || tool !== "Select" || t || asset) && (
+        {(!live || tool !== "Select" || t || asset || multi) && (
           <div className="float options">
             {!live && (
               <div className="row">
@@ -658,7 +966,26 @@ function Board({
             {asset && (
               <button onClick={() => A("")}>Place token · Cancel</button>
             )}
-            {t && (
+            {multi && (
+              <button className="on" onClick={() => setMulti(false)}>
+                Tap tokens to select · Done
+              </button>
+            )}
+            {dm && selected.length > 1 && (
+              <div className="row">
+                {selected.length} selected
+                <button onClick={() => copyIds(selected)}>Copy</button>
+                <button
+                  onClick={() =>
+                    send("batch", { action: "copy", ids: selected, x: 1, y: 1 })
+                  }
+                >
+                  Duplicate
+                </button>
+                <button onClick={remove}>Remove</button>
+              </div>
+            )}
+            {t && selected.length <= 1 && (
               <div className="row">
                 <button
                   disabled={!dm && (t.owner !== v.me || t.locked)}
@@ -669,8 +996,37 @@ function Board({
                 >
                   {t.name}
                 </button>
-                {(dm || (t.owner === v.me && !t.locked)) && (
+                {dm && (
+                  <select
+                    aria-label="Who can move"
+                    value={t.controller || ""}
+                    onChange={(e) => edit({ controller: e.target.value })}
+                  >
+                    <option value="">All players</option>
+                    {v.people
+                      .filter((p) => p.id !== "dm")
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    {t.controller &&
+                      !v.people.some((p) => p.id === t.controller) && (
+                        <option value={t.controller}>Offline player</option>
+                      )}
+                  </select>
+                )}
+                {(dm ||
+                  (t.owner === v.me &&
+                    !t.locked &&
+                    (!t.controller || t.controller === v.me))) && (
                   <>
+                    <button
+                      className={t.showLabel ? "on" : ""}
+                      onClick={() => edit({ showLabel: !t.showLabel })}
+                    >
+                      Label
+                    </button>
                     <select
                       value={t.size}
                       onChange={(e) => edit({ size: +e.target.value })}
@@ -863,7 +1219,7 @@ function Board({
           </div>
         )}
       </div>
-      {panel && (
+      {panel && !watch && (
         <aside>
           <div className="row">
             {(dm ? ["Tokens", "Maps", "Scenes"] : ["Tokens", "Party"]).map(
@@ -884,6 +1240,7 @@ function Board({
           {tab === "Party" ? (
             v.people.map((p, i) => (
               <div className="row" key={i}>
+                <span style={{ color: cursorColor(p.id) }}>●</span>
                 {p.name}
                 {dm && p.id !== "dm" && (
                   <button onClick={() => send("kick", { id: p.id })}>
@@ -957,13 +1314,29 @@ function Board({
                   ? "Select a map to prepare a new scene privately."
                   : "Drag a token onto the board or select it and tap a square."}
               </p>
+              <input
+                aria-label="Search assets"
+                type="search"
+                placeholder={"Search " + tab.toLowerCase()}
+                value={query}
+                onChange={(e) => search(e.target.value)}
+              />
+              {folders.length > 0 && (
+                <select
+                  aria-label="Folder"
+                  value={folder}
+                  onChange={(e) => setFolder(e.target.value)}
+                >
+                  <option value="*">All folders</option>
+                  <option value="">Unfiled</option>
+                  {folders.map((f) => (
+                    <option key={f}>{f}</option>
+                  ))}
+                </select>
+              )}
               <div className="assets">
-                {v.assets
-                  .filter(
-                    (a) =>
-                      a.map === (tab === "Maps") && (dm || a.owner === v.me),
-                  )
-                  .map((a) => (
+                {matching.map((a) => (
+                  <div className="assetCard" key={a.id}>
                     <button
                       key={a.id}
                       draggable={!a.map}
@@ -980,7 +1353,24 @@ function Board({
                       <img draggable={false} src={img(a.id)} />
                       {a.name}
                     </button>
-                  ))}
+                    {dm && (
+                      <button
+                        title="Move to folder"
+                        className="fileAsset"
+                        onClick={() => {
+                          const folder = prompt(
+                            "Folder name (clear to unfile)",
+                            a.folder || "",
+                          );
+                          if (folder !== null)
+                            send("folder", { asset: a.id, map: a.map, folder });
+                        }}
+                      >
+                        <FolderInput />
+                      </button>
+                    )}
+                  </div>
+                ))}
               </div>
             </>
           )}
@@ -990,6 +1380,9 @@ function Board({
   );
 }
 export default function Table({ room }: { room: string }) {
+  const [watch, toggle] = useState(false),
+    [cursors, showCursors] = useState<any[]>([]),
+    [focus, focusAt] = useState<Point>();
   const [v, V] = useState<View>(),
     [msg, M] = useState("Connecting…"),
     [ping, P] = useState<any>(),
@@ -1007,7 +1400,14 @@ export default function Table({ room }: { room: string }) {
       transports: ["polling", "websocket"],
     }));
     sock.on("connect_error", () => M("Connection failed. Retrying…"));
+    let previous = "";
     sock.on("view", (v) => {
+      if (previous !== v.scene.id) {
+        showCursors([]);
+        P(null);
+        focusAt(undefined);
+        previous = v.scene.id;
+      }
       V(v);
       D({});
       M("");
@@ -1019,15 +1419,30 @@ export default function Table({ room }: { room: string }) {
         2600,
       );
     });
+    sock.on("cursor", (p) => {
+      showCursors((old) => [...old.filter((c) => c.id !== p.id), p]);
+      setTimeout(
+        () =>
+          showCursors((old) =>
+            old.includes(p) ? old.filter((c) => c !== p) : old,
+          ),
+        1800,
+      );
+    });
+    sock.on("focus", (p) => {
+      focusAt(p);
+      P({ ...p, key: Date.now() });
+    });
     sock.on("problem", notify);
     sock.on("ping", (p) => P({ ...p, key: Date.now() }));
-    sock.on("disconnect", (why) =>
+    sock.on("disconnect", (why) => {
+      if (why === "io server disconnect") V(undefined);
       M(
         why === "io server disconnect"
           ? "Access ended. Return home"
           : "Reconnecting…",
-      ),
-    );
+      );
+    });
     return () => {
       sock.disconnect();
     };
@@ -1036,13 +1451,34 @@ export default function Table({ room }: { room: string }) {
     <>
       {v && (
         <Board
-          key={v.scene.id}
+          key={v.scene.id + watch}
+          watch={watch}
+          toggleWatch={() => toggle(!watch)}
+          focus={focus}
+          cursors={cursors}
           room={room}
-          v={v}
-          motion={motion}
+          v={
+            watch
+              ? {
+                  ...v,
+                  dm: false,
+                  active: v.scene.id,
+                  assets: [],
+                  scene: {
+                    ...v.scene,
+                    tokens: v.scene.tokens.filter((t) => visible(v.scene, t)),
+                  },
+                }
+              : v
+          }
+          motion={watch ? {} : motion}
           notify={notify}
           ping={ping}
           send={(type, data) => {
+            if (watch) {
+              notify("Read-only player view");
+              return;
+            }
             if (socket.current.connected)
               socket.current.emit("act", { ...data, type, scene: v.scene.id });
           }}

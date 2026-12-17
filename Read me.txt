@@ -37,3 +37,28 @@ On touchscreens, pinch to zoom and slide on the empty map to pan.
 Drag an unlocked token to move it. Tap the library at the top right
 to upload a token, then tap the map to place it. Rotate your device
 to switch layouts. If an old link fails, ask for the latest room link.
+
+BEFORE YOUR SESSION
+
+Wait for Player tunnel online and click Test connection on the DM dashboard.
+Two temporary guests join a separate, empty room through the public URL and
+exchange a ping. This tests the route from the host through Cloudflare.
+For a final check, invite a player on a different network, move a token
+in both directions, and have them refresh. The DM should see the movement
+and the player should see the saved position after reconnecting.
+
+TABLE CONTROLS
+
+Shift-click tokens or use Multi-select, then Done. Drag a selected token
+to move the group. Ctrl+C copies selected pieces. Right-click a destination
+to paste there. Ctrl+V duplicates with an offset. Ctrl+Z and Ctrl+Y undo
+and redo token changes, including player moves (25 changes per scene,
+until the launcher closes). Right-click or long-press for a context menu.
+
+Select a token to toggle its label, lock it or choose who can move it.
+If the assigned guest joins a new session, assign the piece again.
+Use the eye icon to check fog as a player. Use the focus icon to center
+players on your view. Right-click the map and choose Gather here for
+a specific destination. The library supports search and named folders.
+
+V select, H pan, R ruler, P ping, D draw, E erase, G grid, F fit, Esc cancel.

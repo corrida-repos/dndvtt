@@ -3,6 +3,7 @@ export type Grid = Point & { size: number; color: string; opacity: number };
 export type Asset = {
   id: string;
   name: string;
+  folder?: string;
   map: boolean;
   w: number;
   h: number;
@@ -14,6 +15,8 @@ export type Token = Point & {
   name: string;
   size: number;
   angle: number;
+  controller?: string;
+  showLabel?: boolean;
   locked: boolean;
   owner: string;
 };
@@ -47,6 +50,8 @@ export type View = {
   invite: string;
   me: string;
   dm: boolean;
+  undo?: boolean;
+  redo?: boolean;
   people: { id: string; name: string }[];
 };
 export const feet = (a: Point, b: Point) =>
@@ -115,4 +120,12 @@ export function terrain(s: Scene, points: Point[], shape: string, r: number) {
       }
   }
   return [...keys];
+}
+
+export function cursorColor(id: string) {
+  const hue = Array.from(id).reduce(
+    (a, c) => (a * 31 + c.charCodeAt(0)) % 360,
+    0,
+  );
+  return "hsl(" + hue + " 85% 72%)";
 }

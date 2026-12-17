@@ -76,3 +76,14 @@ Set DATA_DIR to /app/data/restored under the tabletop environment in compose.yam
 ## Verification
 
 Run `npm test` for coordinate, visibility and backup tests. Run `npm run build && npm run e2e` with Chromium installed at /usr/bin/chromium or CHROMIUM set to its executable. The integration suite uses a disposable data folder, port 3719, two browser contexts and direct socket clients. It tests uploads, private scene preparation, masked downloads, stale tile denial, token locking, conflicting moves and persistence across restarts.
+
+## Session checks and tabletop controls
+
+On the Windows dashboard, **Test connection** sends two guest sessions through the current Quick Tunnel into an empty temporary room. They exchange a ping. The test removes the room and its sessions afterwards. It does not send campaign files or a DM session through Cloudflare. Results measure the host's route through the tunnel. A remote player's network may behave differently. Before a game, have a guest off your Wi-Fi join, drag an unlocked token and reload to check persistence.
+
+- Shift-click pieces or use **Multi-select** and **Done**. Drag any selected piece to move the group. Ctrl/Cmd+C remembers the selected IDs within this scene. Ctrl/Cmd+V duplicates the current pieces with an offset. Right-click or long-press to paste at a chosen point.
+- The DM can undo or redo the last 25 token changes per scene, including player moves, with the arrows or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z. History resets on server restart. Fog, drawings and scene changes are separate from token history.
+- **All players** is the default movement setting. A single guest can be assigned by browser session. A lock blocks every guest. Anyone joining again with a fresh session needs reassignment. **Label** toggles the name under a piece.
+- **Player view** is a read-only fog preview for the selected scene. Exit with Escape. **Center party on my view** and **Gather here** recenter the live scene while preserving each player's zoom. Colored cursors fade automatically.
+- Use the library search box or folder menu to narrow the list. The folder icon on each asset moves it by name. Clear the name to unfile it.
+- V selects, H pans, R measures, D draws, E erases, P pings, G toggles the grid, F fits the map and Escape clears selection.

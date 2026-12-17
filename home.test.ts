@@ -1,3 +1,4 @@
+import { testPlayers } from "./probe.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -81,6 +82,17 @@ exec sleep 25
       headers: { cookie, "content-type": "application/json" },
       body: JSON.stringify({ name: "Test", action: "create" }),
     }).then((r) => r.json());
+    const sceneId = await fetch(host + "/api/rooms", { headers: { cookie } })
+      .then((r) => r.json())
+      .then((list) => list[0].active);
+    const result = await testPlayers(
+      gateway,
+      room.invite,
+      room.id,
+      sceneId,
+      origin,
+    );
+    assert.ok(result.elapsed >= result.relay);
     const joined = await fetch(gateway + "/api/join", {
       method: "POST",
       headers: { origin, "content-type": "application/json" },

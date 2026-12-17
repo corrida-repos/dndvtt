@@ -143,6 +143,46 @@ function Login({ onLogin }: { onLogin: (user: Viewer) => void }) {
     </main>
   );
 }
+function ConnectionCheck() {
+  const [home, setHome] = useState(false),
+    [busy, setBusy] = useState(false),
+    [status, setStatus] = useState(
+      "Check that two guests can reach your table.",
+    );
+  useEffect(() => {
+    api("hosting")
+      .then((h) => setHome(h.home))
+      .catch(() => {});
+  }, []);
+  if (!home) return null;
+  return (
+    <section className="networkCheck row">
+      <button
+        className="on"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setStatus("Joining through Cloudflare…");
+          try {
+            const r = await api("check", {});
+            setStatus(
+              "Two test players joined and exchanged a ping in " +
+                r.relay +
+                " ms.",
+            );
+          } catch (e: any) {
+            setStatus(e.message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? "Testing…" : "Test connection"}
+      </button>
+      <p role="status">{status}</p>
+    </section>
+  );
+}
 function Dashboard() {
   const [rooms, set] = useState<any[]>([]),
     [name, change] = useState("");
@@ -206,6 +246,7 @@ function Dashboard() {
             </button>
           </form>
         </div>
+        <ConnectionCheck />
         <div className="cards">
           {rooms.map((r) => (
             <article key={r.id}>

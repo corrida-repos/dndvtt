@@ -1,3 +1,4 @@
+import { testPlayers } from "./probe.ts";
 import { HomeHost } from "./host.ts";
 import { createReadStream } from "node:fs";
 import { backup } from "./backups.ts";
@@ -178,6 +179,44 @@ app.get("/api/hosting", (req) => {
   check(session(req.cookies.sid)?.dm);
   return { home: !!home, origin: home?.inviteOrigin || "" };
 });
+let probing = false;
+let probeId = "";
+app.post("/api/check", async (req) => {
+  check(
+    session(req.cookies.sid)?.dm && home?.inviteOrigin,
+    "Wait for the tunnel to come online.",
+  );
+  check(!probing, "A test is already running.");
+  probing = true;
+  const id = uid(),
+    invite = uid(),
+    board = scene();
+  probeId = id;
+  rooms.set(id, {
+    id,
+    name: "Connection check",
+    invite,
+    active: board.id,
+    assets: [],
+    scenes: [board],
+  });
+  try {
+    return await testPlayers(home.inviteOrigin, invite, id, board.id);
+  } catch {
+    check(
+      false,
+      "Could not verify both players. Check the launcher and try again in a minute.",
+    );
+  } finally {
+    rooms.delete(id);
+    probeId = "";
+    for (const client of members(id)) client.disconnect();
+    raw
+      .prepare("DELETE FROM sessions WHERE json_extract(body,'$.room')=?")
+      .run(id);
+    probing = false;
+  }
+});
 app.post("/api/login", restricted, async (req, reply) => {
   check(!home?.player(req.raw), "Use your DM's room invitation");
   check(
@@ -217,12 +256,15 @@ app.post("/api/logout", async (req, reply) => {
 });
 app.get("/api/rooms", (req) => {
   check(session(req.cookies.sid)?.dm);
-  return [...rooms.values()].map(({ name, id, invite, scenes }) => ({
-    name,
-    id,
-    invite,
-    count: scenes.length,
-  }));
+  return [...rooms.values()]
+    .filter((r) => r.id !== probeId)
+    .map(({ name, id, invite, scenes, active }) => ({
+      active,
+      name,
+      id,
+      invite,
+      count: scenes.length,
+    }));
 });
 function scene(map?: Asset, dark = false): Scene {
   return {
@@ -375,7 +417,10 @@ app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
     .extract({ left, top, width, height })
     .ensureAlpha();
   reply.type("image/webp");
-  if (u.dm || (!s.dark && !s.cells.length))
+  if (
+    (u.dm && (req.query as any).player !== "1") ||
+    (!s.dark && !s.cells.length)
+  )
     return img.webp({ quality: 92 }).toBuffer();
   const g = s.grid,
     cells = new Set(s.cells),
@@ -407,6 +452,16 @@ const io = new Server(app.server, {
 function members(id: string) {
   return [...io.sockets.sockets.values()].filter((s) => s.data.room === id);
 }
+type Pieces = Scene["tokens"];
+const history = new WeakMap<Scene, { undo: Pieces[]; redo: Pieces[] }>();
+function changes(s: Scene) {
+  let stack = history.get(s);
+  if (!stack) {
+    stack = { undo: [], redo: [] };
+    history.set(s, stack);
+  }
+  return stack;
+}
 function broadcast(id: string) {
   const r = rooms.get(id),
     all = members(id);
@@ -437,6 +492,8 @@ function broadcast(id: string) {
         );
     sock.emit("view", {
       name: r.name,
+      undo: u.dm && !!changes(s).undo.length,
+      redo: u.dm && !!changes(s).redo.length,
       me: u.id,
       dm: u.dm,
       people,
@@ -494,7 +551,64 @@ io.on("connection", (sock) => {
         p.y >= -1 &&
         p.x <= s.w / s.grid.size + 1 &&
         p.y <= s.h / s.grid.size + 1;
-      if (d.type === "ping") {
+      if (d.type === "cursor" || d.type === "focus") {
+        const p = point.parse(d);
+        if (d.type === "focus") check(dm && s.id === r.active);
+        if (!inside(p)) return;
+        for (const m of members(room))
+          if (m !== sock && current(r, m.data.preview).id === s.id) {
+            if (d.type === "focus") m.emit("focus", p);
+            else if (!dm || visible(s, { ...p, size: 0.01 }))
+              m.volatile.emit("cursor", { ...p, id: u.id, name: u.name });
+          }
+        return;
+      }
+      const stack = changes(s);
+      const before = [
+        "place",
+        "drop",
+        "edit",
+        "remove",
+        "copy",
+        "batch",
+      ].includes(d.type)
+        ? structuredClone(s.tokens)
+        : null;
+      if (d.type === "undo" || d.type === "redo") {
+        check(dm);
+        const undo = d.type === "undo";
+        const prev = (undo ? stack.undo : stack.redo).pop();
+        check(prev, "No token change to restore");
+        (undo ? stack.redo : stack.undo).push(s.tokens);
+        s.tokens = prev;
+      } else if (d.type === "batch") {
+        check(dm);
+        const ids = new Set(z.array(z.string()).min(1).parse(d.ids));
+        const pieces = s.tokens.filter((t) => ids.has(t.id));
+        check(pieces.length === ids.size, "Selection changed");
+        for (const t of pieces) {
+          const h = holds.get(room + s.id + t.id);
+          check(
+            !h || h.socket === sock.id || Date.now() > h.until,
+            "Another player is moving this token",
+          );
+        }
+        if (d.action === "remove")
+          s.tokens = s.tokens.filter((t) => !ids.has(t.id));
+        else {
+          check(d.action === "move" || d.action === "copy");
+          const delta = point.parse(d);
+          const next = pieces.map((t) => ({
+            ...t,
+            x: t.x + delta.x,
+            y: t.y + delta.y,
+            id: d.action === "copy" ? uid() : t.id,
+          }));
+          check(next.every(inside), "Keep the group on the map");
+          if (d.action === "copy") s.tokens.push(...next);
+          else next.forEach((v, i) => Object.assign(pieces[i], v));
+        }
+      } else if (d.type === "ping") {
         const p = point.parse(d);
         check(inside(p));
         for (const m of members(room))
@@ -534,7 +648,14 @@ io.on("connection", (sock) => {
         );
       } else if (["drag", "drop", "edit", "remove", "copy"].includes(d.type)) {
         const t = s.tokens.find((t) => t.id === d.id);
-        check(t && (dm || (!t.locked && visible(s, t))), "Token unavailable");
+        check(
+          t &&
+            (dm ||
+              (!t.locked &&
+                (!t.controller || t.controller === u.id) &&
+                visible(s, t))),
+          "Token unavailable",
+        );
         const key = room + s.id + t.id,
           h = holds.get(key);
         check(
@@ -573,6 +694,8 @@ io.on("connection", (sock) => {
               z
                 .object({
                   name: label,
+                  showLabel: z.boolean().optional(),
+                  ...(dm ? { controller: z.string().max(64).optional() } : {}),
                   size: z.union([
                     z.literal(0.5),
                     z.literal(1),
@@ -590,6 +713,18 @@ io.on("connection", (sock) => {
       } else {
         check(dm);
         switch (d.type) {
+          case "folder": {
+            const a = get(d.asset, !!d.map);
+            a.folder = z.string().trim().max(48).parse(d.folder);
+            for (const other of rooms.values()) {
+              const match = other.assets.find((x) => x.id === a.id);
+              if (match && other !== r) {
+                match.folder = a.folder;
+                save(other);
+              }
+            }
+            break;
+          }
           case "kick":
             for (const m of members(room))
               if (!m.data.user.dm && m.data.user.id === d.id) {
@@ -669,6 +804,11 @@ io.on("connection", (sock) => {
           default:
             return;
         }
+      }
+      if (before) {
+        stack.undo.push(before);
+        if (stack.undo.length > 25) stack.undo.shift();
+        stack.redo = [];
       }
       save(r);
       broadcast(room);

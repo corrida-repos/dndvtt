@@ -132,6 +132,20 @@ try {
   await dm.waitForSelector(".piece");
   await denied(tok.id);
   assert.equal(await pl.locator(".piece").count(), 0);
+  const previewResponse = dm.waitForResponse((r) =>
+    r.url().endsWith("?player=1"),
+  );
+  await dm.getByTitle("Player view").click();
+  assert.ok(
+    (await sharp(await (await previewResponse).body()).stats()).channels[0]
+      .max < 50,
+  );
+  assert.equal(await dm.locator(".piece").count(), 0);
+  await dm.getByText("Exit player view").click();
+  await dm.getByLabel("Search assets").fill("missing");
+  assert.equal(await dm.locator(".assetCard").count(), 0);
+  await dm.getByLabel("Search assets").fill("dragon");
+  await dm.locator(".assetCard").waitFor();
   await dm.locator('[title="Fog"]').click();
   const partial = pl.waitForResponse(
     (r) => r.url().includes("/api/tile/") && r.url() !== tile.url(),
@@ -178,6 +192,9 @@ try {
     guest.sock.emit("act", { scene, ...data });
     assert.match(await error, reason);
   };
+  await reject({ type: "batch", action: "remove", ids: [target.id] }, /denied/);
+  await reject({ type: "undo" }, /denied/);
+  await reject({ type: "focus", x: 2, y: 3 }, /denied/);
   await reject({ type: "fog", all: true, hide: true }, /denied/);
   const preview = new Promise((ok) => guest.sock.once("motion", ok));
   host.sock.emit("act", { scene, type: "drag", id: target.id, x: 2, y: 2 });
@@ -186,6 +203,9 @@ try {
   host.sock.disconnect();
   await dm.locator("[title=Select]").click();
   await dm.locator(".piece").click();
+  await dm.getByText("Label", { exact: true }).click();
+  await pl.locator(".tokenLabel").waitFor();
+  await dm.getByLabel("Who can move").selectOption(guest.view.me);
   await dm.locator('[title="Lock or unlock"]').click();
   await pl.waitForSelector(".piece svg");
   await reject({ type: "drop", id: target.id, x: 1, y: 3 }, /unavailable/);
@@ -208,6 +228,61 @@ try {
   await dm.locator(".ping").waitFor();
   await pl.waitForTimeout(700);
   await pl.screenshot({ path: dir + "/board.png" });
+  // Verify a group edit as observed by a separate player.
+  await dm.locator(".piece[title=Fighter]").click({ modifiers: ["Shift"] });
+  await dm.getByText("2 selected", { exact: false }).first().waitFor();
+  await dm.keyboard.press("Control+c");
+  await dm.keyboard.press("Control+v");
+  await pl.locator(".piece").nth(3).waitFor();
+  await dm.keyboard.press("Control+z");
+  await pl.locator(".piece").nth(2).waitFor({ state: "detached" });
+  await dm.getByTitle("Redo token change").click();
+  await pl.locator(".piece").nth(3).waitFor();
+  await dm.getByTitle("Undo token change").click();
+  await pl.locator(".piece").nth(2).waitFor({ state: "detached" });
+  await dm.locator(".piece").nth(2).waitFor({ state: "detached" });
+  const startBox = (await dm.locator(".piece[title=Dragon]").boundingBox())!;
+  const fighter = (await pl.locator(".piece[title=Fighter]").boundingBox())!;
+  const cx = startBox.x + startBox.width / 2,
+    cy = startBox.y + startBox.height / 2;
+  await dm.mouse.move(cx, cy);
+  await dm.mouse.down();
+  await dm.mouse.move(cx + startBox.width * 2, cy, { steps: 5 });
+  await dm.mouse.up();
+  await pl.waitForFunction(
+    (left) =>
+      document.querySelector(".piece[title=Fighter]")!.getBoundingClientRect()
+        .x > left,
+    fighter.x + fighter.width,
+  );
+  await dm.getByTitle("Undo token change").click();
+  await pl.waitForFunction(
+    (left) =>
+      Math.abs(
+        document.querySelector(".piece[title=Fighter]")!.getBoundingClientRect()
+          .x - left,
+      ) < 1,
+    fighter.x,
+  );
+  await dm.getByTitle("Center party on my view").click();
+  await pl.locator(".ping").waitFor();
+  await dm.keyboard.press("Escape");
+  await dm.locator(".piece[title=Dragon]").click();
+  await dm.getByTitle("Lock or unlock").click();
+  await pl.locator(".piece svg").waitFor({ state: "detached" });
+  const other = await b.newPage();
+  const joined = await other.request.post(url + "/api/join", {
+    data: { invite: r.invite, name: "Scout" },
+  });
+  assert.ok(joined.ok());
+  const outsider = await connect(other);
+  const deniedMove = new Promise((ok) => outsider.sock.once("problem", ok));
+  outsider.sock.emit("act", { scene, type: "drop", id: target.id, x: 2, y: 3 });
+  assert.equal(await deniedMove, "Token unavailable");
+  outsider.sock.close();
+  await other.close();
+  await dm.getByTitle("Lock or unlock").click();
+  await pl.waitForSelector(".piece svg");
   // All device classes follow the same player link, without DM credentials.
   for (const [width, height] of [
     [1366, 768],
@@ -300,9 +375,21 @@ try {
   child.kill();
   await once(child, "exit");
   child = await start();
+  await pl.waitForFunction(() => !document.querySelector(".toast"), undefined, {
+    timeout: 15000,
+  });
   await dm.reload();
   await dm.locator(".piece").nth(1).waitFor();
   await dm.waitForSelector(".piece svg");
+  const rotated = await dm.request.post(url + "/api/rooms", {
+    data: { action: "rotate", id: r.id },
+  });
+  assert.ok(rotated.ok());
+  await pl.getByText("Access ended. Return home").waitFor();
+  const old = await pl.request.post(url + "/api/join", {
+    data: { invite: r.invite, name: "Guest" },
+  });
+  assert.equal(old.status(), 403);
   assert.deepEqual(browserErrors, []);
   console.log("Device, session and restart checks passed");
 } finally {

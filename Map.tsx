@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-export function Tiles({ src, w, h }: { src: string; w: number; h: number }) {
+export function Tiles({
+  src,
+  w,
+  h,
+  masked,
+}: {
+  src: string;
+  w: number;
+  h: number;
+  masked?: boolean;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const [fallback, set] = useState(
     () => matchMedia("(pointer: coarse)").matches || w * h > 16000000,
@@ -7,7 +17,12 @@ export function Tiles({ src, w, h }: { src: string; w: number; h: number }) {
   const tiles: { x: number; y: number; url: string }[] = [];
   for (let x = 0; x < w; x += 1024)
     for (let y = 0; y < h; y += 1024)
-      tiles.push({ x, y, url: src + "/" + x / 1024 + "/" + y / 1024 });
+      tiles.push({
+        x,
+        y,
+        url:
+          src + "/" + x / 1024 + "/" + y / 1024 + (masked ? "?player=1" : ""),
+      });
   useEffect(() => {
     if (fallback) return;
     let dead = false,
