@@ -1,3 +1,4 @@
+import { Ribbon, Badges, Permissions } from "./Live";
 import { Tools } from "./Tools";
 import { shapes, geometry, Overlay, AimDice, type Aim } from "./Aim";
 import { Creatures } from "./Creatures";
@@ -597,6 +598,25 @@ function Board({
     temp && t
       ? feet(temp, t)
       : ps.reduce((n, p, i) => (i ? n + feet(p, ps[i - 1]) : 0), 0);
+  function locate(id: string) {
+    const tok = s.tokens.find((t) => t.id === id);
+    if (!tok) return;
+    const p = pixel({ x: tok.x + tok.size / 2, y: tok.y + tok.size / 2 }),
+      mid = center();
+    C((old) => ({ ...old, x: mid.x - p.x * old.z, y: mid.y - p.y * old.z }));
+    S(id);
+    selectGroup([id]);
+    menuAt(null);
+    if (compact()) P(false);
+  }
+  function actions(id: string) {
+    S(id);
+    selectGroup([id]);
+    B("Combat");
+    P(true);
+    menuAt(null);
+  }
+  const ribbon = !!v.tracker.round && !watch && !aim;
   const turn = v.tracker.entries.find((e) => e.id === v.tracker.active);
   useEffect(() => {
     if (turn && !watch)
@@ -720,639 +740,673 @@ function Board({
           )}
         </div>
       </header>
-      <div className="workspace">
-        <div
-          ref={area}
-          className={"area " + (tool === "Select" && !asset ? "" : "aim")}
-          onContextMenu={(e) => e.preventDefault()}
-          onPointerDown={down}
-          onPointerMove={move}
-          onPointerUp={up}
-          onPointerCancel={up}
-          onWheel={(e) => zoom(Math.exp(-e.deltaY * 0.0015), local(e))}
-          onDragOver={(e) => e.preventDefault()}
-          onDrop={(e) => {
-            e.preventDefault();
-            const id = e.dataTransfer.getData("token");
-            if (id) place(id, world(local(e)));
-          }}
-        >
+      <div className="playSurface">
+        {ribbon && (
+          <Ribbon v={v} send={send} locate={locate} actions={actions} />
+        )}
+        <div className="workspace">
           <div
-            className="board"
-            style={{
-              width: s.w,
-              height: s.h,
-              transform:
-                "translate(" +
-                cam.x +
-                "px," +
-                cam.y +
-                "px) scale(" +
-                cam.z +
-                ")",
+            ref={area}
+            className={"area " + (tool === "Select" && !asset ? "" : "aim")}
+            onContextMenu={(e) => e.preventDefault()}
+            onPointerDown={down}
+            onPointerMove={move}
+            onPointerUp={up}
+            onPointerCancel={up}
+            onWheel={(e) => zoom(Math.exp(-e.deltaY * 0.0015), local(e))}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const id = e.dataTransfer.getData("token");
+              if (id) place(id, world(local(e)));
             }}
           >
-            {s.map && (
-              <Tiles
-                key={s.revision}
-                masked={watch}
-                src={"/api/tile/" + room + "/" + s.id + "/" + s.revision}
-                w={s.w}
-                h={s.h}
-              />
-            )}
-            <svg className="absolute inset-0" width={s.w} height={s.h}>
-              <defs>
-                <pattern
-                  id="grid"
-                  patternUnits="userSpaceOnUse"
-                  x={g.x}
-                  y={g.y}
-                  width={g.size}
-                  height={g.size}
-                >
-                  <path
-                    d={"M0 " + g.size + "V0H" + g.size}
-                    stroke={g.color}
-                    opacity={g.opacity}
-                    strokeWidth={2 / cam.z}
-                    fill="none"
-                  />
-                </pattern>
-              </defs>
-              {grid && <rect width="100%" height="100%" fill="url(#grid)" />}
-              <g
-                transform={
-                  "translate(" + g.x + " " + g.y + ") scale(" + g.size + ")"
-                }
-              >
-                {(dm || !s.map) && tool !== "Align" && (
-                  <path
-                    fill="#030610"
-                    opacity={dm ? 0.64 : 1}
-                    fillRule="evenodd"
-                    d={(s.dark ? "M-2 -2H300V300H-2Z" : "") + fogPath}
-                  />
-                )}
-                {s.ink.map((i) => (
-                  <g
-                    key={i.id}
-                    data-id={i.id}
-                    stroke={i.color}
-                    fill="none"
-                    strokeWidth={i.width / 50}
-                    strokeLinecap="round"
-                    style={{
-                      pointerEvents: tool === "Erase" ? "stroke" : "none",
-                    }}
+            <div
+              className="board"
+              style={{
+                width: s.w,
+                height: s.h,
+                transform:
+                  "translate(" +
+                  cam.x +
+                  "px," +
+                  cam.y +
+                  "px) scale(" +
+                  cam.z +
+                  ")",
+              }}
+            >
+              {s.map && (
+                <Tiles
+                  key={s.revision}
+                  masked={watch}
+                  src={"/api/tile/" + room + "/" + s.id + "/" + s.revision}
+                  w={s.w}
+                  h={s.h}
+                />
+              )}
+              <svg className="absolute inset-0" width={s.w} height={s.h}>
+                <defs>
+                  <pattern
+                    id="grid"
+                    patternUnits="userSpaceOnUse"
+                    x={g.x}
+                    y={g.y}
+                    width={g.size}
+                    height={g.size}
                   >
-                    {line(i.shape, i.points)}
-                  </g>
-                ))}
-                {ps.length > 0 && tool !== "Align" && (
-                  <g
-                    fill="none"
-                    stroke={tool === "Measure" ? "#ffde82" : color}
-                    strokeWidth={width / scale}
-                  >
-                    {line(tool === "Measure" ? "Brush" : shape, ps)}
-                  </g>
-                )}
-              </g>
-              {tool === "Align" &&
-                ps.map((p, i) => (
-                  <circle
-                    key={i}
-                    cx={p.x}
-                    cy={p.y}
-                    r={6 / cam.z}
-                    fill="#ffb534"
-                  />
-                ))}
-            </svg>
-            {s.lighting === "Dim" && !aim && (
-              <div
-                className="absolute inset-0"
-                style={{ background: "#101b3866", pointerEvents: "none" }}
-              />
-            )}
-            {s.tokens.map((token) => {
-              const a =
-                  temp?.id === token.id
-                    ? temp
-                    : temp && t && selected.includes(token.id)
-                      ? {
-                          ...token,
-                          x: token.x + temp.x - t.x,
-                          y: token.y + temp.y - t.y,
-                        }
-                      : { ...token, ...motion[token.id] },
-                p = pixel(a);
-              return (
-                <div
-                  key={a.id}
-                  className={
-                    "piece " +
-                    (turn?.id === a.id ? "turn " : "") +
-                    (v.tracker.entries.some((e) => e.id === a.id && e.hidden)
-                      ? "secret "
-                      : "") +
-                    (selected.includes(a.id) ? "chosen" : "")
+                    <path
+                      d={"M0 " + g.size + "V0H" + g.size}
+                      stroke={g.color}
+                      opacity={g.opacity}
+                      strokeWidth={2 / cam.z}
+                      fill="none"
+                    />
+                  </pattern>
+                </defs>
+                {grid && <rect width="100%" height="100%" fill="url(#grid)" />}
+                <g
+                  transform={
+                    "translate(" + g.x + " " + g.y + ") scale(" + g.size + ")"
                   }
-                  data-id={a.id}
-                  style={{
-                    left: p.x,
-                    top: p.y,
-                    width: a.size * g.size,
-                    height: a.size * g.size,
-                  }}
-                  title={a.name}
                 >
-                  <img
-                    draggable={false}
-                    src={img(a.asset)}
-                    style={{ transform: "rotate(" + a.angle + "deg)" }}
-                  />
-                  {a.locked && <Lock />}
-                  {a.showLabel && (
-                    <span
-                      className="tokenLabel"
+                  {(dm || !s.map) && tool !== "Align" && (
+                    <path
+                      fill="#030610"
+                      opacity={dm ? 0.64 : 1}
+                      fillRule="evenodd"
+                      d={(s.dark ? "M-2 -2H300V300H-2Z" : "") + fogPath}
+                    />
+                  )}
+                  {s.ink.map((i) => (
+                    <g
+                      key={i.id}
+                      data-id={i.id}
+                      stroke={i.color}
+                      fill="none"
+                      strokeWidth={i.width / 50}
+                      strokeLinecap="round"
                       style={{
-                        transform: "translateX(-50%) scale(" + 1 / cam.z + ")",
+                        pointerEvents: tool === "Erase" ? "stroke" : "none",
                       }}
                     >
-                      {a.name}
-                    </span>
+                      {line(i.shape, i.points)}
+                    </g>
+                  ))}
+                  {ps.length > 0 && tool !== "Align" && (
+                    <g
+                      fill="none"
+                      stroke={tool === "Measure" ? "#ffde82" : color}
+                      strokeWidth={width / scale}
+                    >
+                      {line(tool === "Measure" ? "Brush" : shape, ps)}
+                    </g>
                   )}
-                </div>
-              );
-            })}
-            {aim && (
-              <svg aria-hidden className="aimOverlay" width={s.w} height={s.h}>
-                <g transform={`translate(${g.x} ${g.y}) scale(${g.size})`}>
-                  <Overlay a={aim} tokens={s.tokens} />
                 </g>
+                {tool === "Align" &&
+                  ps.map((p, i) => (
+                    <circle
+                      key={i}
+                      cx={p.x}
+                      cy={p.y}
+                      r={6 / cam.z}
+                      fill="#ffb534"
+                    />
+                  ))}
               </svg>
-            )}
-            {cursors.map((c) => (
-              <div
-                key={c.id}
-                className="remoteCursor"
-                style={{
-                  color: cursorColor(c.id),
-                  left: pixel(c).x,
-                  top: pixel(c).y,
-                  transform: "scale(" + 1 / cam.z + ")",
-                }}
-              >
-                <MousePointer2 size={17} fill="currentColor" />
-                <span>{c.name}</span>
-              </div>
-            ))}
-            {ping && (
-              <div
-                key={ping.key}
-                className="ping"
-                style={{
-                  left: pixel(ping).x,
-                  top: pixel(ping).y,
-                  width: g.size,
-                  height: g.size,
-                }}
-              />
-            )}
+              {s.lighting === "Dim" && !aim && (
+                <div
+                  className="absolute inset-0"
+                  style={{ background: "#101b3866", pointerEvents: "none" }}
+                />
+              )}
+              {s.tokens.map((token) => {
+                const a =
+                    temp?.id === token.id
+                      ? temp
+                      : temp && t && selected.includes(token.id)
+                        ? {
+                            ...token,
+                            x: token.x + temp.x - t.x,
+                            y: token.y + temp.y - t.y,
+                          }
+                        : { ...token, ...motion[token.id] },
+                  p = pixel(a);
+                return (
+                  <div
+                    key={a.id}
+                    className={
+                      "piece " +
+                      (turn?.id === a.id ? "turn " : "") +
+                      (v.tracker.entries.some((e) => e.id === a.id && e.hidden)
+                        ? "secret "
+                        : "") +
+                      (selected.includes(a.id) ? "chosen" : "")
+                    }
+                    data-id={a.id}
+                    style={{
+                      left: p.x,
+                      top: p.y,
+                      width: a.size * g.size,
+                      height: a.size * g.size,
+                    }}
+                    title={a.name}
+                  >
+                    <img
+                      draggable={false}
+                      src={img(a.asset)}
+                      style={{ transform: "rotate(" + a.angle + "deg)" }}
+                    />
+                    {!watch && !aim && <Badges t={a} v={v} />}
+                    {a.locked && <Lock />}
+                    {a.showLabel && (
+                      <span
+                        className="tokenLabel"
+                        style={{
+                          transform:
+                            "translateX(-50%) scale(" + 1 / cam.z + ")",
+                        }}
+                      >
+                        {a.name}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+              {aim && (
+                <svg
+                  aria-hidden
+                  className="aimOverlay"
+                  width={s.w}
+                  height={s.h}
+                >
+                  <g transform={`translate(${g.x} ${g.y}) scale(${g.size})`}>
+                    <Overlay a={aim} tokens={s.tokens} />
+                  </g>
+                </svg>
+              )}
+              {cursors.map((c) => (
+                <div
+                  key={c.id}
+                  className="remoteCursor"
+                  style={{
+                    color: cursorColor(c.id),
+                    left: pixel(c).x,
+                    top: pixel(c).y,
+                    transform: "scale(" + 1 / cam.z + ")",
+                  }}
+                >
+                  <MousePointer2 size={17} fill="currentColor" />
+                  <span>{c.name}</span>
+                </div>
+              ))}
+              {ping && (
+                <div
+                  key={ping.key}
+                  className="ping"
+                  style={{
+                    left: pixel(ping).x,
+                    top: pixel(ping).y,
+                    width: g.size,
+                    height: g.size,
+                  }}
+                />
+              )}
+            </div>
           </div>
-        </div>
-        {!watch && (
-          <nav className="float">
-            {dm && (
-              <button
-                title="Multi-select"
-                className={multi ? "on" : ""}
-                onClick={() => {
-                  T("Select");
-                  A("");
-                  setDeploy(undefined);
-                  setMulti(!multi);
-                }}
-              >
-                <Layers />
-              </button>
-            )}
-            {dm && clip.length > 0 && (
-              <button title="Paste" onClick={() => paste()}>
-                <ClipboardPaste />
-              </button>
-            )}
-            {Object.entries(tools).map(([k, I]) =>
-              !dm && ["Align", "Fog"].includes(k) ? null : (
+          {!watch && (
+            <nav className="float">
+              {dm && (
                 <button
-                  key={k}
-                  className={tool === k ? "on" : ""}
-                  title={k}
-                  aria-label={k}
-                  aria-pressed={tool === k}
-                  onClick={() => mode(k)}
+                  title="Multi-select"
+                  className={multi ? "on" : ""}
+                  onClick={() => {
+                    T("Select");
+                    A("");
+                    setDeploy(undefined);
+                    setMulti(!multi);
+                  }}
                 >
-                  <I />
+                  <Layers />
                 </button>
-              ),
-            )}
-          </nav>
-        )}
-        {menu && (
-          <div
-            className="float"
-            style={{
-              left: menu.x,
-              top: menu.y,
-              zIndex: 3,
-              maxHeight: "85%",
-              overflow: "auto",
-            }}
-          >
-            {menu.token && t && dm ? (
-              <>
+              )}
+              {dm && clip.length > 0 && (
+                <button title="Paste" onClick={() => paste()}>
+                  <ClipboardPaste />
+                </button>
+              )}
+              {Object.entries(tools).map(([k, I]) =>
+                !dm && ["Align", "Fog"].includes(k) ? null : (
+                  <button
+                    key={k}
+                    className={tool === k ? "on" : ""}
+                    title={k}
+                    aria-label={k}
+                    aria-pressed={tool === k}
+                    onClick={() => mode(k)}
+                  >
+                    <I />
+                  </button>
+                ),
+              )}
+            </nav>
+          )}
+          {menu && (
+            <div
+              className="float"
+              style={{
+                left: menu.x,
+                top: menu.y,
+                zIndex: 3,
+                maxHeight: "85%",
+                overflow: "auto",
+              }}
+            >
+              {menu.token &&
+                t &&
+                v.tracker.entries.find((e) => e.id === t.id)?.stats && (
+                  <button onClick={() => actions(t.id)}>Actions</button>
+                )}
+              {menu.token && t && dm && (
                 <button
                   onClick={() => {
-                    copyIds([t.id]);
+                    send("combat", { op: "hide", id: t.id });
                     menuAt(null);
                   }}
                 >
-                  Copy token
+                  {v.tracker.entries.find((e) => e.id === t.id)?.hidden
+                    ? "Reveal token"
+                    : "Hide token"}
                 </button>
-                <button
-                  onClick={() => {
-                    edit({ locked: !t.locked });
-                    menuAt(null);
-                  }}
-                >
-                  {t.locked ? "Unlock" : "Lock"}
-                </button>
-                <button
-                  onClick={() => {
-                    edit({ showLabel: !t.showLabel });
-                    menuAt(null);
-                  }}
-                >
-                  {t.showLabel ? "Hide label" : "Show label"}
-                </button>
-                <button
-                  onClick={() => {
-                    remove();
-                    menuAt(null);
-                  }}
-                >
-                  Remove token
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  onClick={() => {
-                    fit();
-                    menuAt(null);
-                  }}
-                >
-                  Fit map
-                </button>
-                <button
-                  onClick={() => {
-                    G(!grid);
-                    menuAt(null);
-                  }}
-                >
-                  Toggle grid
-                </button>
-                {dm && live && (
+              )}
+              {menu.token && t && dm ? (
+                <>
                   <button
                     onClick={() => {
-                      send("focus", menu.target);
+                      copyIds([t.id]);
                       menuAt(null);
                     }}
                   >
-                    Gather here
+                    Copy token
                   </button>
-                )}
-                {dm && clip.length > 0 && (
                   <button
                     onClick={() => {
-                      paste(menu.target);
+                      edit({ locked: !t.locked });
                       menuAt(null);
                     }}
                   >
-                    Paste here
+                    {t.locked ? "Unlock" : "Lock"}
                   </button>
-                )}
-                {dm && (
-                  <button onClick={() => mode("Align")}>Align grid</button>
-                )}
-              </>
-            )}
-          </div>
-        )}
-        <div className="float bottom row">
-          <button title="Zoom out" onClick={() => zoom(0.8)}>
-            <Minus />
-          </button>
-          {Math.round(cam.z * 100)}%
-          <button title="Zoom in" onClick={() => zoom(1.25)}>
-            <Plus />
-          </button>
-          <button title="Fit map" onClick={fit}>
-            <Scan />
-          </button>
-          <button
-            title="Show grid"
-            className={grid ? "on" : ""}
-            onClick={() => G(!grid)}
-          >
-            <Grid3X3 />
-          </button>
-          <button
-            title="Snap"
-            className={mag ? "on" : ""}
-            onClick={() => M(!mag)}
-          >
-            <Magnet />
-          </button>
-        </div>
-        {(!live || tool !== "Select" || t || asset || multi) && (
-          <div className="float options">
-            {!live && (
-              <div className="row">
-                Private preview{" "}
-                <button className="primary" onClick={() => send("live")}>
-                  Show to party
-                </button>
-              </div>
-            )}
-            {asset && (
-              <button onClick={() => A("")}>Place token · Cancel</button>
-            )}
-            {multi && (
-              <button className="on" onClick={() => setMulti(false)}>
-                Tap tokens to select · Done
-              </button>
-            )}
-            {dm && selected.length > 1 && (
-              <div className="row">
-                {selected.length} selected
-                <button onClick={() => copyIds(selected)}>Copy</button>
-                <button
-                  onClick={() =>
-                    send("batch", { action: "copy", ids: selected, x: 1, y: 1 })
-                  }
-                >
-                  Duplicate
-                </button>
-                <button onClick={remove}>Remove</button>
-              </div>
-            )}
-            {t && selected.length <= 1 && (
-              <div className="row">
-                {!watch &&
-                  v.tracker.entries.find((e) => e.id === t.id)?.stats && (
+                  <button
+                    onClick={() => {
+                      edit({ showLabel: !t.showLabel });
+                      menuAt(null);
+                    }}
+                  >
+                    {t.showLabel ? "Hide label" : "Show label"}
+                  </button>
+                  <button
+                    onClick={() => {
+                      remove();
+                      menuAt(null);
+                    }}
+                  >
+                    Remove token
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    onClick={() => {
+                      fit();
+                      menuAt(null);
+                    }}
+                  >
+                    Fit map
+                  </button>
+                  <button
+                    onClick={() => {
+                      G(!grid);
+                      menuAt(null);
+                    }}
+                  >
+                    Toggle grid
+                  </button>
+                  {dm && live && (
                     <button
                       onClick={() => {
-                        B("Combat");
-                        P(true);
+                        send("focus", menu.target);
+                        menuAt(null);
                       }}
                     >
-                      Actions
+                      Gather here
                     </button>
                   )}
-                <button
-                  disabled={!dm && (t.owner !== v.me || t.locked)}
-                  onClick={() => {
-                    const name = prompt("Token name", t.name);
-                    if (name) edit({ name });
-                  }}
-                >
-                  {t.name}
+                  {dm && clip.length > 0 && (
+                    <button
+                      onClick={() => {
+                        paste(menu.target);
+                        menuAt(null);
+                      }}
+                    >
+                      Paste here
+                    </button>
+                  )}
+                  {dm && (
+                    <button onClick={() => mode("Align")}>Align grid</button>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+          <div className="float bottom row">
+            <button title="Zoom out" onClick={() => zoom(0.8)}>
+              <Minus />
+            </button>
+            {Math.round(cam.z * 100)}%
+            <button title="Zoom in" onClick={() => zoom(1.25)}>
+              <Plus />
+            </button>
+            <button title="Fit map" onClick={fit}>
+              <Scan />
+            </button>
+            <button
+              title="Show grid"
+              className={grid ? "on" : ""}
+              onClick={() => G(!grid)}
+            >
+              <Grid3X3 />
+            </button>
+            <button
+              title="Snap"
+              className={mag ? "on" : ""}
+              onClick={() => M(!mag)}
+            >
+              <Magnet />
+            </button>
+          </div>
+          {(!live || tool !== "Select" || t || asset || multi) && (
+            <div className="float options">
+              {!live && (
+                <div className="row">
+                  Private preview{" "}
+                  <button className="primary" onClick={() => send("live")}>
+                    Show to party
+                  </button>
+                </div>
+              )}
+              {asset && (
+                <button onClick={() => A("")}>Place token · Cancel</button>
+              )}
+              {multi && (
+                <button className="on" onClick={() => setMulti(false)}>
+                  Tap tokens to select · Done
                 </button>
-                {dm && (
-                  <select
-                    aria-label="Who can move"
-                    value={t.controller || ""}
-                    onChange={(e) => edit({ controller: e.target.value })}
+              )}
+              {dm && selected.length > 1 && (
+                <div className="row">
+                  {selected.length} selected
+                  <button onClick={() => copyIds(selected)}>Copy</button>
+                  <button
+                    onClick={() =>
+                      send("batch", {
+                        action: "copy",
+                        ids: selected,
+                        x: 1,
+                        y: 1,
+                      })
+                    }
                   >
-                    <option value="">All players</option>
-                    {v.people
-                      .filter((p) => p.id !== "dm")
-                      .map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    {t.controller &&
-                      !v.people.some((p) => p.id === t.controller) && (
-                        <option value={t.controller}>Offline player</option>
-                      )}
-                  </select>
-                )}
-                {(dm ||
-                  (t.owner === v.me &&
-                    !t.locked &&
-                    (!t.controller || t.controller === v.me))) && (
-                  <>
-                    <button
-                      className={t.showLabel ? "on" : ""}
-                      onClick={() => edit({ showLabel: !t.showLabel })}
-                    >
-                      Label
-                    </button>
-                    <select
-                      value={t.size}
-                      onChange={(e) => edit({ size: +e.target.value })}
-                    >
-                      {[0.5, 1, 2, 3, 4].map((a) => (
-                        <option key={a}>{a}</option>
-                      ))}
-                    </select>
-                    <button
-                      title="Rotate"
-                      onClick={() => edit({ angle: (t.angle + 45) % 360 })}
-                    >
-                      <RotateCw />
-                    </button>
-                    {dm && (
+                    Duplicate
+                  </button>
+                  <button onClick={remove}>Remove</button>
+                </div>
+              )}
+              {t && selected.length <= 1 && (
+                <div className="row">
+                  {!watch &&
+                    v.tracker.entries.find((e) => e.id === t.id)?.stats && (
                       <button
-                        title="Lock or unlock"
-                        onClick={() => edit({ locked: !t.locked })}
+                        onClick={() => {
+                          B("Combat");
+                          P(true);
+                        }}
                       >
-                        {t.locked ? <Lock /> : <LockOpen />}
+                        Actions
                       </button>
                     )}
-                    <button title="Duplicate" onClick={() => send("copy", t)}>
-                      <Copy />
-                    </button>
-                    <button title="Remove" onClick={() => send("remove", t)}>
-                      <Trash2 />
-                    </button>
-                  </>
-                )}
-                {temp && distance.toFixed(1) + " ft"}
-              </div>
-            )}
-            {tool === "Align" && (
-              <>
-                <p>
-                  Mark two intersections along one row or column. Drag with
-                  right click to pan.
-                </p>
-                <div className="row">
-                  Squares
-                  <input
-                    type="number"
-                    min="1"
-                    value={n}
-                    onChange={(e) => N(+e.target.value)}
-                  />
                   <button
-                    disabled={ps.length !== 2 || n < 1}
+                    disabled={!dm && (t.owner !== v.me || t.locked)}
                     onClick={() => {
-                      Q({ ...g, ...calibrate(ps[0], ps[1], n) });
+                      const name = prompt("Token name", t.name);
+                      if (name) edit({ name });
+                    }}
+                  >
+                    {t.name}
+                  </button>
+                  {dm && (
+                    <select
+                      aria-label="Who can move"
+                      value={t.controller || ""}
+                      onChange={(e) => edit({ controller: e.target.value })}
+                    >
+                      <option value="">All players</option>
+                      {v.people
+                        .filter((p) => p.id !== "dm")
+                        .map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name}
+                          </option>
+                        ))}
+                      {t.controller &&
+                        !v.people.some((p) => p.id === t.controller) && (
+                          <option value={t.controller}>Offline player</option>
+                        )}
+                    </select>
+                  )}
+                  {(dm ||
+                    (t.owner === v.me &&
+                      !t.locked &&
+                      (!t.controller || t.controller === v.me))) && (
+                    <>
+                      <button
+                        className={t.showLabel ? "on" : ""}
+                        onClick={() => edit({ showLabel: !t.showLabel })}
+                      >
+                        Label
+                      </button>
+                      <select
+                        value={t.size}
+                        onChange={(e) => edit({ size: +e.target.value })}
+                      >
+                        {[0.5, 1, 2, 3, 4].map((a) => (
+                          <option key={a}>{a}</option>
+                        ))}
+                      </select>
+                      <button
+                        title="Rotate"
+                        onClick={() => edit({ angle: (t.angle + 45) % 360 })}
+                      >
+                        <RotateCw />
+                      </button>
+                      {dm && (
+                        <button
+                          title="Lock or unlock"
+                          onClick={() => edit({ locked: !t.locked })}
+                        >
+                          {t.locked ? <Lock /> : <LockOpen />}
+                        </button>
+                      )}
+                      <button title="Duplicate" onClick={() => send("copy", t)}>
+                        <Copy />
+                      </button>
+                      <button title="Remove" onClick={() => send("remove", t)}>
+                        <Trash2 />
+                      </button>
+                    </>
+                  )}
+                  {temp && distance.toFixed(1) + " ft"}
+                </div>
+              )}
+              {tool === "Align" && (
+                <>
+                  <p>
+                    Mark two intersections along one row or column. Drag with
+                    right click to pan.
+                  </p>
+                  <div className="row">
+                    Squares
+                    <input
+                      type="number"
+                      min="1"
+                      value={n}
+                      onChange={(e) => N(+e.target.value)}
+                    />
+                    <button
+                      disabled={ps.length !== 2 || n < 1}
+                      onClick={() => {
+                        Q({ ...g, ...calibrate(ps[0], ps[1], n) });
+                        L([]);
+                      }}
+                    >
+                      Calculate
+                    </button>
+                  </div>
+                  <div className="row">
+                    {(["size", "x", "y"] as const).map((k) => (
+                      <label key={k}>
+                        {k}{" "}
+                        <input
+                          type="number"
+                          step=".1"
+                          value={+g[k].toFixed(3)}
+                          onChange={(e) =>
+                            Q({
+                              ...g,
+                              [k]:
+                                k === "size"
+                                  ? Math.max(1, +e.target.value)
+                                  : +e.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div className="row">
+                    <input
+                      type="color"
+                      value={g.color}
+                      onChange={(e) => Q({ ...g, color: e.target.value })}
+                    />
+                    <input
+                      type="range"
+                      min="0"
+                      max="1"
+                      step=".01"
+                      value={g.opacity}
+                      onChange={(e) => Q({ ...g, opacity: +e.target.value })}
+                    />
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        if (
+                          !s.cells.length ||
+                          confirm(
+                            "Changing alignment will reset fog to fully covered. Continue?",
+                          )
+                        ) {
+                          send("grid", { grid: g });
+                          mode("Select");
+                        }
+                      }}
+                    >
+                      Save grid
+                    </button>
+                  </div>
+                </>
+              )}
+              {(tool === "Draw" || tool === "Fog") && (
+                <div className="row">
+                  <select
+                    value={shape}
+                    onChange={(e) => {
+                      H(e.target.value);
                       L([]);
                     }}
                   >
-                    Calculate
-                  </button>
+                    {[
+                      "Brush",
+                      "Rectangle",
+                      ...(tool === "Draw" ? ["Circle", "Line"] : ["Polygon"]),
+                    ].map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                  {tool === "Draw" ? (
+                    <input
+                      type="color"
+                      value={color}
+                      onChange={(e) => K(e.target.value)}
+                    />
+                  ) : (
+                    <>
+                      <button className="on" onClick={() => F(!hide)}>
+                        {hide ? "Conceal" : "Reveal"}
+                      </button>
+                      <button
+                        onClick={() => send("fog", { all: true, hide: true })}
+                      >
+                        Cover all
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (confirm("Reveal the whole map?"))
+                            send("fog", { all: true, hide: false });
+                        }}
+                      >
+                        Reveal all
+                      </button>
+                    </>
+                  )}
+                  {shape === "Polygon" ? (
+                    <button disabled={ps.length < 3} onClick={() => fog(ps)}>
+                      Finish
+                    </button>
+                  ) : (
+                    <input
+                      type="range"
+                      min="1"
+                      max="8"
+                      value={width}
+                      onChange={(e) => W(+e.target.value)}
+                    />
+                  )}
                 </div>
+              )}
+              {tool === "Measure" && (
                 <div className="row">
-                  {(["size", "x", "y"] as const).map((k) => (
-                    <label key={k}>
-                      {k}{" "}
-                      <input
-                        type="number"
-                        step=".1"
-                        value={+g[k].toFixed(3)}
-                        onChange={(e) =>
-                          Q({
-                            ...g,
-                            [k]:
-                              k === "size"
-                                ? Math.max(1, +e.target.value)
-                                : +e.target.value,
-                          })
-                        }
-                      />
-                    </label>
-                  ))}
-                </div>
-                <div className="row">
-                  <input
-                    type="color"
-                    value={g.color}
-                    onChange={(e) => Q({ ...g, color: e.target.value })}
-                  />
-                  <input
-                    type="range"
-                    min="0"
-                    max="1"
-                    step=".01"
-                    value={g.opacity}
-                    onChange={(e) => Q({ ...g, opacity: +e.target.value })}
-                  />
-                  <button
-                    className="primary"
-                    onClick={() => {
-                      if (
-                        !s.cells.length ||
-                        confirm(
-                          "Changing alignment will reset fog to fully covered. Continue?",
-                        )
-                      ) {
-                        send("grid", { grid: g });
-                        mode("Select");
-                      }
-                    }}
-                  >
-                    Save grid
+                  {+distance.toFixed(1)} ft{" "}
+                  <button className={way ? "on" : ""} onClick={() => Y(!way)}>
+                    Waypoints
                   </button>
+                  <button onClick={() => L([])}>Clear</button>
                 </div>
-              </>
-            )}
-            {(tool === "Draw" || tool === "Fog") && (
-              <div className="row">
-                <select
-                  value={shape}
-                  onChange={(e) => {
-                    H(e.target.value);
-                    L([]);
-                  }}
-                >
-                  {[
-                    "Brush",
-                    "Rectangle",
-                    ...(tool === "Draw" ? ["Circle", "Line"] : ["Polygon"]),
-                  ].map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
-                {tool === "Draw" ? (
-                  <input
-                    type="color"
-                    value={color}
-                    onChange={(e) => K(e.target.value)}
-                  />
-                ) : (
-                  <>
-                    <button className="on" onClick={() => F(!hide)}>
-                      {hide ? "Conceal" : "Reveal"}
-                    </button>
-                    <button
-                      onClick={() => send("fog", { all: true, hide: true })}
-                    >
-                      Cover all
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (confirm("Reveal the whole map?"))
-                          send("fog", { all: true, hide: false });
-                      }}
-                    >
-                      Reveal all
-                    </button>
-                  </>
-                )}
-                {shape === "Polygon" ? (
-                  <button disabled={ps.length < 3} onClick={() => fog(ps)}>
-                    Finish
-                  </button>
-                ) : (
-                  <input
-                    type="range"
-                    min="1"
-                    max="8"
-                    value={width}
-                    onChange={(e) => W(+e.target.value)}
-                  />
-                )}
-              </div>
-            )}
-            {tool === "Measure" && (
-              <div className="row">
-                {+distance.toFixed(1)} ft{" "}
-                <button className={way ? "on" : ""} onClick={() => Y(!way)}>
-                  Waypoints
+              )}
+              {tool === "Erase" && (
+                <button onClick={() => send("erase", { id: "all" })}>
+                  {dm ? "Clear all drawings" : "Clear my drawings"}
                 </button>
-                <button onClick={() => L([])}>Clear</button>
-              </div>
-            )}
-            {tool === "Erase" && (
-              <button onClick={() => send("erase", { id: "all" })}>
-                {dm ? "Clear all drawings" : "Clear my drawings"}
-              </button>
-            )}
-            {["Ping", "Pan"].includes(tool) && tool}
-            {tool !== "Select" && (
-              <button className="close" onClick={() => mode("Select")}>
-                <X />
-              </button>
-            )}
-          </div>
-        )}
+              )}
+              {["Ping", "Pan"].includes(tool) && tool}
+              {tool !== "Select" && (
+                <button className="close" onClick={() => mode("Select")}>
+                  <X />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
       </div>
       {aim && (
         <div className="aimDock">
@@ -1453,6 +1507,7 @@ function Board({
             />
           ) : tab === "Party" ? (
             <>
+              {dm && <Permissions v={v} send={send} />}
               {v.people.map((p, i) => (
                 <div className="row" key={i}>
                   <span style={{ color: cursorColor(p.id) }}>●</span>
@@ -1497,6 +1552,9 @@ function Board({
                 }}
               >
                 Rename scene
+              </button>
+              <button onClick={() => send("duplicateScene")}>
+                Duplicate scene
               </button>
               {!live && (
                 <button

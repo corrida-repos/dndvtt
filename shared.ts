@@ -43,7 +43,11 @@ export type Scene = {
   cells: string[];
   revision: string;
 };
+export type Permissions = Partial<
+  Record<"draw" | "move" | "upload" | "stats" | "endTurn" | "share", boolean>
+>;
 export type View = {
+  permissions?: Permissions;
   collection?: import("./combat.ts").Template[];
   legacy?: boolean;
   tracker: import("./combat.ts").Tracker;

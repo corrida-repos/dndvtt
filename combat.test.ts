@@ -150,3 +150,26 @@ test("action roll choices distinguish modifiers, combined dice and distances", (
   );
   assert.equal(geometry({ ...a, target: { x: 6.5, y: 5.5 } }).beyond, true);
 });
+import { recordMove, reconcile } from "./combat.ts";
+test("movement is advisory, rewindable and end turn is authorized once", () => {
+  const s = scene(),
+    t = s.tokens[1];
+  for (const id of ["dm", "pc"])
+    combat(s, [], dm, { op: "set", id, value: id === "pc" ? 20 : 1 });
+  combat(s, [], dm, { op: "start" });
+  for (const x of [3, 9]) {
+    recordMove(s, t, { x, y: 0 });
+    t.x = x;
+  }
+  const view = () => tracker(s, [], s.tokens, pc);
+  assert.equal(view().movement?.spent, 40);
+  const run = (op: string) => combat(s, [], pc, { op, id: "pc", round: 1 });
+  run("dash");
+  run("rewind");
+  assert.equal(t.x, 3);
+  assert.equal(view().movement?.spent, 10);
+  run("endTurn");
+  reconcile(s, []);
+  assert.equal(view().active, "dm");
+  assert.throws(() => run("endTurn"));
+});

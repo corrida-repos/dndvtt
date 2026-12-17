@@ -1094,3 +1094,83 @@ label.upload.primary {
     width: 100%;
   }
 }
+.playSurface {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.playSurface .workspace {
+  flex: 1;
+  min-height: 0;
+}
+.ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  background: #121e28;
+  border-bottom: 1px solid var(--border);
+  padding: 3px 6px;
+  gap: 4px;
+  align-items: center;
+}
+.queue,
+.turnBar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow-x: auto;
+  white-space: nowrap;
+  scrollbar-width: thin;
+}
+.queue {
+  flex: 1 1 270px;
+  min-width: 0;
+}
+.queue strong {
+  color: #ebc58a;
+  padding: 0 6px;
+  flex-shrink: 0;
+}
+.queue button[aria-current="true"] {
+  border: 1px solid #efbc78;
+  background: #433628;
+  color: #ffe1a0;
+}
+.table .ribbon button {
+  font-size: 12px;
+  padding: 5px 7px;
+  min-height: 34px;
+}
+.turnBar {
+  font-size: 12px;
+}
+.hpMeter {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  bottom: 1%;
+  height: 8%;
+  background: #391b23;
+  border: 1px solid #13181a;
+  border-radius: 20px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hpMeter div {
+  height: 100%;
+}
+.conditionBadge {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 11px;
+  white-space: nowrap;
+  max-width: 145px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #542749;
+  color: #fff4ea;
+  padding: 1px 5px;
+  border-radius: 5px;
+}

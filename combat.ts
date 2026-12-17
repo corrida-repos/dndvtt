@@ -1,6 +1,13 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { visible, type Token, type Scene, type Character } from "./shared.ts";
+import {
+  feet,
+  type Point,
+  visible,
+  type Token,
+  type Scene,
+  type Character,
+} from "./shared.ts";
 
 const value = z.number().int().min(-100).max(100000);
 const fields = z
@@ -59,6 +66,7 @@ type Roll = {
   token?: string;
 };
 export type Battle = {
+  travel?: { key: string; dash: boolean; steps: Point[] };
   units: Record<string, Unit>;
   round: number;
   active: string;
@@ -75,6 +83,7 @@ export type Entry = {
   hidden?: boolean;
 };
 export type Tracker = {
+  movement?: { spent: number; speed?: number; dash: boolean };
   entries: Entry[];
   round: number;
   active: string;
@@ -216,7 +225,15 @@ export function tracker(
             }
         : { id: e.id, name: e.name, initiative: e.initiative },
     );
+  const active = list.find((e) => e.id === b.active);
+  const travel = b.travel;
+  const spent =
+    travel?.steps.reduce((n, p, i, a) => (i ? n + feet(p, a[i - 1]) : n), 0) ||
+    0;
   return {
+    movement: active?.stats
+      ? { spent, speed: active.stats.speed, dash: !!travel?.dash }
+      : undefined,
     entries: list,
     round: b.round,
     active: allowed.has(b.active) ? b.active : "",
@@ -268,6 +285,28 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
   };
   const authorized =
     t && (u.dm || available(illuminated(s, u.id), t)) && controls(t, u);
+  if (d.op === "endTurn") {
+    requireAccess(authorized && t && t.id === b.active && b.round === d.round);
+    combat(s, chars, { ...u, dm: true }, { op: "next" });
+    return;
+  }
+  if (d.op === "dash" || d.op === "rewind") {
+    requireAccess(authorized && t && t.id === b.active && b.round === d.round);
+    const travel = travelFor(s, t)!;
+    if (d.op === "dash") travel.dash = !travel.dash;
+    else {
+      const prev = travel.steps.at(-2);
+      requireAccess(
+        prev &&
+          (u.dm ||
+            (!t.locked &&
+              visible(illuminated(s, u.id), { ...prev, size: t.size }))),
+      );
+      travel.steps.pop();
+      Object.assign(t, prev);
+    }
+    return;
+  }
   if (d.op === "roll") {
     requireAccess(!d.id || authorized);
     write(
@@ -380,12 +419,15 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
 }
 export function reconcile(s: Scene, chars: Character[]) {
   const b = s.battle;
-  if (!b?.active) return;
+  if (!b) return;
+  if (b.travel?.key !== b.active + "/" + b.round) delete b.travel;
+  if (!b.active) return;
   const order = entries(s, chars).filter(
     (e) => !e.excluded && e.initiative !== undefined,
   );
   if (!order.some((e) => e.id === b.active)) b.active = order[0]?.id || "";
   if (!b.active) b.round = 0;
+  if (b.travel?.key !== b.active + "/" + b.round) delete b.travel;
 }
 
 // Restrict a player's scene further than manual fog, never reveal a covered cell.
@@ -414,4 +456,17 @@ export function illuminated(s: Scene, viewer: string): Scene {
       }
   }
   return { ...s, dark: true, cells: [...cells] };
+}
+
+function travelFor(s: Scene, t: Token) {
+  const b = s.battle;
+  if (!b?.active || b.active !== t.id) return;
+  const key = t.id + "/" + b.round;
+  if (b.travel?.key !== key)
+    b.travel = { key, dash: false, steps: [{ x: t.x, y: t.y }] };
+  return b.travel;
+}
+export function recordMove(s: Scene, t: Token, p: Point) {
+  const travel = travelFor(s, t);
+  if (travel && feet(t, p) > 0) travel.steps.push({ x: p.x, y: p.y });
 }

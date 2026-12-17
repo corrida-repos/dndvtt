@@ -1,4 +1,5 @@
 import {
+  recordMove,
   illuminated,
   template,
   fresh,
@@ -52,6 +53,7 @@ raw.exec(
 );
 const db = drizzle(raw);
 type Room = {
+  permissions?: import("./shared.ts").Permissions;
   collection?: import("./combat.ts").Template[];
   legacy?: boolean;
   campaign?: string;
@@ -470,7 +472,10 @@ app.post("/api/bridge", async (req) => {
     });
     if (old)
       for (const s of r.scenes) {
-        for (const tokens of [s.tokens, ...changes(s).undo, ...changes(s).redo])
+        for (const tokens of [
+          s.tokens,
+          ...[...changes(s).undo, ...changes(s).redo].map((h) => h.tokens),
+        ])
           for (const t of tokens) if (t.asset === old) t.asset = asset;
       }
   }
@@ -611,7 +616,7 @@ function access(req: any) {
 app.post("/api/upload/:id/:kind", restricted, async (req) => {
   const { u, r } = access(req),
     map = (req.params as any).kind === "map";
-  check(!map || u.dm);
+  check(u.dm || (!map && r.permissions?.upload !== false));
   const file = await req.file();
   check(file);
   const input = sharp(await file.toBuffer(), { limitInputPixels: 50000000 });
@@ -736,7 +741,17 @@ const io = new Server(app.server, {
 function members(id: string) {
   return [...io.sockets.sockets.values()].filter((s) => s.data.room === id);
 }
-type Pieces = Scene["tokens"];
+function snapshot(s: Scene) {
+  return structuredClone({
+    tokens: s.tokens,
+    ink: s.ink,
+    dark: s.dark,
+    cells: s.cells,
+    grid: s.grid,
+    travel: s.battle?.travel,
+  });
+}
+type Pieces = ReturnType<typeof snapshot>;
 const history = new WeakMap<Scene, { undo: Pieces[]; redo: Pieces[] }>();
 function changes(s: Scene) {
   let stack = history.get(s);
@@ -782,6 +797,7 @@ function broadcast(id: string) {
         );
     sock.emit("view", {
       name: r.name,
+      permissions: r.permissions,
       undo: u.dm && !!changes(s).undo.length,
       redo: u.dm && !!changes(s).redo.length,
       characters: (r.characters || []).filter(
@@ -875,18 +891,33 @@ io.on("connection", (sock) => {
         return;
       }
       const stack = changes(s);
-      const before = [
-        "prepare",
-        "deploy",
-        "place",
-        "drop",
-        "edit",
-        "remove",
-        "copy",
-        "batch",
-      ].includes(d.type)
-        ? structuredClone(s.tokens)
-        : null;
+      if (!dm) {
+        const rules = r.permissions || {};
+        if (["draw", "erase"].includes(d.type)) check(rules.draw !== false);
+        if (["drag", "drop"].includes(d.type) || d.op === "rewind")
+          check(rules.move !== false);
+        if (d.op === "field") check(rules.stats !== false);
+        if (d.op === "endTurn") check(rules.endTurn !== false);
+      }
+      const historyBefore =
+        [
+          "draw",
+          "erase",
+          "grid",
+          "fog",
+          "prepare",
+          "deploy",
+          "place",
+          "drop",
+          "edit",
+          "remove",
+          "copy",
+          "batch",
+        ].includes(d.type) ||
+        (d.type === "combat" && d.op === "rewind")
+          ? snapshot(s)
+          : null;
+      const before = historyBefore?.tokens;
       if (d.type === "combat") {
         combat(s, r.characters || [], u, d);
       } else if (d.type === "undo" || d.type === "redo") {
@@ -894,8 +925,17 @@ io.on("connection", (sock) => {
         const undo = d.type === "undo";
         const prev = (undo ? stack.undo : stack.redo).pop();
         check(prev, "No token change to restore");
-        (undo ? stack.redo : stack.undo).push(s.tokens);
-        s.tokens = prev;
+        (undo ? stack.redo : stack.undo).push(snapshot(s));
+        const { travel, ...state } = prev;
+        if (s.battle && s.battle.travel?.key === travel?.key)
+          s.battle.travel = travel;
+        if (
+          s.dark !== prev.dark ||
+          s.cells.join(";") !== prev.cells.join(";") ||
+          JSON.stringify(s.grid) !== JSON.stringify(prev.grid)
+        )
+          s.revision = uid();
+        Object.assign(s, state);
       } else if (d.type === "batch") {
         check(dm);
         const ids = new Set(z.array(z.string()).min(1).parse(d.ids));
@@ -921,7 +961,11 @@ io.on("connection", (sock) => {
           }));
           check(next.every(inside), "Keep the group on the map");
           if (d.action === "copy") s.tokens.push(...next);
-          else next.forEach((v, i) => Object.assign(pieces[i], v));
+          else
+            next.forEach((v, i) => {
+              recordMove(s, pieces[i], v);
+              Object.assign(pieces[i], v);
+            });
         }
       } else if (d.type === "ping") {
         const p = point.parse(d);
@@ -1005,6 +1049,7 @@ io.on("connection", (sock) => {
                 m.emit("motion", { ...p, id: t.id });
             return;
           }
+          recordMove(s, t, p);
           Object.assign(t, p);
         } else {
           check(dm || t.owner === u.id);
@@ -1035,6 +1080,28 @@ io.on("connection", (sock) => {
       } else {
         check(dm);
         switch (d.type) {
+          case "permission": {
+            const key = z
+              .enum(["draw", "upload", "move", "stats", "endTurn", "share"])
+              .parse(d.key);
+            (r.permissions ??= {})[key] = z.boolean().parse(d.value);
+            break;
+          }
+          case "duplicateScene": {
+            const copy = structuredClone(s);
+            copy.id = uid();
+            copy.revision = uid();
+            copy.name = (s.name + " copy").slice(0, 64);
+            if (copy.battle) {
+              copy.battle.log = [];
+              copy.battle.round = 0;
+              copy.battle.active = "";
+              delete copy.battle.travel;
+            }
+            r.scenes.push(copy);
+            sock.data.preview = copy.id;
+            break;
+          }
           case "lighting":
             s.lighting = z.enum(["Bright", "Dim", "Dark"]).parse(d.value);
             s.revision = uid();
@@ -1235,7 +1302,7 @@ io.on("connection", (sock) => {
         });
       }
       if (before) {
-        stack.undo.push(before);
+        stack.undo.push(historyBefore!);
         if (stack.undo.length > 25) stack.undo.shift();
         stack.redo = [];
       }
