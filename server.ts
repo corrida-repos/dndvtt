@@ -12,6 +12,7 @@ import { randomUUID as uid } from "node:crypto";
 import {
   mkdirSync,
   existsSync,
+  readFileSync,
   writeFileSync,
   readdirSync,
   statSync,
@@ -24,7 +25,14 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { visible, type Scene, type Asset, type Token } from "./shared.ts";
+import {
+  abilities,
+  type Character,
+  visible,
+  type Scene,
+  type Asset,
+  type Token,
+} from "./shared.ts";
 const env = process.env,
   dir = resolve(env.DATA_DIR || "data");
 mkdirSync(dir, { recursive: true });
@@ -35,6 +43,8 @@ raw.exec(
 );
 const db = drizzle(raw);
 type Room = {
+  campaign?: string;
+  characters?: Character[];
   id: string;
   name: string;
   active: string;
@@ -88,6 +98,13 @@ function session(sid = ""): User | undefined {
     .get(sid, Date.now()) as any;
   if (!row) return;
   const u: User = JSON.parse(row.body);
+  const campaign = rooms.get(u.room);
+  if (
+    !u.dm &&
+    campaign?.campaign &&
+    !campaign.characters?.some((c) => pcId(campaign, c.id) === u.id)
+  )
+    return;
   if (u.dm || rooms.get(u.room)?.invite === u.invite) return u;
 }
 function issue(reply: any, u: User) {
@@ -138,6 +155,19 @@ function origin(headers: any) {
   );
 }
 app.addHook("onRequest", async (req, reply) => {
+  if (req.url === "/api/bridge" && req.method === "POST") {
+    check(
+      !home?.player(req.raw) &&
+        ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(
+          req.raw.socket.remoteAddress || "",
+        ),
+    );
+    check(
+      !req.headers.origin ||
+        /^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin),
+    );
+    return;
+  }
   if (home) {
     check(home.allowed(req.raw));
     if (home.player(req.raw)) {
@@ -235,10 +265,217 @@ app.post("/api/login", restricted, async (req, reply) => {
   );
   return issue(reply, dmUser);
 });
+const links = new WeakMap<Room, string>();
+const refreshed = new WeakMap<Room, number>();
+const claiming = new Map<string, number>();
+function claimed(r: Room, id: string) {
+  const key = pcId(r, id);
+  return (
+    members(r.id).some((m) => m.data.user.id === key) ||
+    (claiming.get(key) || 0) > Date.now()
+  );
+}
+function resetGuests(r: Room) {
+  raw
+    .prepare("DELETE FROM sessions WHERE json_extract(body,'$.room')=?")
+    .run(r.id);
+  for (const client of members(r.id))
+    if (!client.data.user.dm) client.disconnect();
+}
+
+const pcId = (r: Room, id: string) => "pc:" + r.id + ":" + id;
+const sheetId = z.string().regex(/^[1-9]\d{0,14}$/);
+const stat = z.number().int().min(-100).max(100000).optional();
+const sheet = z.object({
+  id: sheetId,
+  name: label,
+  classes: z.string().max(120).optional(),
+  level: stat,
+  hp: stat,
+  maxHp: stat,
+  ac: stat,
+  initiative: stat,
+  speed: stat,
+  passive: stat,
+  scores: z.partialRecord(z.enum(abilities), stat).default({}),
+  portrait: z.string().max(700000).optional(),
+});
+function invited(invite: unknown) {
+  const r = [...rooms.values()].find((r) => r.invite === invite);
+  check(r, "Invitation expired or invalid");
+  return r;
+}
+app.get("/api/roster/:invite", (req) => {
+  const r = invited((req.params as any).invite);
+  return {
+    campaign: !!r.campaign,
+    ready: !!refreshed.get(r),
+    characters: (r.characters || []).map(({ id, name, asset }) => ({
+      id,
+      name,
+      asset,
+      taken: claimed(r, id),
+    })),
+  };
+});
+app.get("/api/portrait/:invite/:character", async (req, reply) => {
+  const p = req.params as any;
+  const c = invited(p.invite).characters?.find((c) => c.id === p.character);
+  check(c?.asset);
+  return reply.type("image/webp").send(appReplyImage(c.asset));
+});
+app.post("/api/characters/:id", async (req) => {
+  const { r, u } = access(req);
+  check(u.dm);
+  const { action, campaign } = req.body as any;
+  if (action === "pair") {
+    const next = sheetId.parse(campaign);
+    check(
+      !r.campaign || r.campaign === next,
+      "Disconnect the old campaign first.",
+    );
+    if (!r.campaign) resetGuests(r);
+    r.campaign = next;
+    const code = uid();
+    links.set(r, code);
+    refreshed.delete(r);
+    save(r);
+    broadcast(r.id);
+    return { code };
+  }
+  check(action === "stop");
+  resetGuests(r);
+  links.delete(r);
+  refreshed.delete(r);
+  delete r.campaign;
+  delete r.characters;
+  save(r);
+  broadcast(r.id);
+  return {};
+});
+app.post("/api/bridge", async (req) => {
+  const { code, character, campaign, roster } = req.body as any;
+  const r = [...rooms.values()].find((x) => code && links.get(x) === code);
+  check(r && r.campaign === campaign, "Reconnect the campaign in Waystone.");
+  if (roster) {
+    const records = z
+      .array(z.object({ id: sheetId, name: label }))
+      .max(100)
+      .parse(roster);
+    check(new Set(records.map((c) => c.id)).size === records.length);
+    const changed =
+      !refreshed.get(r) ||
+      JSON.stringify(records.map((c) => c.id)) !==
+        JSON.stringify(r.characters?.map((c) => c.id));
+    refreshed.set(r, Date.now());
+    if (changed) {
+      for (const old of r.characters || [])
+        if (!records.some((c) => c.id === old.id)) {
+          raw
+            .prepare("DELETE FROM sessions WHERE json_extract(body,'$.id')=?")
+            .run(pcId(r, old.id));
+        }
+      r.characters = records.map(
+        (c) =>
+          r.characters?.find((x) => x.id === c.id) || {
+            ...c,
+            scores: {},
+            asset: "",
+            updated: 0,
+          },
+      );
+      save(r);
+      broadcast(r.id);
+    }
+    return {};
+  }
+  check(
+    character && r.characters?.some((c) => c.id === character.id),
+    "Character is outside this campaign",
+  );
+  const { portrait, ...stats } = sheet.parse(character);
+  let art: Buffer | undefined;
+  if (portrait) {
+    const source = sharp(Buffer.from(portrait, "base64"), {
+      limitInputPixels: 5000000,
+    });
+    check(
+      ["png", "webp", "jpeg", "avif", "heif"].includes(
+        (await source.metadata()).format,
+      ),
+    );
+    art = await source.resize(384, 384, { fit: "cover" }).webp().toBuffer();
+  }
+  check(links.get(r) === code && rooms.has(r.id));
+  const list = r.characters!;
+  const previous = list.find((c) => c.id === stats.id);
+  check(previous, "Character left the campaign");
+  let asset = previous?.asset || "";
+  if (
+    art &&
+    asset &&
+    existsSync(dir + "/" + asset) &&
+    readFileSync(dir + "/" + asset).equals(art)
+  )
+    art = undefined;
+  if (art) {
+    check(
+      readdirSync(dir).reduce((n, f) => n + statSync(dir + "/" + f).size, 0) +
+        art.length <
+        Number(env.STORAGE_MB || 2048) * 1048576,
+      "Storage full",
+    );
+    const old = asset;
+    asset = uid();
+    writeFileSync(dir + "/" + asset, art);
+    r.assets = r.assets.filter((a) => a.id !== old);
+    r.assets.push({
+      id: asset,
+      name: stats.name,
+      w: 384,
+      h: 384,
+      map: false,
+      owner: pcId(r, stats.id),
+      folder: "D&D Beyond",
+    });
+    if (old)
+      for (const s of r.scenes) {
+        for (const tokens of [s.tokens, ...changes(s).undo, ...changes(s).redo])
+          for (const t of tokens) if (t.asset === old) t.asset = asset;
+      }
+  }
+  const portraitAsset = r.assets.find((a) => a.id === asset);
+  if (portraitAsset) portraitAsset.name = stats.name;
+  const c = {
+    ...previous,
+    ...stats,
+    scores: { ...previous?.scores, ...stats.scores },
+    asset,
+    updated: Date.now(),
+  };
+  Object.assign(previous, c);
+  save(r);
+  broadcast(r.id);
+  return { portrait: !!asset };
+});
 app.post("/api/join", restricted, async (req, reply) => {
   const { invite, name } = req.body as any,
     r = [...rooms.values()].find((r) => r.invite === invite);
   check(r, "Invitation expired or invalid");
+  const selected = (req.body as any).character;
+  if (r.campaign) {
+    check(refreshed.get(r), "The DM needs to open the campaign in Waystone.");
+    check(selected, "Select your campaign character.");
+    const c = r.characters?.find((c) => c.id === selected);
+    check(c, "The DM hasn't synced this character yet.");
+    const id = pcId(r, c.id);
+    check(!claimed(r, c.id), "This character is already in play.");
+    claiming.set(id, Date.now() + 15000);
+    raw
+      .prepare("DELETE FROM sessions WHERE json_extract(body,'$.id')=?")
+      .run(id);
+    return issue(reply, { dm: false, id, name: c.name, room: r.id, invite });
+  }
   return issue(reply, {
     dm: false,
     id: uid(),
@@ -309,13 +546,24 @@ app.post("/api/rooms", async (req) => {
       broadcast(id);
       return {};
     }
-    if (action === "duplicate")
+    if (action === "duplicate") {
+      const source = r;
       r = {
         ...structuredClone(r),
         id: uid(),
         invite: uid(),
         name: r.name + " copy",
       };
+      for (const c of r.characters || []) {
+        const owner = pcId(r, c.id);
+        for (const a of r.assets) if (a.id === c.asset) a.owner = owner;
+        for (const scene of r.scenes)
+          for (const t of scene.tokens) {
+            if (t.controller === pcId(source, c.id)) t.controller = owner;
+            if (t.owner === pcId(source, c.id)) t.owner = owner;
+          }
+      }
+    }
     if (action === "rename") r.name = label.parse(name);
     if (action === "rotate") r.invite = uid();
   }
@@ -494,6 +742,12 @@ function broadcast(id: string) {
       name: r.name,
       undo: u.dm && !!changes(s).undo.length,
       redo: u.dm && !!changes(s).redo.length,
+      characters: (r.characters || []).filter(
+        (c) => u.dm || pcId(r, c.id) === u.id,
+      ),
+      campaign: u.dm ? r.campaign : undefined,
+      synced: u.dm ? refreshed.get(r) : undefined,
+      linked: u.dm && links.has(r),
       me: u.id,
       dm: u.dm,
       people,
@@ -520,6 +774,7 @@ io.on("connection", (sock) => {
     sock.disconnect();
     return;
   }
+  claiming.delete(u.id);
   Object.assign(sock.data, { sid, room, user: u });
   broadcast(room);
   sock.on("disconnect", () => {
@@ -540,7 +795,9 @@ io.on("connection", (sock) => {
       check(s.id === d.scene, "Scene changed");
       const get = (id: string, map: boolean) => {
         const a = (
-          dm ? [...rooms.values()].flatMap((r) => r.assets) : r.assets
+          dm
+            ? [...r.assets, ...[...rooms.values()].flatMap((r) => r.assets)]
+            : r.assets
         ).find((a) => a.id === id && a.map === map);
         check(a && (dm || a.owner === u.id));
         if (!r.assets.includes(a)) r.assets.push(a);
@@ -628,6 +885,9 @@ io.on("connection", (sock) => {
           asset: a.id,
           name: a.name,
           owner: u.id,
+          ...(r.characters?.some((c) => c.asset === a.id)
+            ? { controller: a.owner, showLabel: true }
+            : {}),
           size: 1,
           locked: false,
         });
@@ -817,7 +1077,7 @@ io.on("connection", (sock) => {
     }
   });
 });
-await app.register(files, { root: resolve("dist") });
+await app.register(files, { root: resolve(env.CLIENT_DIR || "dist") });
 app.setNotFoundHandler((req, reply) =>
   req.url.startsWith("/api/")
     ? reply.code(404).send({})
@@ -825,7 +1085,7 @@ app.setNotFoundHandler((req, reply) =>
 );
 await app.listen({
   port: Number(env.PORT || 3000),
-  host: home ? "127.0.0.1" : "0.0.0.0",
+  host: home || env.LOOPBACK_ONLY === "1" ? "127.0.0.1" : "0.0.0.0",
 });
 if (home) await home.start(app.server);
 if (home || env.PUBLIC_URL || env.BACKUP_DIR) {

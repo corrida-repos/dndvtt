@@ -42,6 +42,11 @@ export type Scene = {
   revision: string;
 };
 export type View = {
+  characters?: Character[];
+  campaign?: string;
+  synced?: number;
+  linked?: boolean;
+
   name: string;
   active: string;
   scene: Scene;
@@ -128,4 +133,32 @@ export function cursorColor(id: string) {
     0,
   );
   return "hsl(" + hue + " 85% 72%)";
+}
+
+export const abilities = ["STR", "DEX", "CON", "INT", "WIS", "CHA"] as const;
+export type Character = {
+  id: string;
+  name: string;
+  asset: string;
+  level?: number;
+  classes?: string;
+  ac?: number;
+  hp?: number;
+  maxHp?: number;
+  speed?: number;
+  initiative?: number;
+  passive?: number;
+  scores: Partial<Record<(typeof abilities)[number], number>>;
+  updated: number;
+};
+export function sheetLink(id: string) {
+  return "https://www.dndbeyond.com/characters/" + id;
+}
+export function characterId(input: string) {
+  const m = input
+    .trim()
+    .match(
+      /^(?:https:\/\/(?:www\.)?dndbeyond\.com\/(?:profile\/[^/?#]+\/)?characters\/)?([1-9]\d{0,14})\/?(?:[?#].*)?$/i,
+    );
+  return m?.[1];
 }

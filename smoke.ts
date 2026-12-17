@@ -1,3 +1,4 @@
+import { executablePath, testEnv } from "./test-browser.ts";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import assert from "node:assert/strict";
@@ -6,12 +7,12 @@ import { randomUUID } from "node:crypto";
 import { io } from "socket.io-client";
 import { once } from "node:events";
 const password = randomUUID(),
-  url = "http://localhost:3719",
+  url = "http://127.0.0.1:3719",
   dir = "data/test-" + randomUUID();
 async function start() {
   const child = spawn(process.execPath, ["--import", "tsx", "server.ts"], {
     env: {
-      ...process.env,
+      ...testEnv,
       PUBLIC_URL: "",
       CODEX_PREVIEW_HOST: "table.example.test",
       PORT: "3719",
@@ -35,7 +36,7 @@ async function start() {
 }
 let child = await start();
 const b = await chromium.launch({
-  executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
+  executablePath,
   args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
 });
 try {

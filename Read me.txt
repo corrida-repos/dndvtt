@@ -6,7 +6,7 @@ WAYSTONE | Windows 10/11 x64
    it. Keep the private one-use dashboard link to yourself.
 3. Create or open a room. When the launcher says Player tunnel online, use
    Invite inside your room and send the full copied link to your players.
-   Players enter a name. They need no installation or account.
+   Players choose a campaign character or enter a name in unlinked rooms. They need no installation or account.
 4. Type Q and press Enter in the launcher to stop. After a restart send a
    fresh invitation. The free Cloudflare address changes each time.
 
@@ -62,3 +62,12 @@ players on your view. Right-click the map and choose Gather here for
 a specific destination. The library supports search and named folders.
 
 V select, H pan, R ruler, P ping, D draw, E erase, G grid, F fit, Esc cancel.
+
+D&D Beyond campaign setup (optional)
+
+1. On the hosting PC, sign in to D&D Beyond as the campaign DM in Chrome or Edge. Open chrome://extensions or edge://extensions, enable Developer mode, select Load unpacked and choose the extracted Waystone Beyond folder. Repeat on each computer that hosts games. When upgrading, load the folder from the new release.
+2. Reload the local Waystone dashboard in that browser profile. Open a room, choose Party and paste the campaign page URL (for example https://www.dndbeyond.com/campaigns/123). Click Link campaign. Linking ends existing guest sessions.
+3. Keep the campaign and character tabs open. Reload any tabs that were open before installation. Wait for Roster connected and check the names, portraits and stats before sharing the Waystone invite. Use Reconnect campaign after restarting Waystone. Each browser profile syncs one room at a time.
+4. Players choose any free campaign character or paste its sheet URL and tap Join room. In Character, choose Place token and tap the map. On phones open Library first. Players need no extension or DM approval. Only invite trusted people. Anyone with the invitation can see the roster and claim an available character. Waystone does not verify ownership.
+
+This experimental extension reads rendered pages and sends the roster, stats and portraits to the local host. It never writes to Beyond. If another player changes a sheet, refresh the DM's copy if the change is missing. Refresh the campaign page after membership changes. Beyond layout changes or missing access can interrupt sync. Unlinked rooms still accept guests by display name.

@@ -1,0 +1,284 @@
+import { useEffect, useState } from "react";
+import {
+  ExternalLink,
+  Shield,
+  Heart,
+  Footprints,
+  Link2,
+  Plus,
+} from "lucide-react";
+import { api } from "./api";
+import {
+  characterId,
+  sheetLink,
+  abilities,
+  type View,
+  type Character,
+} from "./shared";
+
+export type Roster = {
+  campaign: boolean;
+  ready: boolean;
+  characters: (Pick<Character, "name" | "id" | "asset"> & { taken: boolean })[];
+};
+export function CharacterPicker({
+  invite,
+  roster,
+  select,
+  selected,
+}: {
+  invite: string;
+  roster: Roster;
+  select: (id: string) => void;
+  selected: string;
+}) {
+  const [link, setLink] = useState("");
+  const chosen = roster.characters.find((c) => c.id === selected);
+  if (!roster.ready)
+    return (
+      <p>
+        Waiting for the DM to sync the campaign. This list updates
+        automatically.
+      </p>
+    );
+  return (
+    <div className="picker">
+      <div className="choices">
+        {roster.characters.map((c) => (
+          <button
+            type="button"
+            className={selected === c.id ? "on" : ""}
+            aria-pressed={selected === c.id}
+            disabled={c.taken}
+            key={c.id}
+            onClick={() => {
+              select(c.id);
+              setLink("");
+            }}
+          >
+            {c.asset ? (
+              <img
+                alt=""
+                src={"/api/portrait/" + invite + "/" + c.id + "?v=" + c.asset}
+              />
+            ) : (
+              <span>{c.name[0]}</span>
+            )}
+            <strong>{c.name}</strong>
+            {c.taken ? <small>In play</small> : selected === c.id ? "✓" : null}
+          </button>
+        ))}
+      </div>
+      {!roster.characters.length && <p>No characters on this campaign yet.</p>}
+      <label htmlFor="sheetLink">Or paste your D&amp;D Beyond sheet link</label>
+      <input
+        id="sheetLink"
+        value={link}
+        placeholder="https://www.dndbeyond.com/characters/…"
+        onChange={(e) => {
+          setLink(e.target.value);
+          select(characterId(e.target.value) || "");
+        }}
+      />
+      {link && !chosen && (
+        <p role="alert">That character isn’t on this campaign’s roster.</p>
+      )}
+      {chosen?.taken && <p role="alert">This character is already in play.</p>}
+    </div>
+  );
+}
+
+function CharacterCard({
+  c,
+  room,
+  place,
+}: {
+  c: Character;
+  room: string;
+  place: (asset: string) => void;
+}) {
+  const [now, tick] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => tick(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="characterCard">
+      <div className="row">
+        {c.asset && <img alt="" src={"/api/image/" + room + "/" + c.asset} />}
+        <div>
+          <strong>{c.name}</strong>
+          <p>{c.classes || (c.level ? "Level " + c.level : "")}</p>
+        </div>
+      </div>
+      <div className="vitals">
+        <span title="Hit points">
+          <Heart />
+          {c.hp ?? "–"}/{c.maxHp ?? "–"}
+        </span>
+        <span title="Armor class">
+          <Shield />
+          {c.ac ?? "–"}
+        </span>
+        <span title="Walking speed">
+          <Footprints />
+          {c.speed ?? "–"} ft
+        </span>
+      </div>
+      <div className="abilities">
+        {abilities.map((k) => (
+          <div key={k}>
+            <small>{k}</small>
+            <b>{c.scores[k] ?? "–"}</b>
+          </div>
+        ))}
+      </div>
+      <p>
+        Initiative {c.initiative ?? "–"} · Passive {c.passive ?? "–"}
+      </p>
+      <small>
+        {!c.updated
+          ? "Waiting for sheet"
+          : (now - c.updated > 150000 ? "Last seen " : "Synced ") +
+            new Date(c.updated).toLocaleTimeString()}
+      </small>
+      <a
+        href={sheetLink(c.id)}
+        className="row"
+        target="_blank"
+        rel="noreferrer"
+      >
+        Open sheet <ExternalLink />
+      </a>
+      {c.asset ? (
+        <button className="primary" onClick={() => place(c.asset)}>
+          <Plus /> Place token
+        </button>
+      ) : (
+        <p>Waiting for portrait</p>
+      )}
+    </div>
+  );
+}
+
+export function BeyondPanel({
+  room,
+  v,
+  place,
+}: {
+  room: string;
+  v: View;
+  place: (asset: string) => void;
+}) {
+  const [campaign, set] = useState(
+    v.campaign ? "https://www.dndbeyond.com/campaigns/" + v.campaign : "",
+  );
+  const [notice, show] = useState("");
+  const [busy, wait] = useState(false);
+  useEffect(() => {
+    const listener = (e: MessageEvent) => {
+      if (
+        e.origin === location.origin &&
+        e.source === window &&
+        e.data?.type === "waystone-result"
+      )
+        show(
+          e.data.ok
+            ? ""
+            : "Could not reach the extension. Reload Waystone and retry.",
+        );
+    };
+    window.addEventListener("message", listener);
+    return () => window.removeEventListener("message", listener);
+  }, []);
+  async function pair() {
+    const id = campaign
+      .trim()
+      .match(
+        /^(?:https:\/\/(?:www\.)?dndbeyond\.com\/campaigns\/)?([1-9]\d{0,14})\/?(?:[?#].*)?$/i,
+      )?.[1];
+    if (!id) return show("Use the campaign page URL, not a join link.");
+    if (!document.documentElement.dataset.waystoneBeyond)
+      return show(
+        "Load the Waystone Beyond extension on the host PC, then reload this tab.",
+      );
+    if (
+      !v.campaign &&
+      v.people.some((p) => p.id !== "dm") &&
+      !confirm(
+        "Current guests will need to rejoin as their characters. Continue?",
+      )
+    )
+      return;
+    wait(true);
+    try {
+      const { code } = await api("characters/" + room, {
+        action: "pair",
+        campaign: id,
+      });
+      window.postMessage(
+        { type: "waystone-connect", campaign: id, code },
+        location.origin,
+      );
+      show("Opening the campaign…");
+    } catch (e: any) {
+      show(e.message);
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <div className="beyondPanel">
+      <h2>{v.dm ? "D&D Beyond" : "Your character"}</h2>
+      {v.dm && (
+        <>
+          <p>
+            Sign in as the DM in Chrome or Edge. Linking opens the campaign and
+            its character sheets in tabs. Keep them open for updates.
+          </p>
+          <input
+            aria-label="Campaign URL"
+            value={campaign}
+            onChange={(e) => set(e.target.value)}
+            readOnly={!!v.campaign}
+            placeholder="Paste campaign URL"
+          />
+          <button className="primary" disabled={busy} onClick={pair}>
+            <Link2 />
+            {v.campaign ? "Reconnect campaign" : "Link campaign"}
+          </button>
+          {v.campaign && (
+            <>
+              <p>
+                {v.synced
+                  ? "Roster connected"
+                  : v.linked
+                    ? "Waiting for campaign data…"
+                    : "Reconnect before guests join."}
+              </p>
+              <button
+                onClick={async () => {
+                  if (
+                    confirm(
+                      "Disconnect this campaign and its guests? Placed artwork stays on the board.",
+                    )
+                  ) {
+                    await api("characters/" + room, { action: "stop" });
+                    show("");
+                    set("");
+                  }
+                }}
+              >
+                Disconnect campaign
+              </button>
+            </>
+          )}
+          {notice && <p role="alert">{notice}</p>}
+        </>
+      )}
+      {v.characters?.map((c) => (
+        <CharacterCard key={c.id} c={c} room={room} place={place} />
+      ))}
+    </div>
+  );
+}

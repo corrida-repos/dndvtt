@@ -8,7 +8,7 @@ stage=$(mktemp -d data/portable-XXXXXX)
 dest="$PWD/Waystone-Windows-x64.zip"
 cp package.json package-lock.json "$stage/"
 npm ci --prefix "$stage" --os=win32 --cpu=x64 --omit=dev --ignore-scripts --no-audit
-cp -r dist server.ts host.ts probe.ts shared.ts backups.ts "Start Waystone.cmd" "Read me.txt" "$stage/"
+cp -r "Waystone Beyond" dist server.ts host.ts probe.ts shared.ts backups.ts "Start Waystone.cmd" "Read me.txt" "$stage/"
 cd "$stage"
 curl -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip -o node.zip
 curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.1/cloudflared-windows-amd64.exe -o cloudflared.exe
@@ -28,7 +28,7 @@ cp node_modules/pixi.js/LICENSE licenses/Pixi.txt
 cp node_modules/lucide-react/LICENSE licenses/Lucide.txt
 cp node_modules/react/LICENSE licenses/React.txt
 cp node_modules/react-dom/LICENSE licenses/ReactDOM.txt
-zip -qr portable.zip dist *.ts *.txt *.exe *.cmd package.json licenses node_modules -x \
+zip -qr portable.zip "Waystone Beyond" dist *.ts *.txt *.exe *.cmd package.json licenses node_modules -x \
  'node_modules/pixi.js/*' 'node_modules/lucide-react/*' 'node_modules/@fontsource/*' \
  'node_modules/react/*' 'node_modules/react-dom/*' 'node_modules/tsx/*' \
  'node_modules/@esbuild/*' 'node_modules/esbuild/*' 'node_modules/.bin/*' \

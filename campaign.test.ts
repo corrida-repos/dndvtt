@@ -1,0 +1,196 @@
+import { executablePath, testEnv } from "./test-browser.ts";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { chromium } from "playwright";
+import test from "node:test";
+import assert from "node:assert/strict";
+import sharp from "sharp";
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import { spawn } from "node:child_process";
+
+test(
+  "DM extension pairs a private campaign, syncs stats and admits only its characters",
+  { timeout: 55000 },
+  async (t) => {
+    const dir = resolve("data/campaign-" + randomUUID()),
+      password = randomUUID(),
+      url = "http://127.0.0.1:3377";
+    const extension = resolve("Waystone Beyond");
+    const server = spawn(process.execPath, ["server.ts"], {
+      env: {
+        ...testEnv,
+        PORT: "3377",
+        DATA_DIR: dir,
+        DM_PASSWORD: password,
+      },
+      stdio: ["ignore", "pipe", "inherit"],
+    });
+    t.after(() => server.kill());
+    await new Promise<void>((ok, fail) => {
+      server.stdout.on("data", (b) => {
+        if (String(b).includes("Server listening")) ok();
+      });
+      server.on("exit", () => fail(Error("Test needs port 3377")));
+    });
+    const opts = {
+      executablePath,
+      args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
+    };
+    const browser = await chromium.launch(opts);
+    t.after(() => browser.close());
+    const ctx = await browser.newContext();
+    // Exercise our actual scripts against local fixtures with an in-memory Chrome messaging adapter.
+    let receive: any;
+    function storage() {
+      const values: Record<string, unknown> = {};
+      return {
+        get: async (key: string) => ({ [key]: values[key] }),
+        set: async (v: object) => Object.assign(values, v),
+      };
+    }
+    const chrome = {
+      storage: { local: storage(), session: storage() },
+      runtime: {
+        onMessage: {
+          addListener: (listener: unknown) => {
+            receive = listener;
+          },
+        },
+      },
+      tabs: {
+        query: async () => ctx.pages().map((p) => ({ url: p.url() })),
+        create: async ({ url }: { url: string }) => {
+          const page = await ctx.newPage();
+          await page.goto(url);
+        },
+      },
+    };
+    vm.runInNewContext(readFileSync(extension + "/worker.js", "utf8"), {
+      chrome,
+      URL,
+      AbortSignal,
+      fetch,
+      console,
+    });
+    await ctx.exposeBinding(
+      "dispatchFixture",
+      ({ page }, msg) =>
+        new Promise((resolve) => receive(msg, { url: page.url() }, resolve)),
+    );
+    await ctx.addInitScript(() => {
+      const mock = window as any;
+      mock.chrome = mock.chrome || {};
+      mock.chrome.runtime = { id: "test", sendMessage: mock.dispatchFixture };
+    });
+    const localScript = readFileSync(extension + "/local.js", "utf8");
+    await ctx.addInitScript({
+      content:
+        'window.addEventListener("DOMContentLoaded",()=>{' +
+        localScript +
+        "});",
+    });
+    const reader = readFileSync(extension + "/reader.js", "utf8");
+    ctx.setDefaultTimeout(9000);
+    const art = (
+      await sharp({
+        create: { width: 50, height: 50, channels: 3, background: "#dc9754" },
+      })
+        .png()
+        .toBuffer()
+    ).toString("base64");
+    await ctx.route("https://www.dndbeyond.com/**", (route) => {
+      const path = new URL(route.request().url()).pathname;
+      const who = path.endsWith("801") ? "Mira" : "Arin";
+      const content =
+        path === "/campaigns/300"
+          ? `<main><article><a href="/characters/801">Mira</a></article><article id="other"><a href="/profile/user/characters/802">Arin</a></article><div class="notes"><a href="/characters/999">Outsider</a></div></main>`
+          : `<h1 class="ddbc-character-name">${who}</h1>
+ <img class="ddbc-character-avatar__portrait" src="data:image/png;base64,${art}"/>
+ <div class="ct-quick-info__health"><div class="styles_innerContainer"><div class="styles_item">Current <button id="hp">21</button></div><div class="styles_item">Max 39</div></div></div>
+ <div class="ddbc-character-summary__classes">Druid 5</div>
+ <div class="ddbc-armor-class-box__value">17</div>
+ <div class="ddbc-ability-summary">STR <span class="ddbc-ability-summary__secondary">12</span></div>`;
+      return route.fulfill({
+        contentType: "text/html",
+        body: "<body>" + content + "<script>" + reader + "</script></body>",
+      });
+    });
+    const dm = await ctx.newPage();
+    await dm.goto(url);
+    await dm.locator("#value").fill(password);
+    await dm.getByText("Sign in", { exact: true }).click();
+    await dm.getByPlaceholder("New room name").fill("Campaign");
+    await dm.getByText("Create room").click();
+    await dm.locator("aside").getByText("Party", { exact: true }).click();
+    const [room] = await (await ctx.request.get(url + "/api/rooms")).json();
+    await dm.waitForSelector("html[data-waystone-beyond]");
+    await dm
+      .getByLabel("Campaign URL")
+      .fill("https://www.dndbeyond.com/campaigns/300");
+    await dm.getByText("Link campaign", { exact: true }).click();
+    await dm.getByText("Roster connected").waitFor();
+    await dm.getByText("21/39", { exact: true }).nth(1).waitFor();
+    const players = await chromium.launch(opts);
+    t.after(() => players.close());
+    const player = await players.newPage({
+      isMobile: true,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+    });
+    player.setDefaultTimeout(8000);
+    await player.goto(url + "/join/" + room.invite);
+    await player.locator(".choices img").nth(1).waitFor();
+    assert.equal(await player.locator(".choices button").count(), 2);
+    await player.screenshot({ path: dir + "/join.png" });
+    const join = (id: string) =>
+      player.request.post(url + "/api/join", {
+        data: { invite: room.invite, character: id },
+      });
+    assert.equal((await join("999")).status(), 403);
+    await player
+      .getByLabel(/paste your/)
+      .fill("https://www.dndbeyond.com/characters/801");
+    await player.getByText("Join room").tap();
+    await player.getByTitle("Library").tap();
+    await player.getByText("21/39", { exact: true }).waitFor();
+    assert.equal(await player.locator(".characterCard").count(), 1);
+    assert.equal(await player.getByTitle("Armor class").innerText(), "17");
+    assert.equal(
+      await player.locator(".abilities b").first().innerText(),
+      "12",
+    );
+    assert.equal((await join("801")).status(), 403);
+    await player.getByText("Place token", { exact: true }).tap();
+    await player.locator(".board").tap();
+    await dm.locator(".piece[title=Mira]").waitFor();
+    const guest = await players.newPage();
+    guest.setDefaultTimeout(8000);
+    await guest.goto(url + "/join/" + room.invite);
+    await guest.getByText("In play").waitFor();
+    assert.ok(await guest.getByRole("button", { name: /Mira/ }).isDisabled());
+    await guest.getByRole("button", { name: /Arin/ }).click();
+    await guest.getByText("Join room").click();
+    await guest.locator(".board").waitFor();
+    assert.equal(
+      (
+        await guest.request.post(url + "/api/bridge", {
+          headers: { Origin: "https://example.com" },
+          data: {},
+        })
+      ).status(),
+      403,
+    );
+    const sheet = ctx.pages().find((p) => p.url().endsWith("/801"))!;
+    await sheet.locator("#hp").evaluate((el) => (el.textContent = "14"));
+    await player.getByTitle("Library").tap();
+    await player.getByText("14/39", { exact: true }).waitFor();
+    const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
+    await campaign
+      .locator("article")
+      .first()
+      .evaluate((el) => el.remove());
+    await player.getByText("Access ended. Return home").waitFor();
+    assert.equal((await join("801")).status(), 403);
+  },
+);

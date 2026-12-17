@@ -16,9 +16,24 @@ The dashboard listens on 127.0.0.1 port 3377. A second loopback port receives tr
 
 Data and backups live under `%LOCALAPPDATA%\Waystone` across upgrades. Stop the launcher before copying data. Preserve existing files before restoring a snapshot. Replace the data directory with a copy of a dated backup folder and relaunch. Keep an off-device copy. Each daily backup contains copies of all referenced assets. See the upload limits below.
 
+### D&D Beyond campaign setup (optional)
+
+1. On the hosting PC, sign in to D&D Beyond as the campaign DM in Chrome or Edge. Open chrome://extensions or edge://extensions, enable Developer mode, select Load unpacked and choose the extracted Waystone Beyond folder. Repeat on each computer that hosts games. When upgrading, load the folder from the new release.
+2. Reload the local Waystone dashboard in that browser profile. Open a room, choose Party and paste the campaign page URL (for example https://www.dndbeyond.com/campaigns/123). Click Link campaign. Linking ends existing guest sessions.
+3. Keep the campaign and character tabs open. Reload any tabs that were open before installation. Wait for Roster connected and check the names, portraits and stats before sharing the Waystone invite. Use Reconnect campaign after restarting Waystone. Each browser profile syncs one room at a time.
+4. Players choose any free campaign character or paste its sheet URL and tap Join room. In Character, choose Place token and tap the map. On phones open Library first. Players need no extension or DM approval. Only invite trusted people. Anyone with the invitation can see the roster and claim an available character. Waystone does not verify ownership.
+
+This experimental extension reads rendered pages and sends the roster, stats and portraits to the local host. It never writes to Beyond. If another player changes a sheet, refresh the DM's copy if the change is missing. Refresh the campaign page after membership changes. Beyond layout changes or missing access can interrupt sync. Unlinked rooms still accept guests by display name.
+
 ### Build a Windows release
 
 On Linux with Node 24, npm, curl, zip and unzip installed, run `npm ci`, then `bash package-windows.sh`. This builds the client, assembles Windows x64 dependencies and verifies the pinned Node and cloudflared downloads against SHA-256 checksums. The resulting ZIP excludes campaign data and credentials. Build staging folders are under data/portable-*. The Windows command file requires the packaged files to be present.
+
+## Isolated development and testing
+
+Use Node 24 and run `npm ci`. Start `npm run dev` and open http://127.0.0.1:3378 with the temporary password printed in the terminal. The development process keeps rooms in `data/dev/rooms`, rebuilds the client in `data/dev/client` and restarts the server after backend edits. Reload the page after frontend changes. It does not start a tunnel or load the host's .env. To exercise the installed extension manually, stop any other host and start with `DEV_PORT=3377 npm run dev` in Bash. Stop that instance before running campaign tests.
+
+For browser tests use system Chromium at /usr/bin/chromium, set CHROMIUM to the browser executable or run `npx playwright install chromium`. Run `npm run verify` for the build, unit and host tests, campaign integration and multiplayer checks. Browser tests use loopback ports 3377 and 3719 and unique data directories. The campaign test uses synthetic Beyond pages in Chromium and simulates Chrome extension messaging, storage and tabs. It checks two players joining by sheet link and portrait, duplicate and outsider rejection, token placement, HP updates and access removal. It does not require a Beyond account or verify live Beyond markup or extension installation.
 
 ## Run locally
 
@@ -35,14 +50,14 @@ Open http://localhost:3000 and use the password in `.env`. Keep that file privat
 
 ## Players on laptops, tablets and phones
 
-Everyone opens the same full HTTPS invitation in a current browser, allows cookies and enters a display name. No app, account or local network is required for players. Use the mouse wheel or pinch to zoom, drag empty space to pan and drag unlocked tokens to move them. The top-right library button opens the token picker on smaller screens. After uploading or choosing a token, tap the map to place it. On a phone, turn sideways for a wider map. The DM must keep the launcher running.
+Everyone opens the same full HTTPS invitation in a current browser, allows cookies and chooses a campaign character or enters a display name in an unlinked room. No app, account or local network is required for players. Use the mouse wheel or pinch to zoom, drag empty space to pan and drag unlocked tokens to move them. The top-right library button opens the token picker on smaller screens. After uploading or choosing a token, tap the map to place it. On a phone, turn sideways for a wider map. The DM must keep the launcher running.
 
 ## Play
 
 1. Create a room. Open **Maps**, select whether to start covered and upload PNG, JPEG or WebP artwork. Each upload opens a private scene. Click an existing map to reuse it. **Scenes** lets you revisit prepared encounters.
 2. Select **Align** (sliders). Click two grid intersections on the same row or column several squares apart. Enter the number of intervals between them, click **Calculate**, adjust size and offsets in image pixels, then **Save grid**. On a gridless image use the image width divided by your desired number of squares. A grid square always represents 5 feet. Align before placing pieces. Changing alignment resets partial fog to fully covered.
 3. **Fog** edits whole cells. Choose the brush, drag a rectangle or tap polygon vertices and finish. The mode button toggles Reveal and Conceal. **Show to party** makes the preview live. Players receive server-masked tiles and visible token placements. Re-covering cannot revoke previous downloads. Drawings and pings are public, so keep secrets out of them.
-4. **Invite** copies the guest link. Test with a separate browser profile to keep the DM session. Guests choose a name. The dashboard can rotate the link and disconnect guests. Removing an individual ends their session but they can use a valid invitation again.
+4. **Invite** copies the guest link. Test with a separate browser profile to keep the DM session. Guests choose a character or a name. The dashboard can rotate the link and disconnect guests. Removing an individual ends their session but they can use a valid invitation again.
 5. Upload tokens and tap a square, or drag an asset from the library. Select a piece for name, size in squares, rotation, duplicate and delete controls. The DM can lock any piece. Players can move unlocked pieces and manage their own. Guest ownership is tied to the browser session, which expires after seven days.
 6. Use the wheel or pinch to zoom, drag empty space to pan, or drag with the right mouse button while using a tool. Fit recenters the board. The grid and magnet controls independently toggle visibility and snapping. Measure counts diagonals as five feet. Enable waypoints to extend a measurement. Escape returns to selection.
 

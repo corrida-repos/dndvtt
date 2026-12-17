@@ -1,3 +1,4 @@
+import { BeyondPanel } from "./Beyond";
 import React, { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import {
@@ -121,7 +122,7 @@ function Board({
     hold = useRef<any>(null);
   const [cam, C] = useState({ ...zero, z: 1 }),
     [panel, P] = useState(!compact()),
-    [tab, B] = useState("Tokens"),
+    [tab, B] = useState(!dm && v.characters?.length ? "Character" : "Tokens"),
     [tool, T] = useState("Select"),
     [grid, G] = useState(true),
     [mag, M] = useState(true),
@@ -606,7 +607,8 @@ function Board({
               aria-label="Token library"
               aria-expanded={panel}
               onClick={() => {
-                if (!panel) B("Tokens");
+                if (!panel)
+                  B(!dm && v.characters?.length ? "Character" : "Tokens");
                 P(!panel);
               }}
             >
@@ -1222,33 +1224,59 @@ function Board({
       {panel && !watch && (
         <aside>
           <div className="row">
-            {(dm ? ["Tokens", "Maps", "Scenes"] : ["Tokens", "Party"]).map(
-              (k) => (
-                <button
-                  key={k}
-                  onClick={() => B(k)}
-                  className={tab === k ? "on" : ""}
-                >
-                  {k}
-                </button>
-              ),
-            )}
+            {(dm
+              ? ["Tokens", "Maps", "Scenes", "Party"]
+              : v.characters?.length
+                ? ["Character", "Tokens", "Party"]
+                : ["Tokens", "Party"]
+            ).map((k) => (
+              <button
+                key={k}
+                onClick={() => B(k)}
+                className={tab === k ? "on" : ""}
+              >
+                {k}
+              </button>
+            ))}
             <button aria-label="Close library" onClick={() => P(false)}>
               <X />
             </button>
           </div>
-          {tab === "Party" ? (
-            v.people.map((p, i) => (
-              <div className="row" key={i}>
-                <span style={{ color: cursorColor(p.id) }}>●</span>
-                {p.name}
-                {dm && p.id !== "dm" && (
-                  <button onClick={() => send("kick", { id: p.id })}>
-                    Remove
-                  </button>
-                )}
-              </div>
-            ))
+          {tab === "Character" ? (
+            <BeyondPanel
+              room={room}
+              v={v}
+              place={(asset) => {
+                mode("Select");
+                A(asset);
+                if (compact()) P(false);
+              }}
+            />
+          ) : tab === "Party" ? (
+            <>
+              {v.people.map((p, i) => (
+                <div className="row" key={i}>
+                  <span style={{ color: cursorColor(p.id) }}>●</span>
+                  {p.name}
+                  {dm && p.id !== "dm" && (
+                    <button onClick={() => send("kick", { id: p.id })}>
+                      Remove
+                    </button>
+                  )}
+                </div>
+              ))}
+              {dm && (
+                <BeyondPanel
+                  room={room}
+                  v={v}
+                  place={(asset) => {
+                    mode("Select");
+                    A(asset);
+                    if (compact()) P(false);
+                  }}
+                />
+              )}
+            </>
           ) : tab === "Scenes" ? (
             <>
               <button onClick={() => send("new")}>

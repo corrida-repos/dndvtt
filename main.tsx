@@ -1,3 +1,4 @@
+import { CharacterPicker, type Roster } from "./Beyond";
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -48,6 +49,33 @@ function Login({ onLogin }: { onLogin: (user: Viewer) => void }) {
     [show, set] = useState(false),
     [error, fail] = useState(""),
     [busy, wait] = useState(false);
+  const [roster, load] = useState<Roster>(),
+    [chosen, select] = useState("");
+  useEffect(() => {
+    if (!join) return;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const roster = await api("roster/" + key);
+        if (active) load(roster);
+      } catch (e: any) {
+        if (active) fail(e.message);
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, []);
+  const campaign = join && roster?.campaign;
+  const allowed =
+    !join ||
+    (!!roster &&
+      (!campaign ||
+        (roster.ready &&
+          roster.characters.some((c) => c.id === chosen && !c.taken))));
   return (
     <main className={join ? "login guest" : "login"}>
       <section className="art">
@@ -65,12 +93,19 @@ function Login({ onLogin }: { onLogin: (user: Viewer) => void }) {
           onSubmit={async (e) => {
             e.preventDefault();
             fail("");
+            if (!allowed) return;
             wait(true);
             const value = new FormData(e.currentTarget).get("value");
             try {
               const u = await api(
                 join ? "join" : "login",
-                join ? { name: value, invite: key } : { password: value },
+                join
+                  ? {
+                      name: value,
+                      invite: key,
+                      character: campaign ? chosen : undefined,
+                    }
+                  : { password: value },
               );
               const viewer = await api("me");
               if (!viewer || viewer.dm !== u.dm || viewer.room !== u.room) {
@@ -94,36 +129,57 @@ function Login({ onLogin }: { onLogin: (user: Viewer) => void }) {
             <Hexagon size={64} strokeWidth={0.8} />
             {join ? <Dices /> : <KeyRound />}
           </div>
-          <h1>{join ? "Join the party" : "Welcome back"}</h1>
-          <p>
-            {join
-              ? "Choose a display name for this session."
-              : "Sign in to manage your tabletop rooms."}
-          </p>
-          <label htmlFor="value">{join ? "Display name" : "DM password"}</label>
-          <div className="field">
-            {join ? <DoorOpen /> : <KeyRound />}
-            <input
-              id="value"
-              name="value"
-              autoComplete={join ? "nickname" : "current-password"}
-              type={show || join ? "text" : "password"}
-              required
-              maxLength={join ? 64 : 512}
-              placeholder={join ? "Enter your name" : "Enter your password"}
+          <h1>
+            {campaign
+              ? "Choose your character"
+              : join
+                ? "Join the party"
+                : "Welcome back"}
+          </h1>
+          {join && !roster ? (
+            <p>Checking invitation…</p>
+          ) : campaign && roster ? (
+            <CharacterPicker
+              invite={key}
+              roster={roster}
+              select={select}
+              selected={chosen}
             />
-            {!join && (
-              <button
-                type="button"
-                aria-label="Toggle password visibility"
-                onClick={() => set(!show)}
-              >
-                {show ? <EyeOff /> : <Eye />}
-              </button>
-            )}
-          </div>
+          ) : (
+            <>
+              <p>
+                {join
+                  ? "Choose a display name for this session."
+                  : "Sign in to manage your tabletop rooms."}
+              </p>
+              <label htmlFor="value">
+                {join ? "Display name" : "DM password"}
+              </label>
+              <div className="field">
+                {join ? <DoorOpen /> : <KeyRound />}
+                <input
+                  id="value"
+                  name="value"
+                  autoComplete={join ? "nickname" : "current-password"}
+                  type={show || join ? "text" : "password"}
+                  required
+                  maxLength={join ? 64 : 512}
+                  placeholder={join ? "Enter your name" : "Enter your password"}
+                />
+                {!join && (
+                  <button
+                    type="button"
+                    aria-label="Toggle password visibility"
+                    onClick={() => set(!show)}
+                  >
+                    {show ? <EyeOff /> : <Eye />}
+                  </button>
+                )}
+              </div>
+            </>
+          )}
           {error && <p role="alert">{error}</p>}
-          <button className="primary w-full" disabled={busy}>
+          <button className="primary w-full" disabled={busy || !allowed}>
             {busy ? "Connecting…" : join ? "Join room" : "Sign in"}
             <ArrowRight />
           </button>
