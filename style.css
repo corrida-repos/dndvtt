@@ -972,3 +972,67 @@ label.upload.primary {
   opacity: 0.55;
   outline: 3px dashed #b394e8;
 }
+
+.actions summary,
+.combat summary {
+  cursor: pointer;
+  padding: 7px 0;
+  color: #e3c698;
+}
+.actionRow {
+  border-top: 1px solid #394652;
+  padding: 9px 0;
+  display: grid;
+  gap: 6px;
+}
+.table.aiming {
+  grid-template-columns: 100%;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.table.aiming header,
+.table.aiming aside,
+.table.aiming .float,
+.table.aiming .remoteCursor,
+.table.aiming .tokenLabel,
+.table.aiming + .toast {
+  display: none !important;
+}
+.table.aiming .area {
+  cursor: crosshair;
+}
+.aimTitle,
+.aimDock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 1vw, 12px);
+  padding: 4px;
+  background: #101b22;
+  font-size: 13px;
+  border-block: 1px solid #35444d;
+}
+.aimTitle strong {
+  color: #ffd593;
+  margin-right: auto;
+}
+.aimTitle span {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.aimDock {
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
+  flex-wrap: wrap;
+}
+.table.aiming :is(button, select) {
+  min-height: 40px;
+  padding: 5px 8px;
+  min-width: 36px;
+  font-size: 13px;
+}
+.aimDock span {
+  min-width: 34px;
+  text-align: center;
+}
+.aimDock select {
+  width: 80px;
+}

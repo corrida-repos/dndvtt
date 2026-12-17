@@ -29,6 +29,7 @@ export type Stroke = {
   color: string;
 };
 export type Scene = {
+  lighting?: "Bright" | "Dim" | "Dark";
   battle?: import("./combat.ts").Battle;
   id: string;
   name: string;

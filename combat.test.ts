@@ -87,3 +87,24 @@ test("bestiary preserves rolls, CR and starting statistics", () => {
   assert.match(wolf.base.notes!, /\[1d20\+4\]/);
   assert.match(difficulty([1], ["1/4"]), /^50 XP/);
 });
+import { illuminated } from "./combat.ts";
+import { action, geometry } from "./Aim.tsx";
+test("darkvision is personal and cannot reveal manual fog", () => {
+  const s = scene();
+  s.lighting = "Dark";
+  combat(s, [], dm, { op: "field", id: "pc", key: "sight", value: 60 });
+  assert.ok(available(illuminated(s, "pc"), s.tokens[0]));
+  assert.ok(!available(illuminated(s, "other"), s.tokens[0]));
+  s.cells = ["0,0"];
+  assert.ok(!available(illuminated(s, "pc"), s.tokens[0]));
+});
+test("area controls measure radius, direction and visible targets", () => {
+  const [caster, target] = scene().tokens;
+  const a = action(caster.id, caster, "Fireball 150 ft 20 ft radius 8d6");
+  assert.equal(a.size, 20);
+  assert.equal(a.range, 150);
+  assert.ok(geometry(a).hit(target));
+  assert.ok(
+    !geometry({ ...a, shape: "Cone", target: { x: -2, y: 0 } }).hit(target),
+  );
+});

@@ -55,7 +55,12 @@ export function Creatures({
     if (!unit.name.trim()) throw Error("Enter a name");
     const form = new FormData();
     let file: Blob | undefined = art;
-    if (!file && unit.source && /^[\w-]+$/.test(unit.source)) {
+    if (
+      !file &&
+      unit.source !== "Hazard" &&
+      unit.source &&
+      /^[\w-]+$/.test(unit.source)
+    ) {
       const url =
         "https://raw.githubusercontent.com/5etools-mirror-3/5etools-img/main/bestiary/tokens/" +
         unit.source +
@@ -237,6 +242,40 @@ export function Creatures({
         </>
       )}
       <h3>Unit editor</h3>
+      <div className="cluster">
+        <button onClick={() => U({ name: "", size: 1, base: {} })}>
+          Homebrew
+        </button>
+        <button
+          onClick={() => {
+            U({
+              name: "Pit trap",
+              source: "Hazard",
+              size: 2,
+              base: {
+                notes:
+                  "Check the trigger manually. Dexterity save [1d20] · Fall [1d6]",
+              },
+            });
+            H(true);
+          }}
+        >
+          Trap
+        </button>
+        <button
+          onClick={() => {
+            U({
+              name: "Burning ground",
+              source: "Hazard",
+              size: 2,
+              base: { notes: "Fire [2d6] · 10 ft cube" },
+            });
+            H(true);
+          }}
+        >
+          Hazard
+        </button>
+      </div>
       <input
         aria-label="Unit name"
         value={unit.name}

@@ -1,3 +1,4 @@
+import { shapes, geometry, Overlay, type Aim } from "./Aim";
 import { Creatures } from "./Creatures";
 import { CombatPanel } from "./CombatPanel";
 import { BeyondPanel } from "./Beyond";
@@ -114,6 +115,11 @@ function Board({
 }) {
   const s = v.scene,
     dm = v.dm;
+  const [aim, aimAt] = useState<Aim>(),
+    [panAim, panMode] = useState(false);
+  const previousCamera = useRef<{ x: number; y: number; z: number } | null>(
+    null,
+  );
   const area = useRef<HTMLDivElement>(null),
     drag = useRef<any>(null),
     touch = useRef(new Map<number, Point>()),
@@ -198,8 +204,42 @@ function Board({
       z = 0.94 * Math.min((2 * p.x) / s.w, (2 * p.y) / s.h);
     C({ z, x: p.x - (s.w * z) / 2, y: p.y - (s.h * z) / 2 });
   }
+  function frame(a: Aim) {
+    const c = center(),
+      p = pixel(a.origin),
+      q = pixel(a.target);
+    const padding = g.size * (a.size / 5 + 1.6);
+    const z = Math.min(
+      2,
+      (c.x * 2) / (Math.abs(p.x - q.x) + padding * 2),
+      (c.y * 2) / (Math.abs(p.y - q.y) + padding * 2),
+    );
+    C({ x: c.x - ((p.x + q.x) / 2) * z, y: c.y - ((p.y + q.y) / 2) * z, z });
+  }
+  function preview(a: Aim) {
+    previousCamera.current = cam;
+    panMode(false);
+    aimAt(a);
+    menuAt(null);
+    D(null);
+    L([]);
+  }
+  const aiming = useRef(aim);
+  aiming.current = aim;
+  React.useLayoutEffect(() => {
+    if (aim) frame(aim);
+  }, [aim?.id, aim?.size, aim?.shape]);
   useEffect(() => {
-    const observer = new ResizeObserver(fit);
+    if (aim && !s.tokens.some((t) => t.id === aim.id)) aimAt(undefined);
+  }, [aim, s.tokens]);
+  useEffect(() => {
+    const observer = new ResizeObserver(() => {
+      if (aiming.current) frame(aiming.current);
+      else if (previousCamera.current) {
+        C(previousCamera.current);
+        previousCamera.current = null;
+      } else fit();
+    });
     observer.observe(area.current!);
     return () => {
       observer.disconnect();
@@ -211,7 +251,7 @@ function Board({
     C({ z, x: p.x - image(p).x * z, y: p.y - image(p).y * z });
   }
   useEffect(() => {
-    if (!focus) return;
+    if (!focus || aim) return;
     const a = pixel(focus),
       c = center();
     C((old) => ({ ...old, x: c.x - a.x * old.z, y: c.y - a.y * old.z }));
@@ -243,6 +283,10 @@ function Board({
       )
         return;
       const k = e.key.toLowerCase();
+      if (aim) {
+        if (k === "escape") aimAt(undefined);
+        return;
+      }
       if (watch && k === "escape") return toggleWatch();
       if (e.altKey || watch) return;
       if (e.ctrlKey || e.metaKey) {
@@ -339,6 +383,14 @@ function Board({
       };
       return;
     }
+    if (aim) {
+      if (panAim || e.button !== 0) drag.current = { a, cam };
+      else {
+        drag.current = { aim: true };
+        aimAt({ ...aim, target: p });
+      }
+      return;
+    }
     const el = (e.target as HTMLElement).closest(
       "[data-id]",
     ) as HTMLElement | null;
@@ -423,6 +475,7 @@ function Board({
       d = drag.current;
     if (
       !watch &&
+      !aim &&
       Date.now() - lastCursor.current > 100 &&
       p.x >= 0 &&
       p.y >= 0 &&
@@ -448,6 +501,10 @@ function Board({
           y: (a.y + b.y) / 2 - start.anchor.y * z,
         });
       }
+      return;
+    }
+    if (aim && d?.aim) {
+      aimAt({ ...aim, target: p });
       return;
     }
     if (!d || d.asset || d.ping) return;
@@ -549,7 +606,18 @@ function Board({
     [s.cells],
   );
   return (
-    <main className={dm ? "table" : "table player"}>
+    <main className={(dm ? "table" : "table player") + (aim ? " aiming" : "")}>
+      {aim && (
+        <div className="aimTitle">
+          <strong>{aim.name}</strong>
+          <span>
+            {geometry(aim).distance} ft{" "}
+            {aim.range > 0 ? "/ " + aim.range + " ft" : ""} ·{" "}
+            {s.tokens.filter(geometry(aim).hit).length} in area
+          </span>
+          <button onClick={() => aimAt(undefined)}>Back</button>
+        </div>
+      )}
       <header>
         <div className="row">
           {dm && (
@@ -736,6 +804,7 @@ function Board({
                     {line(tool === "Measure" ? "Brush" : shape, ps)}
                   </g>
                 )}
+                {aim && <Overlay a={aim} tokens={s.tokens} />}
               </g>
               {tool === "Align" &&
                 ps.map((p, i) => (
@@ -748,6 +817,12 @@ function Board({
                   />
                 ))}
             </svg>
+            {s.lighting === "Dim" && !aim && (
+              <div
+                className="absolute inset-0"
+                style={{ background: "#101b3866", pointerEvents: "none" }}
+              />
+            )}
             {s.tokens.map((token) => {
               const a =
                   temp?.id === token.id
@@ -1016,6 +1091,17 @@ function Board({
             )}
             {t && selected.length <= 1 && (
               <div className="row">
+                {!watch &&
+                  v.tracker.entries.find((e) => e.id === t.id)?.stats && (
+                    <button
+                      onClick={() => {
+                        B("Combat");
+                        P(true);
+                      }}
+                    >
+                      Actions
+                    </button>
+                  )}
                 <button
                   disabled={!dm && (t.owner !== v.me || t.locked)}
                   onClick={() => {
@@ -1248,6 +1334,39 @@ function Board({
           </div>
         )}
       </div>
+      {aim && (
+        <div className="aimDock">
+          <select
+            aria-label="Template shape"
+            value={aim.shape}
+            onChange={(e) => aimAt({ ...aim, shape: e.target.value })}
+          >
+            {shapes.map((k) => (
+              <option key={k}>{k}</option>
+            ))}
+          </select>
+          <button
+            aria-label="Smaller"
+            onClick={() => aimAt({ ...aim, size: Math.max(5, aim.size - 5) })}
+          >
+            −
+          </button>
+          <span>{aim.size} ft</span>
+          <button
+            aria-label="Larger"
+            onClick={() => aimAt({ ...aim, size: Math.min(600, aim.size + 5) })}
+          >
+            +
+          </button>
+          <button
+            className={panAim ? "on" : ""}
+            onClick={() => panMode(!panAim)}
+          >
+            {panAim ? "Aim" : "Pan"}
+          </button>
+          <button onClick={() => frame(aim)}>Fit</button>
+        </div>
+      )}
       {panel && !watch && (
         <aside
           className={["Combat", "Creatures"].includes(tab) ? "fighting" : ""}
@@ -1284,7 +1403,7 @@ function Board({
               }}
             />
           ) : tab === "Combat" ? (
-            <CombatPanel v={v} send={send} selected={sel} />
+            <CombatPanel preview={preview} v={v} send={send} selected={sel} />
           ) : tab === "Character" ? (
             <BeyondPanel
               room={room}

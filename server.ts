@@ -1,4 +1,5 @@
 import {
+  illuminated,
   template,
   fresh,
   combat,
@@ -664,7 +665,11 @@ app.get("/api/image/:id/:asset", async (req, reply) => {
       (u.dm ||
         (!a.map &&
           (a.owner === u.id ||
-            s.tokens.some((t) => t.asset === a.id && available(s, t))))),
+            s.tokens.some(
+              (t) =>
+                (s.battle?.units[t.id]?.form?.asset || t.asset) === a.id &&
+                available(illuminated(s, u.id), t),
+            )))),
   );
   return appReplyImage(a.id);
 });
@@ -674,7 +679,8 @@ function appReplyImage(id: string) {
 app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
   const { u, r } = access(req),
     p = req.params as any,
-    s = current(r, p.scene);
+    source = current(r, p.scene),
+    s = u.dm ? source : illuminated(source, u.id);
   check(
     s.id === p.scene &&
       s.revision === p.rev &&
@@ -751,11 +757,17 @@ function broadcast(id: string) {
       sock.disconnect();
       continue;
     }
-    const s = current(r, u.dm ? sock.data.preview : undefined),
+    const source = current(r, u.dm ? sock.data.preview : undefined),
+      s = u.dm ? source : illuminated(source, u.id),
       cells = new Set(s.cells);
-    const tokens = u.dm
-      ? s.tokens
-      : s.tokens.filter((t) => available(s, t, cells));
+    const tokens = (
+      u.dm ? s.tokens : s.tokens.filter((t) => available(s, t, cells))
+    ).map((t) => {
+      const form = s.battle?.units[t.id]?.form;
+      return form?.asset
+        ? { ...t, asset: form.asset, name: t.name + " · " + form.name }
+        : t;
+    });
     const assets = u.dm
       ? [
           ...new Map(
@@ -829,6 +841,7 @@ io.on("connection", (sock) => {
       check(++count < 90 && session(sid) && rooms.has(room));
       const s = current(r, u.dm ? sock.data.preview : undefined),
         dm = u.dm;
+      const playerScene = () => (dm ? s : illuminated(s, u.id));
       check(s.id === d.scene, "Scene changed");
       const get = (id: string, map: boolean) => {
         const a = (
@@ -852,7 +865,10 @@ io.on("connection", (sock) => {
         for (const m of members(room))
           if (m !== sock && current(r, m.data.preview).id === s.id) {
             if (d.type === "focus") m.emit("focus", p);
-            else if (!dm || visible(s, { ...p, size: 0.01 }))
+            else if (
+              m.data.user.dm ||
+              visible(illuminated(s, m.data.user.id), { ...p, size: 0.01 })
+            )
               m.volatile.emit("cursor", { ...p, id: u.id, name: u.name });
           }
         return;
@@ -916,7 +932,7 @@ io.on("connection", (sock) => {
         const a = get(d.asset, false),
           p = point.parse(d);
         check(
-          inside(p) && (dm || visible(s, { ...p, size: 1 })),
+          inside(p) && (dm || visible(playerScene(), { ...p, size: 1 })),
           "Choose a revealed square",
         );
         s.tokens.push({
@@ -954,7 +970,7 @@ io.on("connection", (sock) => {
             (dm ||
               (!t.locked &&
                 (!t.controller || t.controller === u.id) &&
-                available(s, t))),
+                available(playerScene(), t))),
           "Token unavailable",
         );
         const key = room + s.id + t.id,
@@ -969,7 +985,7 @@ io.on("connection", (sock) => {
         if (d.type === "drag" || d.type === "drop") {
           const p = point.parse(d);
           check(
-            inside(p) && (dm || visible(s, { ...p, size: t.size })),
+            inside(p) && (dm || visible(playerScene(), { ...p, size: t.size })),
             "Choose a revealed square",
           );
           if (d.type === "drag") {
@@ -979,7 +995,11 @@ io.on("connection", (sock) => {
                 m !== sock &&
                 current(r, m.data.preview).id === s.id &&
                 (m.data.user.dm ||
-                  (available(s, t) && visible(s, { ...p, size: t.size })))
+                  (available(illuminated(s, m.data.user.id), t) &&
+                    visible(illuminated(s, m.data.user.id), {
+                      ...p,
+                      size: t.size,
+                    })))
               )
                 m.emit("motion", { ...p, id: t.id });
             return;
@@ -1014,6 +1034,20 @@ io.on("connection", (sock) => {
       } else {
         check(dm);
         switch (d.type) {
+          case "lighting":
+            s.lighting = z.enum(["Bright", "Dim", "Dark"]).parse(d.value);
+            s.revision = uid();
+            break;
+          case "form": {
+            const t = s.tokens.find((t) => t.id === d.id);
+            check(t);
+            const b = (s.battle ??= fresh()),
+              unit = (b.units[t.id] ??= { manual: {} });
+            const form = r.collection?.find((a) => a.asset === d.asset);
+            check(!d.asset || form);
+            unit.form = form;
+            break;
+          }
           case "edition":
             r.legacy = !!d.legacy;
             break;
@@ -1085,6 +1119,7 @@ io.on("connection", (sock) => {
                 manual: {},
                 base: spec.base,
                 hidden: d.type === "prepare" || !!d.hidden,
+                excluded: spec.source === "Hazard",
               };
             }
             break;
@@ -1181,11 +1216,36 @@ io.on("connection", (sock) => {
             return;
         }
       }
+      if (before && s.battle) {
+        const battle = s.battle;
+        const src =
+          d.type === "copy"
+            ? before.filter((t) => t.id === d.id)
+            : d.type === "batch" && d.action === "copy"
+              ? before.filter((t) => d.ids.includes(t.id))
+              : [];
+        src.forEach((t, i) => {
+          const a = battle.units[t.id];
+          if (a)
+            battle.units[s.tokens[before.length + i].id] = {
+              ...structuredClone(a),
+              initiative: undefined,
+            };
+        });
+      }
       if (before) {
         stack.undo.push(before);
         if (stack.undo.length > 25) stack.undo.shift();
         stack.redo = [];
       }
+      if (
+        s.lighting === "Dark" &&
+        (before ||
+          ["undo", "redo", "form"].includes(d.type) ||
+          (d.type === "combat" &&
+            (d.op === "hide" || ["light", "sight"].includes(d.key))))
+      )
+        s.revision = uid();
       reconcile(s, r.characters || []);
       save(r);
       broadcast(room);

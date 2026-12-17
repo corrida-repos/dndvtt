@@ -187,6 +187,36 @@ test(
     await sheet.locator("#hp").evaluate((el) => (el.textContent = "14"));
     await player.getByTitle("Library").tap();
     await player.getByText("14/39", { exact: true }).waitFor();
+    await player.getByText("Combat", { exact: true }).tap();
+    await player.getByText("Roll initiative", { exact: true }).tap();
+    await player.getByText("Reroll", { exact: true }).waitFor();
+    await player.getByText("Preview", { exact: true }).first().tap();
+    for (const [width, height] of [
+      [390, 844],
+      [412, 553],
+      [844, 390],
+      [1024, 768],
+      [1440, 900],
+    ]) {
+      await player.setViewportSize({ width, height });
+      await player.locator(".template").waitFor();
+      await player.waitForTimeout(200);
+      const area = (await player.locator(".area").boundingBox())!;
+      const dock = (await player.locator(".aimDock").boundingBox())!;
+      const title = (await player.locator(".aimTitle").boundingBox())!;
+      assert.ok(
+        area.y >= title.y + title.height - 1 &&
+          area.y + area.height <= dock.y + 1 &&
+          dock.y + dock.height <= height + 1,
+      );
+      assert.equal(await player.locator("aside").isVisible(), false);
+      await player
+        .locator(".area")
+        .tap({ position: { x: width * 0.55, y: area.height * 0.5 } });
+      await player.screenshot({ path: dir + "/aim" + width + ".png" });
+    }
+    await player.getByText("Back", { exact: true }).tap();
+    await player.getByText("Reroll", { exact: true }).waitFor();
     const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
     await campaign
       .locator("article")

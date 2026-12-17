@@ -5,6 +5,8 @@ import { visible, type Token, type Scene, type Character } from "./shared.ts";
 const value = z.number().int().min(-100).max(100000);
 const fields = z
   .object({
+    sight: z.number().int().min(0).max(300),
+    light: z.number().int().min(0).max(300),
     hp: value,
     maxHp: value,
     temp: value,
@@ -38,6 +40,7 @@ export type Unit = {
   excluded?: boolean;
   hidden?: boolean;
   base?: Stats;
+  form?: Template;
 };
 type Roll = {
   id: string;
@@ -62,6 +65,7 @@ export type Entry = {
   initiative?: number;
   stats?: Stats;
   overrides?: string[];
+  form?: string;
   excluded?: boolean;
   hidden?: boolean;
 };
@@ -149,6 +153,7 @@ function entries(s: Scene, chars: Character[]): Entry[] {
             }
           : {}),
         ...a?.base,
+        ...a?.form?.base,
         ...a?.manual,
       };
       stats.bonus ??= Math.floor(((stats.dex ?? 10) - 10) / 2);
@@ -158,6 +163,7 @@ function entries(s: Scene, chars: Character[]): Entry[] {
         initiative: a?.initiative,
         stats,
         hidden: a?.hidden,
+        form: a?.form?.name,
         overrides: Object.keys(a?.manual || {}),
         excluded: a?.excluded,
       };
@@ -234,7 +240,8 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
     b.log = [result, ...b.log.slice(0, 99)];
     return result.total;
   };
-  const authorized = t && (u.dm || available(s, t)) && controls(t, u);
+  const authorized =
+    t && (u.dm || available(illuminated(s, u.id), t)) && controls(t, u);
   if (d.op === "roll") {
     requireAccess(!d.id || authorized);
     write(
@@ -273,7 +280,7 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
     const k = z
       .enum(Object.keys(fields.shape) as [string, ...string[]])
       .parse(d.key);
-    requireAccess(u.dm || !["tie", "party"].includes(k));
+    requireAccess(u.dm || !["tie", "party", "sight", "light"].includes(k));
     if (d.value === null) delete unit(t.id).manual[k as keyof Stats];
     else Object.assign(unit(t.id).manual, fields.parse({ [k]: d.value }));
   } else if (d.op === "set") {
@@ -324,4 +331,32 @@ export function reconcile(s: Scene, chars: Character[]) {
   );
   if (!order.some((e) => e.id === b.active)) b.active = order[0]?.id || "";
   if (!b.active) b.round = 0;
+}
+
+// Restrict a player's scene further than manual fog, never reveal a covered cell.
+export function illuminated(s: Scene, viewer: string): Scene {
+  if (s.lighting !== "Dark") return s;
+  const cells = new Set<string>(),
+    fog = new Set(s.cells);
+  for (const t of s.tokens) {
+    const unit = s.battle?.units[t.id];
+    if (!available(s, t, fog)) continue;
+    const own = (t.controller || t.owner) === viewer;
+    const radius =
+      Math.max(unit?.manual.light || 0, own ? unit?.manual.sight || 0 : 0) / 5;
+    if (!radius && !own) continue;
+    const x = t.x + t.size / 2,
+      y = t.y + t.size / 2,
+      reach = radius + t.size / 2;
+    for (let i = Math.floor(x - reach); i < Math.ceil(x + reach); i++)
+      for (let j = Math.floor(y - reach); j < Math.ceil(y + reach); j++) {
+        const key = i + "," + j;
+        if (
+          Math.max(Math.abs(i + 0.5 - x), Math.abs(j + 0.5 - y)) <= reach &&
+          s.dark === fog.has(key)
+        )
+          cells.add(key);
+      }
+  }
+  return { ...s, dark: true, cells: [...cells] };
 }

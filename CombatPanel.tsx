@@ -1,3 +1,4 @@
+import { shapes, action, type Aim } from "./Aim";
 import React, { useState } from "react";
 import type { View } from "./shared";
 import type { Stats } from "./combat";
@@ -34,10 +35,12 @@ export function CombatPanel({
   v,
   send,
   selected,
+  preview,
 }: {
   v: View;
   send: Send;
   selected: string;
+  preview: (a: Aim) => void;
 }) {
   const { entries, log, round, active } = v.tracker;
   const [id, pick] = useState(selected),
@@ -48,6 +51,8 @@ export function CombatPanel({
   const entry =
       entries.find((e) => e.id === id) ?? entries.find((e) => e.stats),
     a = entry?.stats;
+  const token = v.scene.tokens.find((t) => t.id === entry?.id);
+  const sheet = v.characters?.find((c) => c.asset === token?.asset);
   const act = (op: string, data = {}) =>
     send("combat", { op, id: entry?.id, ...data });
   const field = (key: keyof Stats, value: unknown) =>
@@ -98,6 +103,19 @@ export function CombatPanel({
           </div>
         </>
       )}
+      {v.dm && (
+        <label>
+          Scene lighting
+          <select
+            value={v.scene.lighting || "Bright"}
+            onChange={(e) => send("lighting", { value: e.target.value })}
+          >
+            <option>Bright</option>
+            <option>Dim</option>
+            <option>Dark</option>
+          </select>
+        </label>
+      )}
       {entries.length === 0 && <p>Place a token on the map to add it here.</p>}
       <div className="order">
         {entries.map((e) => (
@@ -120,7 +138,128 @@ export function CombatPanel({
       </div>
       {entry && a && (
         <div key={entry.id} className="unitcard">
-          <h3>{entry.name}</h3>
+          <h3>
+            {entry.name}
+            {entry.form && " · " + entry.form}
+          </h3>
+          {v.dm && (
+            <details>
+              <summary>Light, darkvision &amp; Wild Shape</summary>
+              <div className="cluster">
+                <NumberField
+                  label="Light (ft)"
+                  value={a.light}
+                  save={(x) => field("light", x)}
+                />
+                <NumberField
+                  label="Sight (ft)"
+                  value={a.sight}
+                  save={(x) => field("sight", x)}
+                />
+              </div>
+              <p>
+                Light reaches everyone. Sight is personal in dark scenes. Manual
+                overrides remain in force.
+              </p>
+              <select
+                aria-label="Wild Shape"
+                value=""
+                onChange={(e) =>
+                  send("form", {
+                    id: entry.id,
+                    asset: e.target.value === "revert" ? "" : e.target.value,
+                  })
+                }
+              >
+                <option disabled value="">
+                  Choose a saved form
+                </option>
+                <option value="revert">Restore original</option>
+                {v.collection?.map((c) => (
+                  <option key={c.asset} value={c.asset}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </details>
+          )}
+          {token && (
+            <details className="actions" open>
+              <summary>Actions</summary>
+              <div className="cluster">
+                {shapes.map((shape) => (
+                  <button
+                    key={shape}
+                    onClick={() =>
+                      preview(action(token.id, token, shape, shape))
+                    }
+                  >
+                    {shape}
+                  </button>
+                ))}
+              </div>
+              {Object.entries(sheet?.sections || {})
+                .filter(([k]) =>
+                  ["Attacks", "Spells", "Skills", "Saves", "Features"].includes(
+                    k,
+                  ),
+                )
+                .map(([k, rows]) => (
+                  <details key={k} open={k === "Spells" || k === "Attacks"}>
+                    <summary>{k}</summary>
+                    {rows.map((line, i) => (
+                      <div className="actionRow" key={i}>
+                        <span>{line}</span>
+                        <div className="cluster">
+                          {!["Skills", "Saves"].includes(k) && (
+                            <button
+                              onClick={() =>
+                                preview(action(token.id, token, line))
+                              }
+                            >
+                              Preview
+                            </button>
+                          )}
+                          {Array.from(
+                            line.matchAll(
+                              /\b\d+d\d+(?:\s*[-+]\s*\d+)?|(?:^|\s)[+-]\d+\b/gi,
+                            ),
+                            ([match], j) => {
+                              const formula = /d/i.test(match)
+                                ? match
+                                : "1d20" + match.trim();
+                              return (
+                                <button
+                                  key={j}
+                                  onClick={() =>
+                                    dice(formula, line.slice(0, 65))
+                                  }
+                                >
+                                  {formula}
+                                </button>
+                              );
+                            },
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </details>
+                ))}
+              {a.notes
+                ?.split("\n")
+                .filter((l) =>
+                  /cone|radius|cube|sphere|line|reach|range/i.test(l),
+                )
+                .map((line, i) => (
+                  <button
+                    key={i}
+                    onClick={() => preview(action(token.id, token, line))}
+                  >
+                    Preview {line.split(" · ")[0].slice(0, 32)}
+                  </button>
+                ))}
+            </details>
+          )}
           {a.notes && (
             <details open>
               <summary>Actions &amp; statistics</summary>
