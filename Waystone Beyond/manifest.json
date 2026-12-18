@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Waystone Beyond",
   "description": "Share a selected D&D Beyond campaign and its open character sheets with your local Waystone host.",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "permissions": ["storage"],
   "host_permissions": [
     "http://127.0.0.1/*",

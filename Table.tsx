@@ -1,3 +1,4 @@
+import { GameLog } from "./GameLog";
 import { explored } from "./explored";
 import { Stage, Scenery, type Draft } from "./Stage";
 import { Ribbon, Badges, Permissions } from "./Live";
@@ -1626,7 +1627,9 @@ function Board({
       {panel && !watch && (
         <aside
           className={
-            ["Combat", "Creatures", "Tools"].includes(tab) ? "fighting" : ""
+            ["Combat", "Creatures", "Tools", "Game Log"].includes(tab)
+              ? "fighting"
+              : ""
           }
         >
           <div className="row">
@@ -1637,12 +1640,13 @@ function Board({
                   "Scenes",
                   "Party",
                   "Combat",
+                  ...(v.campaign ? ["Game Log"] : []),
                   "Creatures",
                   "Layers",
                   "Tools",
                 ]
               : v.characters?.length
-                ? ["Character", "Tokens", "Party", "Combat"]
+                ? ["Character", "Tokens", "Party", "Combat", "Game Log"]
                 : ["Tokens", "Party", "Combat"]
             ).map((k) => (
               <button
@@ -1657,7 +1661,9 @@ function Board({
               <X />
             </button>
           </div>
-          {tab === "Layers" ? (
+          {tab === "Game Log" ? (
+            <GameLog v={v} send={send} />
+          ) : tab === "Layers" ? (
             <Stage
               v={v}
               send={send}

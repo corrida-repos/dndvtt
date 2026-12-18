@@ -30,6 +30,12 @@
         )
       )
         continue;
+      if (
+        a.closest(
+          '.glc-game-log,ol[class*="GameLogEntries"],li[class*="GameLogEntry"],[data-testid="game-log"]',
+        )
+      )
+        continue;
       const card = a.closest(
         'article,li,.ddb-campaigns-character-card,[class*="campaign" i][class*="characters" i],[class*="characterCard" i],[class*="character-card" i]',
       );
@@ -217,6 +223,155 @@
       },
     };
   }
+  // Only watch rendered dice results in the paired campaign. No chat or sheet text.
+  function readLog() {
+    const root = document.querySelector(
+      '.glc-game-log,[class*="GameLog_GameLog"],ol[class*="GameLogEntries"],[data-testid="game-log"]',
+    );
+    const entries = document.querySelectorAll(
+      'ol > li[class*="GameLogEntry"], .glc-game-log li[data-roll-id], [data-testid="game-log"] [data-roll-id]',
+    );
+    const rows = [];
+    for (const entry of Array.from(entries).slice(0, 40)) {
+      if (entry.querySelector('[class*="Pending"],[aria-busy="true"]'))
+        continue;
+      const read = (selector, n = 100) =>
+        txt(entry.querySelector(selector)).replace(/\s+/g, " ").slice(0, n);
+      const link = entry.querySelector('a[href*="/characters/"]');
+      const character = link?.pathname?.match(
+        /\/characters\/(\d{1,15})\/?$/,
+      )?.[1];
+      const who = (
+        txt(link) ||
+        read(
+          '[class*="CharacterName"],[class*="RollerName"],[class*="GameLogEntry_Line"] > span:first-child,[class*="MessageContainer"] > [class*="-Line-Flex"]:first-child > span:first-child,[data-testid="roll-author"]',
+        ) ||
+        entry.getAttribute("data-character-name") ||
+        read('[class*="MessageContainer"] > [class*="-Line-Flex"]:first-child')
+      )
+        .trim()
+        .slice(0, 80);
+      if (!who) continue;
+      const at =
+        Date.parse(entry.querySelector("time[datetime]")?.dateTime || "") || 0;
+      const event =
+        entry.getAttribute("data-roll-id") ||
+        entry.getAttribute("data-message-id") ||
+        "";
+      const mark = (
+        entry.getAttribute("data-visibility") ||
+        read(
+          '[class*="RollTarget"],[class*="RollAudience"],[data-testid="roll-visibility"]',
+        )
+      ).trim();
+      const privacy = [
+        entry.className,
+        mark,
+        ...Array.from(
+          entry.querySelectorAll(
+            "[aria-label],[title],[class*=Private i],[class*=Whisper i]",
+          ),
+          (el) =>
+            [el.className, el.getAttribute("aria-label"), el.title].join(" "),
+        ),
+      ].join(" ");
+      const audience =
+        /private|whisper|hidden|only me|only you|self only|dm only|dungeon master|blind roll|secret roll|only myself|\b(?:self|dm|gm)\b/i.test(
+          privacy,
+        )
+          ? "private"
+          : /^(?:to )?(?:everyone|public|all players)$/i.test(mark)
+            ? "everyone"
+            : "unknown";
+      const groups = entry.querySelectorAll('[class*="DiceResultContainer"]');
+      for (const [index, group] of Array.from(
+        groups.length ? groups : [entry],
+      ).entries()) {
+        const find = (selector) =>
+          txt(group.querySelector(selector))
+            .replaceAll("−", "-")
+            .replace(/\s+/g, " ");
+        // A single log entry can contain both an attack and damage.
+        const field = (selector) =>
+          find(selector) || (groups.length <= 1 ? read(selector) : "");
+        const action = field(
+          '[class*="RollAction"],[class*="DiceMessage_Action"],[class*="-ActionName"],[data-testid="roll-action"]',
+        );
+        const type = field(
+          '[class*="-RollType"],[class*="DiceMessage_RollType"],[data-testid="roll-type"]',
+        );
+        const label = /^initiative(?: check)?$/i.test(type)
+          ? type
+          : action &&
+              type &&
+              action !== type &&
+              !/^initiative(?: check)?$/i.test(action)
+            ? action + " · " + type
+            : action ||
+              type ||
+              entry.getAttribute("data-roll-type") ||
+              "Dice roll";
+        const value = find(
+          '[class*="TotalContainer"] > [class*="Total-"] span,[class*="DiceMessage_Total__"],[data-testid="roll-total"],[class*="RollTotal"],[class*="TotalContainer"] > [class*="Total-"]',
+        );
+        if (!/^[+-]?\d{1,5}$/.test(value)) continue;
+        const formula = find(
+          '[class*="-Line-Notation"],[class*="DiceMessage_Notation"],[data-testid="roll-formula"]',
+        ).slice(0, 100);
+        const detail = find(
+          '[class*="-Line-Breakdown"],[class*="DiceMessage_Breakdown"],[data-testid="roll-breakdown"]',
+        ).slice(0, 180);
+        rows.push({
+          who,
+          character,
+          at: Math.max(0, at),
+          event: event ? event.slice(0, 140) + "/" + index : "",
+          label: label.slice(0, 100),
+          formula,
+          detail,
+          total: Number(value),
+          audience,
+        });
+        if (rows.length === 40) break;
+      }
+      if (rows.length === 40) break;
+    }
+    return { open: !!root || entries.length > 0, rows };
+  }
+  let epoch = 0,
+    previous = "",
+    heartbeat = 0,
+    checking = false;
+  async function logSync() {
+    if (
+      checking ||
+      !chrome.runtime?.id ||
+      !/^\/campaigns\/\d+\/?$/.test(location.pathname)
+    )
+      return;
+    if (!epoch && Date.now() - heartbeat < 5000) return;
+    checking = true;
+    try {
+      const data = epoch ? readLog() : {};
+      const json = JSON.stringify(data);
+      if (epoch && previous === json && Date.now() - heartbeat < 20000) return;
+      const response = await chrome.runtime.sendMessage({
+        type: "gameLog",
+        log: { epoch, ...data },
+      });
+      const next = response?.enabled || 0;
+      previous = next === epoch ? json : "";
+      epoch = next;
+      heartbeat = Date.now();
+    } catch {
+      epoch = 0;
+      heartbeat = Date.now();
+    } finally {
+      checking = false;
+    }
+  }
+  setInterval(logSync, 2000);
+  logSync();
   let last = "",
     sent = 0,
     busy = false;
@@ -258,8 +413,10 @@
     reply({ ready: true });
     void sync();
   });
-  let timer;
+  let timer, logTimer;
   new MutationObserver(() => {
+    clearTimeout(logTimer);
+    logTimer = setTimeout(logSync, 300);
     clearTimeout(timer);
     timer = setTimeout(sync, 900);
   }).observe(document.body, {

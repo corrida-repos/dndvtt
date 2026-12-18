@@ -1267,3 +1267,30 @@ label.upload.primary {
     min-width: 0;
   }
 }
+.beyondLog article {
+  border-top: 1px solid #354754;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.beyondLog .result {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+.beyondLog .result small {
+  grid-column: 2;
+}
+.beyondLog label.autoRoll {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #ffe1ad;
+}
+.beyondLog label.autoRoll input {
+  width: 18px;
+  height: 18px;
+  accent-color: #efbc78;
+}
+.beyondLog article button {
+  min-height: 38px;
+}

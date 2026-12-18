@@ -1,3 +1,4 @@
+import { admit, newFeed, playerRows, batch } from "./game-log.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { combat, tracker, roll, available } from "./combat.ts";
@@ -381,4 +382,49 @@ test("template senses and proficiencies retain stronger source values", () => {
   assert.match(rows[1].base.notes!, /darkvision 90 ft/);
   assert.match(rows[1].base.notes!, /perception \[1d20\+4\]/);
   assert.equal(catalog([base, variant]).length, 1);
+});
+test("Beyond only applies fresh public initiative, preserving manual results and HP", () => {
+  const s = scene(),
+    feed = { ...newFeed(), enabledAt: 100, autoAt: 101 };
+  s.tokens[1].controller = "pc:r:801";
+  const room = {
+    id: "r",
+    characters: [
+      { id: "801", name: "Mage", asset: "pc", scores: {}, updated: 1 },
+    ],
+  };
+  const row = {
+    at: 120,
+    event: "one",
+    who: "Mage",
+    label: "Initiative",
+    total: 17,
+    formula: "1d20+3",
+    detail: "14+3",
+    audience: "everyone" as const,
+    character: "801",
+  };
+  const add = (extra: object, baseline = false) =>
+    admit(room, s, feed, batch.parse([{ ...row, ...extra }]), 150, baseline);
+  add({ event: "snapshot" }, true);
+  add({ event: "secret", audience: "private" });
+  add({ event: "unknown", audience: "unknown" });
+  add({ event: "old", at: 90 });
+  assert.equal(playerRows(feed).length, 0);
+  assert.ok(!Object.hasOwn(s, "battle"));
+  add({});
+  assert.equal(add({}), false);
+  assert.equal(s.battle?.units.pc.initiative, 17);
+  add({ at: 123, event: "reroll", total: 9 });
+  assert.equal(s.battle?.units.pc.initiative, 9);
+  combat(s, [], dm, { op: "set", id: "pc", value: 12 });
+  const before = structuredClone(s.battle);
+  add({ at: 124, event: "later", total: 22 });
+  add({ at: 125, event: "damage", label: "Damage", total: 40 });
+  assert.deepEqual(s.battle, before);
+  assert.equal(playerRows(feed).length, 4);
+  combat(s, [], dm, { op: "set", id: "pc", value: null });
+  s.tokens.push({ ...s.tokens[1], id: "copy" });
+  add({ at: 127, event: "ambiguous" });
+  assert.equal(s.battle?.units.pc.initiative, undefined);
 });

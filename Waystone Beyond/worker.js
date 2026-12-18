@@ -84,6 +84,8 @@ async function handle(msg, sender) {
   const id = page.pathname.match(
     /^\/(?:profile\/[^/]+\/)?characters\/(\d+)\/?$/,
   )?.[1];
+  if (msg.type === "gameLog" && campaign === pair.campaign && pair.ids.length)
+    return post(pair, { log: msg.log });
   if (msg.type === "roster" && campaign === pair.campaign) {
     await post(pair, { roster: msg.roster });
     const ids = msg.roster.map((c) => c.id).filter(valid);

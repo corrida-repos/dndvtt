@@ -1,3 +1,11 @@
+import {
+  admit,
+  batch,
+  matchToken,
+  newFeed,
+  playerRows,
+  type Feed,
+} from "./game-log.ts";
 import { archiveScene } from "./scene-export.ts";
 import { renderTile, enclosed } from "./scenery.ts";
 import {
@@ -55,6 +63,7 @@ raw.exec(
 );
 const db = drizzle(raw);
 type Room = {
+  feed?: Feed;
   permissions?: import("./shared.ts").Permissions;
   collection?: import("./combat.ts").Template[];
   legacy?: boolean;
@@ -282,6 +291,10 @@ app.post("/api/login", restricted, async (req, reply) => {
   return issue(reply, dmUser);
 });
 const links = new WeakMap<Room, string>();
+const monitoring = new WeakMap<
+  Room,
+  { last: number; open: boolean; recognized: number }
+>();
 const pendingSync = new WeakSet<Character>();
 const offline = new WeakSet<Room>();
 const refreshed = new WeakMap<Room, number>();
@@ -392,6 +405,11 @@ app.post("/api/characters/:id", async (req) => {
     if (!r.campaign) resetGuests(r);
     r.campaign = next;
     const code = uid();
+    monitoring.delete(r);
+    if (r.feed?.enabledAt) {
+      r.feed.enabledAt = Date.now();
+      r.feed.autoAt = 0;
+    }
     links.set(r, code);
     refreshed.delete(r);
     save(r);
@@ -402,6 +420,8 @@ app.post("/api/characters/:id", async (req) => {
   resetGuests(r);
   links.delete(r);
   refreshed.delete(r);
+  delete r.feed;
+  monitoring.delete(r);
   delete r.campaign;
   delete r.characters;
   save(r);
@@ -412,6 +432,28 @@ app.post("/api/bridge", async (req) => {
   const { code, character, campaign, roster } = req.body as any;
   const r = [...rooms.values()].find((x) => code && links.get(x) === code);
   check(r && r.campaign === campaign, "Reconnect the campaign in Waystone.");
+  if ((req.body as any).log) {
+    const log = (req.body as any).log;
+    const f = r.feed;
+    if (!f?.enabledAt || !refreshed.has(r)) return { enabled: 0 };
+    if (log.epoch !== f.enabledAt) return { enabled: f.enabledAt };
+    const rows = batch.parse(log.rows);
+    const now = Date.now(),
+      prev = monitoring.get(r);
+    const open = log.open === true;
+    const changed = admit(
+      r,
+      current(r),
+      f,
+      rows,
+      now,
+      !prev?.open || !open || now - prev.last > 90000,
+    );
+    monitoring.set(r, { last: now, open, recognized: rows.length });
+    if (changed) save(r);
+    broadcast(r.id);
+    return { enabled: f.enabledAt };
+  }
   if ((req.body as any).poll) {
     const c = r.characters?.find((x) => x.id === (req.body as any).poll);
     return { refresh: !!c && pendingSync.has(c) };
@@ -623,6 +665,7 @@ app.post("/api/rooms", async (req) => {
       const source = r;
       r = {
         ...structuredClone(r),
+        feed: undefined,
         id: uid(),
         invite: uid(),
         name: r.name + " copy",
@@ -899,6 +942,19 @@ function broadcast(id: string) {
       characters: (r.characters || []).filter(
         (c) => u.dm || pcId(r, c.id) === u.id,
       ),
+      gameLog: r.campaign
+        ? u.dm
+          ? r.feed?.rows || []
+          : playerRows(r.feed)
+        : undefined,
+      logStatus:
+        u.dm && r.campaign
+          ? {
+              enabled: !!r.feed?.enabledAt,
+              automatic: !!r.feed?.autoAt,
+              ...monitoring.get(r),
+            }
+          : undefined,
       campaign: u.dm ? r.campaign : undefined,
       synced: u.dm ? refreshed.get(r) : undefined,
       offline: offline.has(r),
@@ -1284,6 +1340,44 @@ io.on("connection", (sock) => {
       } else {
         check(dm);
         switch (d.type) {
+          case "gameLog": {
+            check(r.campaign);
+            const f = (r.feed ??= newFeed());
+            if (d.op === "sync") {
+              f.enabledAt = z.boolean().parse(d.enabled) ? Date.now() : 0;
+              f.autoAt = 0;
+              monitoring.delete(r);
+            } else if (d.op === "auto") {
+              check(f.enabledAt && links.has(r));
+              f.autoAt = z.boolean().parse(d.enabled) ? Date.now() : 0;
+            } else if (d.op === "clear") {
+              f.rows = [];
+            } else {
+              const row = f.rows.find((x) => x.key === d.key);
+              check(row && row.audience !== "private");
+              if (d.op === "share") row.shared = z.boolean().parse(d.enabled);
+              else {
+                check(
+                  d.op === "apply" &&
+                    s.id === r.active &&
+                    /^initiative(?: check)?$/i.test(row.label) &&
+                    row.total >= -100 &&
+                    row.total <= 100,
+                );
+                const t = matchToken(r, s, row);
+                check(
+                  t,
+                  "Place exactly one visible character token in the live scene first.",
+                );
+                const b = (s.battle ??= fresh()),
+                  unit = (b.units[t.id] ??= { manual: {} });
+                unit.initiative = row.total;
+                delete unit.beyondAt;
+                row.applied = true;
+              }
+            }
+            break;
+          }
           case "stage": {
             const list = (s.stage ??= []);
             const old = list.find((i) => i.key === d.key);

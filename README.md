@@ -134,3 +134,17 @@ On the Windows dashboard, **Test connection** opens three guest sessions through
 For Windows v0.1.0, you can update the extension without replacing the host. Extract **Waystone-Beyond.zip** and copy the contents of its **Waystone Beyond** folder into the folder you originally loaded in Chrome. In `chrome://extensions`, click Reload on Waystone Beyond. Refresh the Waystone dashboard and the open Beyond campaign and character tabs in the same profile. Reconnect in **Party** if prompted.
 
 On connection, Waystone Beyond asks existing campaign sheet tabs to send a fresh snapshot. If an open tab has no active reader, the extension opens a new sheet in the background without reloading the old tab. If stats are still blank, bring the sheet forward and refresh it once.
+
+### D&D Beyond Game Log (experimental)
+
+Update both the Windows host and Waystone Beyond. Stop the old host with Q then Enter. Extract Waystone-Windows-x64.zip to a fresh folder and run Start Waystone. Copy the included Waystone Beyond files into the extension folder already loaded in Chrome. Click Reload at chrome://extensions and refresh the Waystone and Beyond tabs in that profile.
+
+1. Connect the campaign in Party. On the DM laptop keep the Beyond campaign tab open with its Game Log expanded.
+2. In Waystone open Library → Game Log → Start log sync. Wait for Connected before rolling. Players can open Game Log on a laptop, tablet or phone without installing anything.
+3. Optionally enable Auto-apply public initiative. Place one visible token for each character in the live scene. New public initiative rolls can replace earlier Beyond results. Manual entries and Waystone rolls take priority. Reconnecting resets this option.
+
+The extension reads completed dice results visible on the campaign page. It can miss rolls when the tab sleeps or Beyond changes its layout. Only recent results with a clear public audience and timestamp are automatically shared. The initial snapshot, older rolls and unclear audiences stay in DM view for review. Recognized private rolls stay DM-only. Hiding a previously shared result cannot retract what players have already seen.
+
+The room saves up to 100 results locally. Clear Beyond log removes that history from the room and leaves initiative unchanged. Damage, healing and other outcomes stay manual. Nothing is written back to Beyond.
+
+Tested with simulated campaign pages and separate DM and player sessions. Live campaign compatibility still needs confirmation.

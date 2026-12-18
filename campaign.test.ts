@@ -211,6 +211,95 @@ test(
       ).status(),
       403,
     );
+    const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
+    await campaign.evaluate(() => {
+      document
+        .querySelector("main")!
+        .insertAdjacentHTML(
+          "beforeend",
+          '<ol class="tss-xyz-GameLogEntries"></ol>',
+        );
+    });
+    const addRoll = async (
+      event: string,
+      label: string,
+      total: number,
+      visibility: string,
+    ) => {
+      await campaign.evaluate(
+        ({ event, label, total, visibility }) => {
+          const row = document.createElement("li");
+          row.className = "tss-xxx-GameLogEntry-Other-Flex";
+          row.dataset.rollId = event;
+          row.innerHTML =
+            '<div class="tss-MessageContainer-Flex"><div class="tss-Line-Flex"><a href="/characters/801">Mira</a></div><span class="tss-RollType">' +
+            label +
+            '</span><span class="tss-RollTarget">' +
+            visibility +
+            '</span><div class="tss-DiceResultContainer"><div class="tss-Line-Notation">1d20+3</div><div class="tss-TotalContainer-Flex"><div class="tss-Total-Flex"><span>' +
+            total +
+            '</span></div></div></div><time datetime="' +
+            new Date().toISOString() +
+            '"></time></div>';
+          document.querySelector("ol")!.prepend(row);
+        },
+        { event, label, total, visibility },
+      );
+    };
+    await addRoll("old", "History", 9, "Everyone");
+    await dm.getByText("Game Log", { exact: true }).click();
+    await dm.getByText("Start log sync").click();
+    await dm
+      .locator(".beyondLog article")
+      .filter({ hasText: "History" })
+      .waitFor({ timeout: 16000 });
+    await dm.getByLabel("Auto-apply public initiative").click();
+    await dm.locator(".autoRoll input:checked").waitFor();
+    await player.getByTitle("Library").tap();
+    await player.getByText("Game Log", { exact: true }).tap();
+    await player.getByText("No rolls shared yet.").waitFor();
+    await addRoll("one", "Initiative", 19, "Everyone");
+    await dm.getByText(/Initiative applied/).waitFor();
+    await player
+      .locator(".beyondLog article")
+      .filter({ hasText: "Initiative" })
+      .waitFor();
+    await addRoll("one", "Initiative", 19, "Everyone");
+    await addRoll("private", "Secret save", 12, "DM only");
+    await addRoll("review", "Fire damage", 35, "");
+    const damage = dm
+      .locator(".beyondLog article")
+      .filter({ hasText: "Fire damage" });
+    await damage.waitFor();
+    assert.equal(await dm.locator(".beyondLog article").count(), 4);
+    assert.equal(await player.locator(".beyondLog article").count(), 1);
+    await damage.getByText("Share with party").click();
+    await player.getByText(/Fire damage/).waitFor();
+    assert.equal(await player.getByText(/Secret save/).count(), 0);
+    await damage.getByText("Hide from party").click();
+    await player.getByText(/Fire damage/).waitFor({ state: "detached" });
+    await campaign.evaluate(() => {
+      document.querySelector("ol")!.insertAdjacentHTML(
+        "afterbegin",
+        `<li class="GameLogEntry" data-roll-id="combo" data-character-name="Mira">
+      <div class="tss-DiceResultContainer"><span class="tss-RollType">To Hit</span><span class="RollTotal">16</span></div>
+      <div class="tss-DiceResultContainer"><span class="tss-RollType">Slashing</span><span class="RollTotal">8</span></div></li>`,
+      );
+    });
+    await dm
+      .locator(".beyondLog article")
+      .filter({ hasText: "Slashing" })
+      .waitFor();
+    assert.equal(
+      await dm
+        .locator(".beyondLog article")
+        .filter({ hasText: "To Hit" })
+        .locator("b")
+        .innerText(),
+      "16",
+    );
+    await player.getByLabel("Close library").tap();
+    await dm.getByText("Party", { exact: true }).click();
     const sheet = ctx.pages().find((p) => p.url().endsWith("/801"))!;
     const oldImage = await player.locator(".piece img").getAttribute("src");
     const updatedArt = (
@@ -237,6 +326,7 @@ test(
       oldImage,
     );
     await player.getByTitle("Library").tap();
+    await player.getByText("Character", { exact: true }).tap();
     await player.getByText("14/39", { exact: true }).waitFor();
     await player.getByText("Druid 4 / Ranger 1").waitFor();
     await player.getByText("Spells · 2").waitFor();
@@ -247,7 +337,11 @@ test(
     await player.getByText("Refresh snapshot").tap();
     await player.getByText(/Requested a fresh reading/).waitFor();
     await player.getByText("Combat", { exact: true }).tap();
-    await player.getByText("Roll initiative", { exact: true }).tap();
+    assert.equal(
+      await player.getByLabel("Initiative", { exact: true }).inputValue(),
+      "19",
+    );
+    await player.getByText("Reroll", { exact: true }).tap();
     await player.getByText("Reroll", { exact: true }).waitFor();
     await player
       .locator(".actions")
@@ -422,7 +516,7 @@ test(
     await dm.getByLabel("Attackers").blur();
     await dm.getByText("Roll up to 30 attacks").click();
     await dm.locator(".result").filter({ hasText: "Attack 2" }).waitFor();
-    const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
+
     await campaign
       .locator("article")
       .first()

@@ -47,6 +47,7 @@ export const template = z.object({
 export type Template = z.infer<typeof template>;
 export type Stats = z.infer<typeof fields>;
 export type Unit = {
+  beyondAt?: number;
   manual: Stats;
   initiative?: number;
   excluded?: boolean;
@@ -333,6 +334,7 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
       )
         continue;
       const bonus = e.stats?.bonus || 0;
+      delete unit(e.id).beyondAt;
       unit(e.id).initiative = write(
         e.name + " · Initiative",
         "1d20" + (bonus < 0 ? "" : "+") + bonus,
@@ -354,6 +356,7 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
     else Object.assign(unit(t.id).manual, fields.parse({ [k]: d.value }));
   } else if (d.op === "set") {
     requireAccess(authorized && t);
+    delete unit(t.id).beyondAt;
     unit(t.id).initiative = d.value === null ? undefined : value.parse(d.value);
   } else {
     requireAccess(u.dm);
@@ -392,7 +395,10 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
         break;
       }
       case "reset":
-        for (const a of Object.values(b.units)) delete a.initiative;
+        for (const a of Object.values(b.units)) {
+          delete a.initiative;
+          delete a.beyondAt;
+        }
       case "end":
         b.round = 0;
         b.active = "";

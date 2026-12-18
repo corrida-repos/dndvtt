@@ -64,7 +64,29 @@ export type Scene = {
 export type Permissions = Partial<
   Record<"draw" | "move" | "upload" | "stats" | "endTurn" | "share", boolean>
 >;
+export type BeyondRoll = {
+  key: string;
+  at: number;
+  received: number;
+  character?: string;
+  who: string;
+  label: string;
+  formula: string;
+  detail: string;
+  total: number;
+  audience?: "everyone" | "private" | "unknown";
+  shared: boolean;
+  applied?: boolean;
+};
 export type View = {
+  gameLog?: BeyondRoll[];
+  logStatus?: {
+    enabled: boolean;
+    automatic: boolean;
+    last?: number;
+    open?: boolean;
+    recognized?: number;
+  };
   lens?: { id: string; tokens: string[]; dark: boolean; cells: string[] };
   permissions?: Permissions;
   collection?: import("./combat.ts").Template[];
