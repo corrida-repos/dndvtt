@@ -32,7 +32,20 @@ export type Effect = Pick<
   import("./Aim.tsx").Aim,
   "name" | "id" | "target" | "origin" | "shape" | "size" | "width"
 > & { owner: string; key: string; attached: boolean };
+export type StageItem = Point & {
+  key: string;
+  kind: "Wall" | "Door" | "Window" | "Map" | "Note";
+  asset?: string;
+  text?: string;
+  width: number;
+  angle: number;
+  opacity: number;
+  hidden?: boolean;
+  open?: boolean;
+  end?: Point;
+};
 export type Scene = {
+  stage?: StageItem[];
   effects?: Effect[];
   lighting?: "Bright" | "Dim" | "Dark";
   battle?: import("./combat.ts").Battle;
@@ -52,6 +65,7 @@ export type Permissions = Partial<
   Record<"draw" | "move" | "upload" | "stats" | "endTurn" | "share", boolean>
 >;
 export type View = {
+  lens?: { id: string; tokens: string[]; dark: boolean; cells: string[] };
   permissions?: Permissions;
   collection?: import("./combat.ts").Template[];
   legacy?: boolean;

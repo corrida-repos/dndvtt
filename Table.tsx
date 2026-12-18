@@ -1,3 +1,4 @@
+import { Stage, Scenery, type Draft } from "./Stage";
 import { Ribbon, Badges, Permissions } from "./Live";
 import { Tools } from "./Tools";
 import { shapes, geometry, Overlay, AimDice, type Aim } from "./Aim";
@@ -118,6 +119,8 @@ function Board({
   const s = v.scene,
     dm = v.dm;
   const [details, expand] = useState(false);
+  const [placing, stageAt] = useState<Draft>(),
+    [anchor, mark] = useState<Point>();
   const [aim, aimAt] = useState<Aim>(),
     [panAim, panMode] = useState(false);
   const previousCamera = useRef<{ x: number; y: number; z: number } | null>(
@@ -271,6 +274,8 @@ function Board({
     search("");
   }, [tab]);
   function mode(k: string) {
+    stageAt(undefined);
+    mark(undefined);
     selectGroup([]);
     setMulti(false);
     menuAt(null);
@@ -401,6 +406,21 @@ function Board({
       }
       return;
     }
+    if (placing) {
+      const xy = pos(p);
+      const span = ["Wall", "Door", "Window"].includes(placing.kind);
+      if (span && !anchor) {
+        mark(xy);
+        return;
+      }
+      send("stage", {
+        key: placing.key,
+        update: { ...placing, ...(anchor || xy), end: span ? xy : undefined },
+      });
+      mode("Select");
+      P(true);
+      return;
+    }
     const el = (e.target as HTMLElement).closest(
       "[data-id]",
     ) as HTMLElement | null;
@@ -440,6 +460,10 @@ function Board({
       }
       if (tool === "Erase") {
         if (id) send("erase", { id });
+        return;
+      }
+      if (tool === "Fog" && shape === "Room") {
+        send("fog", { room: p, hide });
         return;
       }
       if (tool === "Fog" && shape === "Polygon") {
@@ -778,10 +802,11 @@ function Board({
                   ")",
               }}
             >
-              {s.map && (
+              {(s.map || s.stage?.some((i) => i.asset)) && (
                 <Tiles
                   key={s.revision}
                   masked={watch}
+                  viewer={watch ? v.lens?.id : undefined}
                   src={"/api/tile/" + room + "/" + s.id + "/" + s.revision}
                   w={s.w}
                   h={s.h}
@@ -856,12 +881,14 @@ function Board({
                     />
                   ))}
               </svg>
+
               {s.lighting === "Dim" && !aim && (
                 <div
                   className="absolute inset-0"
                   style={{ background: "#101b3866", pointerEvents: "none" }}
                 />
               )}
+              {!watch && <Scenery s={s} g={g} dm={dm} draft={anchor} />}
               {s.tokens.map((token) => {
                 const a =
                     temp?.id === token.id
@@ -970,6 +997,21 @@ function Board({
               )}
             </div>
           </div>
+          {dm && tool === "Align" && s.map && ps.length > 0 && (
+            <div
+              className="loupe"
+              style={{
+                backgroundImage: "url(" + img(s.map) + ")",
+                backgroundSize: s.w * 3 + "px " + s.h * 3 + "px",
+                backgroundPosition:
+                  60 -
+                  ps.at(-1)!.x * 3 +
+                  "px " +
+                  (60 - ps.at(-1)!.y * 3) +
+                  "px",
+              }}
+            />
+          )}
           {!watch && (
             <nav className="float">
               {dm && (
@@ -1143,6 +1185,11 @@ function Board({
           </div>
           {(!live || tool !== "Select" || t || asset || multi) && (
             <div className="float options">
+              {placing && (
+                <button onClick={() => mode("Select")}>
+                  Tap {anchor ? "end" : "position"} · Cancel
+                </button>
+              )}
               {!live && (
                 <div className="row">
                   Private preview{" "}
@@ -1354,7 +1401,9 @@ function Board({
                     {[
                       "Brush",
                       "Rectangle",
-                      ...(tool === "Draw" ? ["Circle", "Line"] : ["Polygon"]),
+                      ...(tool === "Draw"
+                        ? ["Circle", "Line"]
+                        : ["Polygon", "Room"]),
                     ].map((k) => (
                       <option key={k}>{k}</option>
                     ))}
@@ -1385,7 +1434,9 @@ function Board({
                       </button>
                     </>
                   )}
-                  {shape === "Polygon" ? (
+                  {shape === "Room" ? (
+                    <small>Tap inside closed walls</small>
+                  ) : shape === "Polygon" ? (
                     <button disabled={ps.length < 3} onClick={() => fog(ps)}>
                       Finish
                     </button>
@@ -1521,6 +1572,7 @@ function Board({
                   "Party",
                   "Combat",
                   "Creatures",
+                  "Layers",
                   "Tools",
                 ]
               : v.characters?.length
@@ -1539,7 +1591,18 @@ function Board({
               <X />
             </button>
           </div>
-          {tab === "Tools" ? (
+          {tab === "Layers" ? (
+            <Stage
+              v={v}
+              send={send}
+              locate={locate}
+              start={(item) => {
+                mode("Place layer");
+                stageAt(item);
+                P(false);
+              }}
+            />
+          ) : tab === "Tools" ? (
             <Tools v={v} send={send} />
           ) : tab === "Creatures" ? (
             <Creatures
@@ -1573,9 +1636,14 @@ function Board({
                   <span style={{ color: cursorColor(p.id) }}>●</span>
                   {p.name}
                   {dm && p.id !== "dm" && (
-                    <button onClick={() => send("kick", { id: p.id })}>
-                      Remove
-                    </button>
+                    <>
+                      <button onClick={() => send("lens", { id: p.id })}>
+                        See as
+                      </button>
+                      <button onClick={() => send("kick", { id: p.id })}>
+                        Remove
+                      </button>
+                    </>
                   )}
                 </div>
               ))}
@@ -1613,6 +1681,13 @@ function Board({
               >
                 Rename scene
               </button>
+              {s.map && (
+                <img
+                  alt="Scene thumbnail"
+                  src={img(s.map)}
+                  style={{ maxHeight: 130, objectFit: "contain" }}
+                />
+              )}
               <button onClick={() => send("duplicateScene")}>
                 Duplicate scene
               </button>
@@ -1754,6 +1829,7 @@ export default function Table({ room }: { room: string }) {
         previous = v.scene.id;
       }
       V(v);
+      if (v.lens) toggle(true);
       D({});
       M("");
     });
@@ -1798,7 +1874,11 @@ export default function Table({ room }: { room: string }) {
         <Board
           key={v.scene.id + watch}
           watch={watch}
-          toggleWatch={() => toggle(!watch)}
+          toggleWatch={() => {
+            if (watch && v.lens)
+              socket.current.emit("act", { type: "lens", scene: v.scene.id });
+            toggle(!watch);
+          }}
           focus={focus}
           cursors={cursors}
           room={room}
@@ -1811,13 +1891,19 @@ export default function Table({ room }: { room: string }) {
                   assets: [],
                   scene: {
                     ...v.scene,
-                    tokens: v.scene.tokens.filter(
-                      (t) =>
-                        visible(v.scene, t) &&
-                        !v.tracker.entries.some(
-                          (e) => e.id === t.id && e.hidden,
+                    dark: v.lens?.dark ?? v.scene.dark,
+                    cells: v.lens?.cells ?? v.scene.cells,
+                    tokens: v.lens
+                      ? v.scene.tokens.filter((t) =>
+                          v.lens!.tokens.includes(t.id),
+                        )
+                      : v.scene.tokens.filter(
+                          (t) =>
+                            visible(v.scene, t) &&
+                            !v.tracker.entries.some(
+                              (e) => e.id === t.id && e.hidden,
+                            ),
                         ),
-                    ),
                   },
                 }
               : v

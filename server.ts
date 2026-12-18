@@ -1,3 +1,4 @@
+import { renderTile, enclosed } from "./scenery.ts";
 import {
   recordMove,
   illuminated,
@@ -715,11 +716,16 @@ app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
   const { u, r } = access(req),
     p = req.params as any,
     source = current(r, p.scene),
-    s = u.dm ? source : illuminated(source, u.id);
+    viewer = (req.query as any).viewer,
+    s = u.dm
+      ? viewer
+        ? illuminated(source, String(viewer))
+        : source
+      : illuminated(source, u.id);
   check(
     s.id === p.scene &&
       s.revision === p.rev &&
-      s.map &&
+      (s.map || s.stage?.some((i) => i.asset)) &&
       (u.dm || s.id === r.active),
   );
   const left = Number(p.x) * 1024,
@@ -731,12 +737,18 @@ app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
       width > 0 &&
       height > 0,
   );
-  const img = sharp(dir + "/" + s.map)
-    .extract({ left, top, width, height })
-    .ensureAlpha();
+  const img = await renderTile(
+    s,
+    dir,
+    left,
+    top,
+    width,
+    height,
+    u.dm && !viewer && (req.query as any).player !== "1",
+  );
   reply.type("image/webp");
   if (
-    (u.dm && (req.query as any).player !== "1") ||
+    (u.dm && !viewer && (req.query as any).player !== "1") ||
     (!s.dark && !s.cells.length)
   )
     return img.webp({ quality: 92 }).toBuffer();
@@ -778,6 +790,7 @@ function snapshot(s: Scene) {
     cells: s.cells,
     grid: s.grid,
     travel: s.battle?.travel,
+    stage: s.stage,
   });
 }
 type Pieces = ReturnType<typeof snapshot>;
@@ -824,7 +837,18 @@ function broadcast(id: string) {
             !a.map &&
             (a.owner === u.id || tokens.some((t) => t.asset === a.id)),
         );
+    const lens = u.dm && sock.data.lens ? illuminated(s, sock.data.lens) : null;
     sock.emit("view", {
+      lens: lens
+        ? {
+            id: sock.data.lens,
+            tokens: lens.tokens
+              .filter((t) => available(lens, t))
+              .map((t) => t.id),
+            dark: lens.dark,
+            cells: lens.cells,
+          }
+        : undefined,
       name: r.name,
       permissions: r.permissions,
       undo: u.dm && !!changes(s).undo.length,
@@ -868,9 +892,21 @@ function broadcast(id: string) {
             return [];
           return [{ ...e, origin, target }];
         }),
+        stage: u.dm
+          ? s.stage
+          : s.stage?.filter(
+              (i) =>
+                i.kind === "Note" &&
+                !i.hidden &&
+                visible(s, { ...i, size: 0.01 }, cells),
+            ),
         battle: undefined,
         tokens,
-        map: u.dm ? s.map : s.map ? "masked" : "",
+        map: u.dm
+          ? s.map
+          : s.map || s.stage?.some((i) => i.asset && !i.hidden)
+            ? "masked"
+            : "",
       },
     });
   }
@@ -940,6 +976,12 @@ io.on("connection", (sock) => {
           }
         return;
       }
+      if (d.type === "lens") {
+        check(dm);
+        sock.data.lens = d.id ? z.string().max(120).parse(d.id) : undefined;
+        broadcast(room);
+        return;
+      }
       const stack = changes(s);
       if (!dm) {
         const rules = r.permissions || {};
@@ -951,6 +993,7 @@ io.on("connection", (sock) => {
       }
       const historyBefore =
         [
+          "stage",
           "draw",
           "erase",
           "grid",
@@ -1022,9 +1065,13 @@ io.on("connection", (sock) => {
         check(prev, "No token change to restore");
         (undo ? stack.redo : stack.undo).push(snapshot(s));
         const { travel, ...state } = prev;
-        if (s.battle && s.battle.travel?.key === travel?.key)
+        if (
+          s.battle &&
+          (!travel || travel.key === s.battle.active + "/" + s.battle.round)
+        )
           s.battle.travel = travel;
         if (
+          JSON.stringify(prev.stage) !== JSON.stringify(s.stage) ||
           s.dark !== prev.dark ||
           s.cells.join(";") !== prev.cells.join(";") ||
           JSON.stringify(s.grid) !== JSON.stringify(prev.grid)
@@ -1175,6 +1222,45 @@ io.on("connection", (sock) => {
       } else {
         check(dm);
         switch (d.type) {
+          case "stage": {
+            const list = (s.stage ??= []);
+            const old = list.find((i) => i.key === d.key);
+            if (d.key) check(old);
+            if (old && (d.op === "remove" || d.op === "front")) {
+              list.splice(list.indexOf(old), 1);
+              if (d.op === "front") list.push(old);
+            } else {
+              check(old || list.length < 300);
+              const item = point
+                .extend({
+                  kind: z.enum(["Wall", "Door", "Window", "Map", "Note"]),
+                  end: point.optional(),
+                  asset: z.string().optional(),
+                  text: z.string().max(500).optional(),
+                  width: z.number().min(0.1).max(250).default(1),
+                  angle: z.number().min(-360).max(360).default(0),
+                  opacity: z.number().min(0).max(1).default(1),
+                  hidden: z.boolean().optional(),
+                  open: z.boolean().optional(),
+                })
+                .parse({ ...old, ...d.update });
+              check(inside(item) && (!item.end || inside(item.end)));
+              if (item.kind === "Map") {
+                check(item.asset);
+                get(item.asset, true);
+                check(
+                  old || list.filter((a) => a.asset).length < 20,
+                  "Up to 20 art layers",
+                );
+              } else check(!item.asset);
+              if (["Wall", "Door", "Window"].includes(item.kind))
+                check(item.end);
+              if (old) Object.assign(old, item);
+              else list.push({ ...item, key: uid() });
+            }
+            s.revision = uid();
+            break;
+          }
           case "permission": {
             const key = z
               .enum(["draw", "upload", "move", "stats", "endTurn", "share"])
@@ -1367,7 +1453,7 @@ io.on("connection", (sock) => {
               const cells = new Set(s.cells);
               for (const key of z
                 .array(z.string().regex(/^-?\d{1,3},-?\d{1,3}$/))
-                .parse(d.keys))
+                .parse(d.room ? enclosed(s, point.parse(d.room)) : d.keys))
                 if (!!d.hide === s.dark) cells.delete(key);
                 else cells.add(key);
               s.cells = [...cells];

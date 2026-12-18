@@ -203,3 +203,81 @@ test("templates use half-square overlap and scalable dice", () => {
   assert.equal(a.shape, "Cone");
   assert.deepEqual(a.formulas, ["5d6"]);
 });
+import { renderTile } from "./scenery.ts";
+import sharp from "sharp";
+import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+test("darkvision stops at walls and closed doors but crosses open doors", () => {
+  const s = scene();
+  s.lighting = "Dark";
+  combat(s, [], dm, { op: "field", id: "pc", key: "sight", value: 20 });
+  s.stage = [
+    {
+      kind: "Door",
+      key: "door",
+      angle: 0,
+      width: 1,
+      opacity: 1,
+      x: 1,
+      y: 0,
+      end: { x: 1, y: 2 },
+    },
+  ];
+  assert.equal(available(illuminated(s, "pc"), s.tokens[0]), false);
+  s.stage[0].open = true;
+  assert.ok(available(illuminated(s, "pc"), s.tokens[0]));
+});
+test("layers composite before masking and private art stays off player tiles", async () => {
+  const s = scene(),
+    dir = "data/layer-" + randomUUID();
+  mkdirSync(dir, { recursive: true });
+  s.grid = { size: 10, x: 0, y: 0, opacity: 1, color: "#ffffff" };
+  await sharp({
+    create: { width: 10, height: 10, channels: 4, background: "#ff0000" },
+  })
+    .png()
+    .toFile(dir + "/art");
+  s.stage = [
+    {
+      key: "one",
+      kind: "Map",
+      asset: "art",
+      width: 1,
+      angle: 90,
+      opacity: 1,
+      x: 1,
+      y: 1,
+      hidden: true,
+    },
+  ];
+  const pixel = async (dm: boolean) =>
+    (await (await renderTile(s, dir, 10, 10, 10, 10, dm)).raw().toBuffer())[0];
+  assert.equal(await pixel(false), 40);
+  assert.equal(await pixel(true), 255);
+  s.stage[0].hidden = false;
+  assert.equal(await pixel(false), 255);
+});
+import { enclosed } from "./scenery.ts";
+test("room fill stops at windows and fails closed at gaps", () => {
+  const s = scene();
+  s.w = s.h = 60;
+  s.grid = { size: 10, x: 0, y: 0, opacity: 1, color: "#fff" };
+  const corners = [
+    { x: 1, y: 1 },
+    { x: 3, y: 1 },
+    { x: 3, y: 3 },
+    { x: 1, y: 3 },
+  ];
+  s.stage = corners.map((a, i) => ({
+    ...a,
+    key: String(i),
+    end: corners[(i + 1) % 4],
+    angle: 0,
+    width: 1,
+    opacity: 1,
+    kind: i ? "Window" : "Door",
+  }));
+  assert.equal(enclosed(s, corners[0]).length, 4);
+  s.stage[0].open = true;
+  assert.throws(() => enclosed(s, corners[0]));
+});

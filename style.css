@@ -1174,9 +1174,72 @@ label.upload.primary {
   padding: 1px 5px;
   border-radius: 5px;
 }
-.partyGrid {width:100%;font-size:12px;border-collapse:collapse}
-.partyGrid td,.partyGrid th {text-align:left;padding:5px 2px;border-bottom:1px solid var(--border);overflow-wrap:anywhere}
-.extraAim span {max-width:170px;overflow:auto;white-space:nowrap;flex:1}
-.extraAim {flex:1}
-.aimSize {overflow-x:auto;justify-content:safe center}
-.aimSize>* {flex-shrink:0}
+.partyGrid {
+  width: 100%;
+  font-size: 12px;
+  border-collapse: collapse;
+}
+.partyGrid td,
+.partyGrid th {
+  text-align: left;
+  padding: 5px 2px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.extraAim span {
+  max-width: 170px;
+  overflow: auto;
+  white-space: nowrap;
+  flex: 1;
+}
+.extraAim {
+  flex: 1;
+}
+.aimSize {
+  overflow-x: auto;
+  justify-content: safe center;
+}
+.aimSize > * {
+  flex-shrink: 0;
+}
+.mapNote {
+  position: absolute;
+  max-width: 235px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  background: #fff0bd;
+  color: #242531;
+  border-radius: 4px;
+  padding: 8px;
+  box-shadow: 0 2px 6px #0005;
+}
+.secretNote {
+  background: #433354;
+  color: #f9ddff;
+  border: 1px dashed #ad89cf;
+}
+.loupe {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 120px;
+  height: 120px;
+  pointer-events: none;
+  border: 2px solid #fff3cb;
+  border-radius: 50%;
+  box-shadow: 0 6px 20px #0008;
+}
+.loupe:after,
+.loupe:before {
+  content: "";
+  position: absolute;
+  background: #fd6;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+}
+.loupe:after {
+  transform: rotate(90deg);
+}

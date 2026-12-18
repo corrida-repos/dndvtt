@@ -1,3 +1,4 @@
+import { crosses } from "./scenery.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -435,6 +436,15 @@ export function illuminated(s: Scene, viewer: string): Scene {
   if (s.lighting !== "Dark") return s;
   const cells = new Set<string>(),
     fog = new Set(s.cells);
+  const walls =
+    s.stage?.filter((w) => w.end && !w.open && w.kind !== "Window") || [];
+  const eyes = walls.length
+    ? s.tokens
+        .filter(
+          (t) => (t.controller || t.owner) === viewer && available(s, t, fog),
+        )
+        .map((t) => ({ x: t.x + t.size / 2, y: t.y + t.size / 2 }))
+    : [];
   for (const t of s.tokens) {
     const unit = s.battle?.units[t.id];
     if (!available(s, t, fog)) continue;
@@ -450,7 +460,15 @@ export function illuminated(s: Scene, viewer: string): Scene {
         const key = i + "," + j;
         if (
           Math.max(Math.abs(i + 0.5 - x), Math.abs(j + 0.5 - y)) <= reach &&
-          s.dark === fog.has(key)
+          s.dark === fog.has(key) &&
+          (!walls.length ||
+            own ||
+            !eyes.length ||
+            eyes.some(
+              (eye) =>
+                !walls.some((w) => crosses(eye, { x: i + 0.5, y: j + 0.5 }, w)),
+            )) &&
+          !walls.some((w) => crosses({ x, y }, { x: i + 0.5, y: j + 0.5 }, w))
         )
           cells.add(key);
       }
