@@ -952,3 +952,54 @@ test("linked druid keeps 2024 HP, sheet identity and manual overrides while tran
   unit.manual.hp = 2;
   assert.equal(entry().stats?.hp, 2);
 });
+import { references } from "./References";
+test("mob saves are capped and private with one manual review and no changes to units", () => {
+  const s = scene();
+  for (const [key, value] of [
+    ["Saving creatures", 32],
+    ["Mob save bonus", -2],
+    ["Mob save DC", 14],
+  ])
+    combat(s, [], dm, { op: "track", id: "pc", key, value });
+  const before = structuredClone(s.battle!.units);
+  assert.throws(() => combat(s, [], pc, { op: "mob", id: "pc", save: true }));
+  combat(s, [], dm, { op: "mob", id: "pc", save: true });
+  assert.deepEqual(s.battle!.units, before);
+  const log = tracker(s, [], s.tokens, dm).log;
+  assert.equal(log.length, 30);
+  assert.ok(log.every((e) => e.formula === "1d20-2" && e.scope === "dm"));
+  assert.equal(s.battle!.reviews?.length, 1);
+  assert.equal(tracker(s, [], s.tokens, pc).reviews?.length, 0);
+  assert.equal(tracker(s, [], s.tokens, pc).log.length, 0);
+});
+test("book references preserve source, hazard effects and ship station rolls", () => {
+  const rows = references({
+    trap: [
+      {
+        name: "Spikes",
+        source: "TEST",
+        trigger: ["Pressure"],
+        effect: ["{@damage 3d6}"],
+      },
+    ],
+    hazard: [{ name: "Cold", source: "TEST", entries: ["Ice"] }],
+    object: [{ name: "Gate", source: "TEST", ac: 14, hp: 30 }],
+    vehicle: [
+      {
+        name: "Ship",
+        source: "TEST",
+        hull: { ac: 15, hp: 100, dt: 5 },
+        weapon: [
+          { name: "Ballista", entries: ["{@hit 6} to hit, {@damage 3d10}"] },
+        ],
+      },
+    ],
+  });
+  assert.equal(rows.length, 4);
+  assert.match(rows[1].text, /HP 30/);
+  assert.match(rows[2].text, /Damage threshold 5/);
+  assert.deepEqual(rows[2].dice, ["1d20+6", "3d10"]);
+  assert.deepEqual(rows[3].dice, ["3d6"]);
+  assert.match(rows[3].text, /Trigger Pressure/);
+  assert.equal(references({ trap: [null] }).length, 0);
+});

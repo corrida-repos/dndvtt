@@ -123,7 +123,10 @@ In Combat > Wild Shape, preview a saved creature and share it with the
 token controller. With Edit own stats enabled they can apply it and restore
 their original form. Review HP, size and resources manually. Overrides stay.
 Use Layers for walls, doors and windows. Fog always takes precedence.
-Tools contains private DM trackers and rolls.
+In Tools, choose a token for private DM tracking. Trap, Object, Vehicle,
+Naval and Aerial can load 5etools references from the mirror or local JSON.
+Mob offers private attack and save rolls for up to 30 creatures at a time.
+Use Request a status review to notify a token controller. Keep outcomes manual.
 
 Beyond only reads sections rendered in the DM's open tabs. Visit the
 relevant sheet panels to capture additional information. Check imported

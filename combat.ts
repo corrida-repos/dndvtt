@@ -610,15 +610,31 @@ export function combat(
       case "mob": {
         requireAccess(t);
         const data = unit(t.id).manual.tools,
-          bonus = data?.["Attack bonus"] || 0;
-        for (let i = 1; i <= Math.min(30, data?.Attackers || 0); i++)
+          save = d.save === true,
+          bonus = data?.[save ? "Mob save bonus" : "Attack bonus"] || 0,
+          count = Math.min(
+            30,
+            data?.[save ? "Saving creatures" : "Attackers"] || 0,
+          );
+        requireAccess(count > 0);
+        for (let i = 1; i <= count; i++)
           write(
-            t.name + " · Attack " + i,
+            t.name + (save ? " · Save " : " · Attack ") + i,
             "1d20" + (bonus < 0 ? "" : "+") + bonus,
             "normal",
             "dm",
             t.id,
           );
+        remind(
+          b,
+          t.name +
+            " · Review " +
+            count +
+            (save ? " saving throws" : " attacks") +
+            " and request any status changes",
+          t.id,
+          false,
+        );
         break;
       }
       case "hide":

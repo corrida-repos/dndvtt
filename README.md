@@ -139,7 +139,15 @@ Darkvision shows darkness as dim and dim areas as bright. Blindsight, truesight 
 
 Check the edition, druid level, circle, CR and movement limits before applying. The guide is advisory and permits other transformations. Enter zero for absent flight or swimming speeds on custom beasts. Linked 2024 druids keep their Beyond HP. Other forms use saved HP where present. Manual overrides take priority. Review temporary HP, uses, excess damage, token size and reversion yourself. No resources are spent automatically.
 
-**Tools** offers manual morale, mob, chase, vehicle, naval, aerial, trap, treasure and mass combat trackers per token with dice and private notes. These are lightweight aids for table rulings. The 2014/2024 setting changes XP budgeting and mob guidance. Loot and inventory are manual per-token records. No rolls spend resources, adjudicate hits or trigger damage. No D&D Life Manager connection is required.
+### DM tools
+
+Open **Tools** and pick a participant. The DM can keep private records for each token, including chase roles, driver, officers, station orders, commander and formation roster. Changes save when you leave a text field. The selected participant is the subject of these records. Select the affected token separately when asking for a status review.
+
+- **Trap**, **Object**, **Vehicle**, **Naval** and **Aerial** include a 5etools reference. Load the relevant catalog from the public mirror or choose a local JSON file with trap, hazard, object, vehicle or vehicleUpgrade entries. Filter by source book and search by name. Check the original book for special rules, tables and complex entries. Reference selections are temporary.
+- **Mob** rolls up to 30 individual attacks or saving throws privately. Use the displayed DC and modifiers to adjudicate rolls. The 2014/2024 setting also changes XP and mob attack guidance.
+- **Vehicle** offers mishap and impact rolls. Enter the distance moved in feet to choose impact dice. **Naval** includes crew, station attack and full speed rolls. **Mass combat** keeps the formation, orders and commander together. The map stays at five feet per square.
+- **Request a status review** lets the DM choose a token and type of change. The controller and DM receive the request in Combat. Private tool rolls and notes stay with the DM. Use Combat for exact amounts, named conditions and manual edits. No roll spends resources, applies damage or decides success.
+- **Morale**, **Treasure** and inventory remain manual. No D&D Life Manager connection is required.
 
 ## Playing and switching hosts
 

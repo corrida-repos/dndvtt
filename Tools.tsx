@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import type { View } from "./shared";
+import { References } from "./References";
+import { reviewKinds, type View } from "./shared";
 import type { Stats } from "./combat";
 const modes = {
   Trap: [
@@ -11,6 +12,7 @@ const modes = {
     "Save bonus",
     "Damage dice",
   ],
+  Object: ["Object AC", "Object HP", "Object threshold"],
   Treasure: ["Gold pool", "Shares", "Gems", "Art objects"],
   Vehicle: [
     "Speed (ft)",
@@ -20,9 +22,18 @@ const modes = {
     "Hull AC",
     "Threshold",
     "Passengers",
+    "Mishap threshold",
+    "Distance moved (ft)",
   ],
   Morale: ["Resolve DC", "Wisdom bonus"],
-  Mob: ["Attackers", "Attack bonus", "Target AC"],
+  Mob: [
+    "Attackers",
+    "Attack bonus",
+    "Target AC",
+    "Saving creatures",
+    "Mob save bonus",
+    "Mob save DC",
+  ],
   Chase: ["Lead (ft)", "Dashes", "CON bonus", "Exhaustion"],
   Naval: [
     "Hull HP",
@@ -30,6 +41,9 @@ const modes = {
     "Crew",
     "Crew quality",
     "Heading °",
+    "Weapon bonus",
+    "Station HP",
+    "Station AC",
     "Speed (ft)",
   ],
   Aerial: ["Altitude (ft)", "Speed (ft)", "Pilot bonus", "Velocity (ft)"],
@@ -38,6 +52,8 @@ const modes = {
     "Battle rating",
     "Opposition rating",
     "Casualties",
+    "Commander CHA",
+    "Morale bonus",
   ],
 };
 export function Tools({
@@ -53,9 +69,52 @@ export function Tools({
     v.tracker.entries.find((e) => e.id === id) || v.tracker.entries[0];
   const data = unit?.stats?.tools || {};
   const n = (key: string, def = 0) => data[key] ?? def;
+  const [recipient, choose] = useState(""),
+    [kind, request] = useState<string>(reviewKinds[0]);
   const label = mode + " · " + (unit?.name || "");
   const act = (op: string, extra: object) =>
     send("combat", { op, id: unit?.id, ...extra });
+  const journal = unit?.stats?.journal ?? {};
+  const note = (key: string, choices?: string[]) => (
+    <label key={unit.id + key}>
+      {key}
+      {choices ? (
+        <select
+          value={journal[key] ?? ""}
+          onChange={(e) => act("journal", { key, value: e.target.value })}
+        >
+          <option value="">Unassigned</option>
+          {choices.map((option) => (
+            <option key={option}>{option}</option>
+          ))}
+        </select>
+      ) : (
+        <input
+          defaultValue={journal[key] ?? ""}
+          maxLength={200}
+          onBlur={(e) => {
+            if (e.target.value !== (journal[key] ?? ""))
+              act("journal", { key, value: e.target.value });
+          }}
+        />
+      )}
+    </label>
+  );
+  const privateRoll = (name: string, formula: string) =>
+    act("roll", {
+      label: (name + " · " + unit?.name).slice(0, 100),
+      scope: "dm",
+      mode: "normal",
+      formula,
+    });
+  const path =
+    mode === "Trap"
+      ? "trapshazards"
+      : mode === "Object"
+        ? "objects"
+        : ["Naval", "Vehicle", "Aerial"].includes(mode)
+          ? "vehicles"
+          : "";
   function check(key: string, formula = "1d20", name = mode as string) {
     const mod = n(key);
     return (
@@ -132,6 +191,7 @@ export function Tools({
               </option>
             ))}
           </select>
+          {path && <References key={path} path={path} roll={privateRoll} />}
           <div className="statgrid">
             {modes[mode].map((k) => (
               <label key={unit.id + k}>
@@ -163,6 +223,20 @@ export function Tools({
                 check("", n("Damage dice") + "d6", "Trap damage")}
             </>
           )}
+          {mode === "Object" && (
+            <>
+              <p>
+                Material AC guide · cloth or rope 11 · glass or ice 13 · wood or
+                bone 15 · stone 17 · iron or steel 19 · mithral 21 · adamantine
+                23.
+              </p>
+              <p>
+                Check immunity to poison and psychic damage, other resistances
+                and the threshold. Record HP manually.
+              </p>
+              {note("Material")}
+            </>
+          )}
           {mode === "Treasure" && (
             <>
               <p>
@@ -184,7 +258,32 @@ export function Tools({
                 handling DC. Mark damage against the hull only after checking
                 the threshold.
               </p>
+              {note("Driver")}
               {check("Driver bonus", "1d20", "Handling")}
+              {check("", "1d20", "Mishap")}
+              <small>
+                Compare damage to the moving vehicle’s mishap threshold. Use the
+                source table to check for fire, steering or weapon faults and
+                review affected riders.
+              </small>
+              {n("Distance moved (ft)") >= 10 && (
+                <>
+                  <p>
+                    Impact guide · 1d6 per full 10 ft. For a crash, check
+                    riders’ DC 15 Strength saves. For a ram, check the target’s
+                    DC 10 Dexterity save.
+                  </p>
+                  {n("Distance moved (ft)") < 1510 ? (
+                    check(
+                      "",
+                      Math.floor(n("Distance moved (ft)") / 10) + "d6",
+                      "Impact",
+                    )
+                  ) : (
+                    <small>Split rolls above 150 dice.</small>
+                  )}
+                </>
+              )}
             </>
           )}
           {mode === "Morale" && (
@@ -213,6 +312,17 @@ export function Tools({
               >
                 Roll up to 30 attacks
               </button>
+              <p>
+                Save DC {n("Mob save DC")} · needs{" "}
+                {n("Mob save DC") - n("Mob save bonus")} or higher on the die.
+                Compare each roll manually.
+              </p>
+              <button
+                disabled={n("Saving creatures") < 1}
+                onClick={() => act("mob", { save: true })}
+              >
+                Roll up to 30 saves
+              </button>
             </>
           )}
           {mode === "Chase" && (
@@ -222,6 +332,14 @@ export function Tools({
                 Constitution after additional dashes. Use a d20 for
                 complications.
               </p>
+              {note("Chase role", ["Quarry", "Pursuer"])}
+              {note("Travel", ["On foot", "Mounted", "Vehicle"])}
+              {note("Route", ["Urban", "Wilderness", "Water", "Sky"])}
+              <small>
+                {v.legacy ? "Constitution check" : "Constitution save"} · DC 10
+                after each extra Dash. Review exhaustion manually. Compare the
+                quarry’s escape attempt with pursuers’ passive Perception.
+              </small>
               {check("CON bonus", "1d20", "Constitution")}
               {check("", "1d20", "Complication")}
               <details>
@@ -257,7 +375,36 @@ export function Tools({
               </p>
               {check("Crew quality", "1d20", "Lookout")}
               {check("Crew quality", "1d20", "Helm")}
+              {check("Weapon bonus", "1d20", "Station attack")}
+              {check("", "1d6", "Full speed")}
+              <small>
+                Full speed ahead · multiply the die by 5 ft. Review movement
+                manually.
+              </small>
             </>
+          )}
+          {(mode === "Naval" || mode === "Aerial") && (
+            <details className="toolReference">
+              <summary>Officers and stations</summary>
+              {[
+                "Captain",
+                "First mate",
+                "Bosun",
+                "Quartermaster",
+                "Surgeon",
+                "Cook",
+                "Pilot",
+                "Station",
+                "Gunner",
+              ].map((key) => note(key))}
+              {note("Station order", [
+                "Load",
+                "Aim",
+                "Fire",
+                "Repair",
+                "Stand by",
+              ])}
+            </details>
           )}
           {mode === "Aerial" && (
             <>
@@ -280,10 +427,71 @@ export function Tools({
                 Compare opposed unit checks. Remaining strength estimate{" "}
                 {Math.max(0, n("Strength") - n("Casualties"))}.
               </p>
+              {note("Commander")}
+              {note("Side")}
+              {note("Formation order", [
+                "Attack",
+                "Dash",
+                "Defend",
+                "Disengage",
+                "Guard",
+              ])}
+              <label>
+                Formation roster
+                <textarea
+                  key={unit.id + "roster"}
+                  rows={4}
+                  maxLength={2000}
+                  placeholder="Ranks, counts, riders, mounts and attached characters"
+                  defaultValue={journal.Roster}
+                  onBlur={(e) =>
+                    act("journal", { key: "Roster", value: e.target.value })
+                  }
+                />
+              </label>
+              {check("Morale bonus", "1d20", "Formation morale")}
+              {check("Commander CHA", "1d20", "Command")}
               {check("Battle rating", "1d20", "Formation")}
               {check("Opposition rating", "1d20", "Opposition")}
             </>
           )}
+          <details className="toolReference">
+            <summary>Request a status review</summary>
+            <label>
+              Affected token
+              <select
+                value={recipient}
+                onChange={(e) => choose(e.target.value)}
+              >
+                <option value="">Choose token</option>
+                {v.tracker.entries.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Review type
+              <select value={kind} onChange={(e) => request(e.target.value)}>
+                {reviewKinds.map((k) => (
+                  <option key={k}>{k}</option>
+                ))}
+              </select>
+            </label>
+            <button
+              disabled={!v.tracker.entries.some((e) => e.id === recipient)}
+              onClick={() => {
+                act("requestReview", { kind, id: recipient });
+                choose("");
+              }}
+            >
+              Notify DM and controller
+            </button>
+            <small>
+              Only the request is shared. Confirm the change manually in Combat.
+            </small>
+          </details>
           <label>
             DM notes · {label}
             <textarea
@@ -297,7 +505,7 @@ export function Tools({
           </label>
         </>
       )}
-      {v.tracker.log.slice(0, 8).map((l) => (
+      {v.tracker.log.slice(0, mode === "Mob" ? 30 : 8).map((l) => (
         <div className="result" key={l.id}>
           <b>{l.total}</b>
           {l.label}

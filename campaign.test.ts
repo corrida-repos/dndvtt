@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 
 test(
   "DM extension pairs a private campaign, syncs stats and admits only its characters",
-  { timeout: 180000 },
+  { timeout: 220000 },
   async (t) => {
     const dir = resolve("data/campaign-" + randomUUID()),
       password = randomUUID(),
@@ -617,6 +617,14 @@ test(
     await tools.getByText(/2014 group estimate/).waitFor();
     await tools.getByLabel("Rules").selectOption("2024");
     await tools.getByText(/Expected hits/).waitFor();
+    await enter("Saving creatures", 3);
+    await enter("Mob save bonus", -2);
+    await tools.getByText("Roll up to 30 saves").click();
+    await tools
+      .locator(".result")
+      .filter({ hasText: "Save 3" })
+      .filter({ hasText: "1d20-2" })
+      .waitFor();
     const exercises: [string, string, number, [string, string][]][] = [
       [
         "Trap",
@@ -629,6 +637,7 @@ test(
           ["Trap damage", "3d6"],
         ],
       ],
+      ["Object", "Object AC", 17, []],
       ["Treasure", "Gold pool", 103, [["Treasure table", "1d100"]]],
       ["Vehicle", "Driver bonus", 4, [["Handling", "1d20+4"]]],
       ["Morale", "Wisdom bonus", -1, [["Morale", "1d20-1"]]],
@@ -697,12 +706,52 @@ test(
     }
     await tools.getByRole("button", { name: "Trap", exact: true }).click();
     assert.equal(await tools.getByLabel("Damage dice").inputValue(), "3");
+    await tools.getByText("5etools reference").click();
+    await tools
+      .getByLabel("Open local JSON")
+      .setInputFiles({
+        name: "traps.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(
+          JSON.stringify({
+            trap: [
+              {
+                name: "Secret pit",
+                source: "TEST",
+                entries: ["Fall for {@damage 2d6}."],
+              },
+            ],
+          }),
+        ),
+      });
+    await tools.getByLabel("Reference book").selectOption("TEST");
+    await tools.getByLabel("Find reference").fill("pit");
+    await tools.getByLabel("Reference entry").selectOption({ index: 1 });
+    await tools.getByText("Roll 2d6", { exact: true }).click();
+    await tools
+      .locator(".result")
+      .first()
+      .filter({ hasText: "Secret pit" })
+      .waitFor();
+    await tools.getByText("Request a status review").click();
+    await tools.getByLabel("Affected token").selectOption({ label: "Mira" });
+    await tools.getByLabel("Review type").selectOption("Resource");
+    await tools.getByText("Notify DM and controller").click();
     await player.getByTitle("Library").tap();
     await player.getByText("Combat", { exact: true }).tap();
+    const requests = player.getByText("Status requests", { exact: true });
+    if ((await requests.getAttribute("aria-expanded")) === "false")
+      await requests.tap();
+    await player
+      .locator(".reviewList")
+      .getByText(/requested Resource/)
+      .first()
+      .waitFor();
+    assert.equal(await player.getByText(/Secret pit/).count(), 0);
     assert.equal(
       await player
         .locator(".result")
-        .filter({ hasText: /Formation ·|Trap damage ·|Crew ·/ })
+        .filter({ hasText: /Formation ·|Trap damage ·|Crew ·|Save 3/ })
         .count(),
       0,
     );

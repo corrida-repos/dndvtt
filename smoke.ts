@@ -1209,6 +1209,70 @@ try {
   console.log(
     "Mobile controller preview, saved form, restore and revocation passed",
   );
+  await dm.getByText("Tools", { exact: true }).click();
+  const dmTools = dm.locator("aside .combat");
+  const switchTool = (name: string) =>
+    dmTools.getByRole("button", { name, exact: true }).click();
+  await dmTools.getByLabel("Participant").selectOption(unit.id);
+  await switchTool("Chase");
+  const roleSaved = nextView(wizard);
+  await dmTools.getByLabel("Chase role").selectOption("Pursuer");
+  assert.ok(!JSON.stringify(await roleSaved).includes("Pursuer"));
+  await switchTool("Naval");
+  await dmTools.getByText("Officers and stations").click();
+  const officerSaved = nextView(wizard);
+  await dmTools.getByLabel("Captain").fill("Private skipper");
+  await dmTools.getByLabel("Captain").blur();
+  assert.ok(!JSON.stringify(await officerSaved).includes("Private skipper"));
+  await dmTools.getByLabel("Station order").selectOption("Aim");
+  await dm.route("**/data/vehicles.json", (route) =>
+    route.fulfill({
+      json: {
+        vehicle: [
+          {
+            name: "Private cutter",
+            source: "TEST",
+            hull: { ac: 15, hp: 40 },
+            weapon: [{ name: "Dart", entries: ["{@damage 1d8}"] }],
+          },
+        ],
+      },
+    }),
+  );
+  await dmTools.getByText("5etools reference").click();
+  await dmTools.getByText("Load from 5etools").click();
+  await dmTools.getByLabel("Reference entry").selectOption({ index: 1 });
+  await dmTools
+    .locator(".referenceText")
+    .filter({ hasText: "HP 40" })
+    .waitFor();
+  const shipRoll = nextView(wizard);
+  await dmTools.getByText("Roll 1d8", { exact: true }).click();
+  assert.ok(!JSON.stringify(await shipRoll).includes("Private cutter"));
+  await switchTool("Mass combat");
+  const rosterSaved = nextView(wizard);
+  await dmTools.getByLabel("Formation roster").fill("Three hidden archers");
+  await dmTools.getByLabel("Formation roster").blur();
+  assert.ok(
+    !JSON.stringify(await rosterSaved).includes("Three hidden archers"),
+  );
+  await switchTool("Chase");
+  assert.equal(await dmTools.getByLabel("Chase role").inputValue(), "Pursuer");
+  await switchTool("Naval");
+  await dmTools.getByText("Officers and stations").click();
+  assert.equal(
+    await dmTools.getByLabel("Captain").inputValue(),
+    "Private skipper",
+  );
+  assert.equal(await dmTools.getByLabel("Station order").inputValue(), "Aim");
+  await switchTool("Mass combat");
+  assert.equal(
+    await dmTools.getByLabel("Formation roster").inputValue(),
+    "Three hidden archers",
+  );
+  console.log(
+    "Private chase, ship reference, officers, station orders and formation roster passed",
+  );
   owner.sock.close();
   wizard.sock.close();
   console.log("All six live player permission switches passed");
