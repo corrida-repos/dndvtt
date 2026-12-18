@@ -1,10 +1,13 @@
 import sharp, { type OutputInfo, type OverlayOptions } from "sharp";
 import type { Scene, Point, StageItem } from "./shared.ts";
 
+// Shared by every ray test. Avoid allocating a helper for each cell and wall.
+function side(p: Point, q: Point, x: Point) {
+  return (q.x - p.x) * (x.y - p.y) - (q.y - p.y) * (x.x - p.x);
+}
+
 export function crosses(a: Point, b: Point, w: StageItem) {
   if (!w.end || w.kind === "Window" || w.open) return false;
-  const side = (p: Point, q: Point, x: Point) =>
-    (q.x - p.x) * (x.y - p.y) - (q.y - p.y) * (x.x - p.x);
   return (
     side(w, w.end, a) * side(w, w.end, b) < 0 &&
     side(a, b, w) * side(a, b, w.end) <= 0
