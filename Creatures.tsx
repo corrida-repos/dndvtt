@@ -1,18 +1,11 @@
 import React, { useState } from "react";
-import { creature, difficulty } from "./bestiary";
+import { book } from "./Library";
+import { creature, difficulty, catalog } from "./bestiary";
 import type { View } from "./shared";
 import type { Template } from "./combat";
 import { api } from "./api";
-const root =
-  "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/bestiary/";
-async function json(url: string) {
-  const r = await fetch(url, {
-    credentials: "omit",
-    signal: AbortSignal.timeout(18000),
-  });
-  if (!r.ok) throw Error("Could not load book. Try a local JSON file.");
-  return r.json();
-}
+const root = "bestiary/";
+let indexed: ReturnType<typeof catalog> = [];
 export function Creatures({
   v,
   send,
@@ -25,7 +18,11 @@ export function Creatures({
   place: (key: string, count: number, hidden: boolean) => void;
 }) {
   const [books, B] = useState<Record<string, string>>({}),
-    [items, I] = useState<ReturnType<typeof creature>[]>([]),
+    [items, I] = useState(indexed),
+    [filter, F] = useState<Record<string, string>>({}),
+    [caster, C] = useState(false),
+    [preview, prepare] = useState<{ name: string; x: number; y: number }[]>([]),
+    [collectionSearch, search] = useState(""),
     [query, Q] = useState(""),
     [msg, M] = useState(""),
     [count, N] = useState(1),
@@ -36,13 +33,69 @@ export function Creatures({
       v.characters?.map((c) => c.level || 1).join(",") || "1,1,1,1",
     );
   const load = (data: any) => {
-    I(
-      data.monster
-        .filter((m: any) => !m._copy && m.name && m.dex)
-        .map(creature),
+    const rows = catalog(data.monster);
+    I(rows);
+    F({});
+    M(
+      rows.length +
+        " loaded · " +
+        (data.monster.length - rows.length) +
+        " unsupported variants skipped",
     );
-    M("Loaded direct stat blocks. Derived variants omitted.");
   };
+  async function indexAll() {
+    const files = Object.values(await book(root + "index.json")) as string[];
+    let skipped = 0;
+    const all: any[] = [];
+    for (let i = 0; i < files.length; i += 4) {
+      M("Indexing " + (i + 1) + " of " + files.length);
+      await Promise.all(
+        files.slice(i, i + 4).map(async (file) => {
+          try {
+            all.push(...(await book(root + encodeURIComponent(file))).monster);
+          } catch {
+            skipped++;
+          }
+        }),
+      );
+    }
+    indexed = catalog(all);
+    F({});
+    I(indexed);
+    M(
+      indexed.length +
+        " creatures · " +
+        skipped +
+        " sources unavailable · " +
+        (all.length - indexed.length) +
+        " unsupported records skipped",
+    );
+  }
+  const filters = React.useMemo(
+    () => ({
+      kind: [...new Set(items.map((i) => i.kind))].sort(),
+      source: [...new Set(items.map((i) => i.source))].sort(),
+      cr: [...new Set(items.map((i) => String(i.base.cr)))].sort(),
+      environment: [...new Set(items.flatMap((i) => i.environment.split(", ")))]
+        .filter(Boolean)
+        .sort(),
+    }),
+    [items],
+  );
+  const placed = v.scene.tokens.flatMap((t) => {
+    const ref = v.collection?.find((u) => u.asset === t.asset);
+    return ref ? [{ name: ref.name, x: t.x, y: t.y }] : [];
+  });
+  function download(rows: typeof placed) {
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(rows, null, 2)], { type: "application/json" }),
+    );
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "Waystone encounter.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
   async function run(fn: () => Promise<void>) {
     M("Loading…");
     try {
@@ -112,29 +165,91 @@ export function Creatures({
         </label>
         <button onClick={() => H(!hide)}>{hide ? "Hidden" : "Visible"}</button>
       </div>
-      {v.collection?.map((u) => (
-        <div key={u.asset} className="cluster">
-          <button onClick={() => place(u.asset!, count, hide)}>
-            Place {u.name}
-          </button>
-          <button
-            onClick={() => {
-              U(u);
-              A(undefined);
-            }}
-          >
-            Edit copy
-          </button>
-          <button
-            aria-label={"Forget " + u.name}
-            onClick={() => send("forget", { asset: u.asset })}
-          >
-            ×
-          </button>
-        </div>
-      ))}
+      {!!v.collection?.length && (
+        <input
+          placeholder="Search collection"
+          value={collectionSearch}
+          onChange={(e) => search(e.target.value)}
+        />
+      )}
+      {v.collection
+        ?.filter((u) =>
+          [u.name, u.source, u.base.cr]
+            .join(" ")
+            .toLowerCase()
+            .includes(collectionSearch.toLowerCase()),
+        )
+        .map((u) => (
+          <div key={u.asset} className="cluster">
+            <button onClick={() => place(u.asset!, count, hide)}>
+              Place {u.name}
+            </button>
+            <button
+              onClick={() => {
+                U(u);
+                A(undefined);
+              }}
+            >
+              Edit copy
+            </button>
+            <button
+              aria-label={"Forget " + u.name}
+              onClick={() => send("forget", { asset: u.asset })}
+            >
+              ×
+            </button>
+          </div>
+        ))}
       <details>
         <summary>Prepared encounter · JSON</summary>
+        <button disabled={!placed.length} onClick={() => download(placed)}>
+          Export placed creatures ({placed.length})
+        </button>
+        {!!preview.length && (
+          <>
+            <svg
+              viewBox={`0 0 ${v.scene.w / v.scene.grid.size} ${v.scene.h / v.scene.grid.size}`}
+              style={{ background: "#213441", width: "100%", maxHeight: 190 }}
+            >
+              {preview.map((p, i) => (
+                <circle
+                  cx={p.x + 0.5}
+                  cy={p.y + 0.5}
+                  r=".45"
+                  fill={
+                    v.collection?.some((c) => c.name === p.name)
+                      ? "#7edcb4"
+                      : "#f88"
+                  }
+                  key={i}
+                />
+              ))}
+            </svg>
+            <p>{preview.map((p) => p.name).join(", ")}</p>
+            <p>
+              {difficulty(
+                levels.split(",").map(Number),
+                preview.map(
+                  (p) =>
+                    v.collection?.find((c) => c.name === p.name)?.base.cr ||
+                    "—",
+                ),
+                v.legacy,
+              )}
+            </p>
+            <button
+              disabled={preview.some(
+                (p) => !v.collection?.some((c) => c.name === p.name),
+              )}
+              onClick={() => {
+                send("prepare", { rows: preview });
+                prepare([]);
+              }}
+            >
+              Place hidden group
+            </button>
+          </>
+        )}
         <p>
           Import an array of saved unit names with grid positions. All arrive
           hidden. Example
@@ -147,7 +262,20 @@ export function Creatures({
             const f = e.target.files?.[0];
             if (f)
               run(async () => {
-                send("prepare", { rows: JSON.parse(await f.text()) });
+                const rows = JSON.parse(await f.text());
+                if (
+                  !Array.isArray(rows) ||
+                  !rows.length ||
+                  rows.length > 100 ||
+                  rows.some(
+                    (p) =>
+                      typeof p?.name !== "string" ||
+                      !Number.isFinite(p.x) ||
+                      !Number.isFinite(p.y),
+                  )
+                )
+                  throw Error("Invalid encounter");
+                prepare(rows);
                 M("");
               });
           }}
@@ -155,9 +283,16 @@ export function Creatures({
       </details>
       <h3>5etools bestiary</h3>
       <button
+        disabled={msg.startsWith("Indexing")}
+        onClick={() => run(indexAll)}
+      >
+        Index all books
+      </button>
+      <small>{msg}</small>
+      <button
         onClick={() =>
           run(async () => {
-            B(await json(root + "index.json"));
+            B(await book(root + "index.json"));
             M("");
           })
         }
@@ -170,7 +305,7 @@ export function Creatures({
           defaultValue=""
           onChange={(e) =>
             run(async () =>
-              load(await json(root + encodeURIComponent(e.target.value))),
+              load(await book(root + encodeURIComponent(e.target.value))),
             )
           }
         >
@@ -205,8 +340,35 @@ export function Creatures({
             value={query}
             onChange={(e) => Q(e.target.value)}
           />
+          <div className="cluster">
+            {Object.entries(filters).map(([k, arr]) => (
+              <select
+                key={k}
+                aria-label={k}
+                value={filter[k] || ""}
+                onChange={(e) => F({ ...filter, [k]: e.target.value })}
+              >
+                <option value="">All {k}</option>
+                {arr.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+              </select>
+            ))}
+            <button className={caster ? "on" : ""} onClick={() => C(!caster)}>
+              Spellcasters
+            </button>
+          </div>
           <div className="order" style={{ maxHeight: 180, overflow: "auto" }}>
             {items
+              .filter(
+                (i) =>
+                  (!caster || i.caster) &&
+                  (!filter.kind || filter.kind === i.kind) &&
+                  (!filter.source || filter.source === i.source) &&
+                  (!filter.environment ||
+                    i.environment.split(", ").includes(filter.environment)) &&
+                  (!filter.cr || i.base.cr === filter.cr),
+              )
               .filter((i) =>
                 query
                   .toLowerCase()
@@ -225,6 +387,7 @@ export function Creatures({
                       .includes(q),
                   ),
               )
+              .slice(0, 120)
               .map((i, j) => (
                 <button
                   key={j}

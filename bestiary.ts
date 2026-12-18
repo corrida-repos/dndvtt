@@ -52,7 +52,18 @@ export function creature(m: any) {
       m.bonus,
       m.reaction,
       m.legendary,
-      m.spellcasting,
+      ...(m.spellcasting || []).flatMap((a: any) => [
+        a.name,
+        a.headerEntries,
+        a.will,
+        ...["daily", "spells", "rest"].flatMap((k) =>
+          Object.entries(a[k] || {}).map(
+            ([level, spells]: any) =>
+              k + " " + level + " · " + formatEntries(spells.spells || spells),
+          ),
+        ),
+        a.footerEntries,
+      ]),
     ].map(formatEntries),
   ]
     .filter(Boolean)
@@ -86,6 +97,7 @@ export function creature(m: any) {
     base,
     size: sizes[m.size?.[0]] || 1,
     source: String(m.source),
+    caster: !!m.spellcasting?.length,
     kind: String(m.type?.type ?? m.type),
     environment: (m.environment || []).join(", "),
   };
@@ -144,4 +156,29 @@ export function difficulty(
     " / High " +
     budget(high)
   );
+}
+
+// Resolve direct copies and simple overrides. Do not silently use the base
+// creature for a variant that needs unsupported instructions.
+export function catalog(monsters: any[]) {
+  const byName = new Map(monsters.map((m) => [m.source + "/" + m.name, m]));
+  function resolve(m: any, depth = 0): any {
+    if (!m || depth > 8) return;
+    const c = m._copy;
+    if (!c) return m;
+    if (c._mod || c._templates) return;
+    const parent = resolve(byName.get(c.source + "/" + c.name), depth + 1);
+    if (parent) return { ...parent, ...m, _copy: undefined };
+  }
+  const rows: ReturnType<typeof creature>[] = [];
+  for (const raw of monsters) {
+    const m = resolve(raw);
+    if (!m?.name || !Number.isFinite(m.dex)) continue;
+    try {
+      rows.push(creature(m));
+    } catch {
+      continue;
+    }
+  }
+  return rows.sort((a, b) => a.name.localeCompare(b.name));
 }

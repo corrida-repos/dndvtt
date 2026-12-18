@@ -281,3 +281,24 @@ test("room fill stops at windows and fails closed at gaps", () => {
   s.stage[0].open = true;
   assert.throws(() => enclosed(s, corners[0]));
 });
+import { catalog } from "./bestiary.ts";
+test("bestiary resolves plain copies and skips variants needing modifications", () => {
+  const base = {
+    name: "Seer",
+    dex: 12,
+    source: "Book",
+    spellcasting: [{ will: ["{@spell light}"] }],
+  };
+  const copy = { source: "Book", name: "Seer" };
+  const rows = catalog([
+    base,
+    { name: "Oracle", source: "Other", _copy: copy },
+    { name: "Variant", _copy: { ...copy, _mod: {} } },
+  ]);
+  assert.deepEqual(
+    rows.map((r) => r.name),
+    ["Oracle", "Seer"],
+  );
+  assert.match(rows[0].base.notes!, /light/);
+  assert.equal(rows[0].base.dex, 12);
+});
