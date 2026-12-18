@@ -139,13 +139,47 @@ export function difficulty(
     const multi = [0.5, 1, 1.5, 2, 2.5, 3, 4, 5][
       i + (party.length < 3 ? 2 : party.length >= 6 ? 0 : 1)
     ];
+    const adjusted = total * multi;
+    const bands = [
+      [
+        "Easy",
+        budget([
+          25, 50, 75, 125, 250, 300, 350, 450, 550, 600, 800, 1000, 1100, 1250,
+          1400, 1600, 2000, 2100, 2400, 2800,
+        ]),
+      ],
+      [
+        "Medium",
+        budget([
+          50, 100, 150, 250, 500, 600, 750, 900, 1100, 1200, 1600, 2000, 2200,
+          2500, 2800, 3200, 3900, 4200, 4900, 5700,
+        ]),
+      ],
+      [
+        "Hard",
+        budget([
+          75, 150, 225, 375, 750, 900, 1100, 1400, 1600, 1900, 2400, 3000, 3400,
+          3800, 4300, 4800, 5900, 6300, 7300, 8500,
+        ]),
+      ],
+      [
+        "Deadly",
+        budget([
+          100, 200, 400, 500, 1100, 1400, 1700, 2100, 2400, 2800, 3600, 4500,
+          5100, 5700, 6400, 7200, 8800, 9500, 10900, 12700,
+        ]),
+      ],
+    ] as const;
+    if (!bands[0][1]) return "Enter party levels from 1 to 20";
+    const rating =
+      bands.filter(([, threshold]) => adjusted >= threshold).at(-1)?.[0] ??
+      "Below Easy";
     return (
-      total * multi +
-      " adjusted XP · Medium " +
-      budget([
-        50, 100, 150, 250, 500, 600, 750, 900, 1100, 1200, 1600, 2000, 2200,
-        2500, 2800, 3200, 3900, 4200, 4900, 5700,
-      ])
+      adjusted +
+      " adjusted XP · " +
+      rating +
+      " · " +
+      bands.map(([label, threshold]) => label + " " + threshold).join(" / ")
     );
   }
   return (

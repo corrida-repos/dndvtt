@@ -842,7 +842,9 @@ label.upload.primary {
   min-width: 0;
 }
 .characterCard h3 {
-  font: 18px/1.2 Georgia, serif;
+  font:
+    18px/1.2 Georgia,
+    serif;
   text-wrap: pretty;
 }
 .characterCard > button:not(.primary) {
@@ -1036,7 +1038,8 @@ label.upload.primary {
 }
 .aimTitle span {
   margin-right: auto;
-  white-space: nowrap;
+  text-align: center;
+  min-width: 0;
 }
 .aimDock {
   padding-bottom: max(4px, env(safe-area-inset-bottom));
@@ -1144,6 +1147,15 @@ label.upload.primary {
 .queue {
   flex: 1 1 270px;
   min-width: 0;
+}
+.turnNotice {
+  color: #94dcc9;
+  font-weight: 600;
+  font-size: 12px;
+  position: sticky;
+  left: 0;
+  background: #121e28;
+  padding: 4px;
 }
 .queue strong {
   color: #ebc58a;

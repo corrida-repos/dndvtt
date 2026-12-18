@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 
 test(
   "DM extension pairs a private campaign, syncs stats and admits only its characters",
-  { timeout: 120000 },
+  { timeout: 180000 },
   async (t) => {
     const dir = resolve("data/campaign-" + randomUUID()),
       password = randomUUID(),
@@ -470,6 +470,8 @@ test(
     const turnBar = player.locator(".turnBar");
     const rewind = turnBar.getByText("Rewind");
     await rewind.waitFor();
+    await player.getByText("Your turn", { exact: true }).waitFor();
+    assert.equal(await guest.locator(".turnNotice").count(), 0);
     const actor = player.locator(".piece.turn");
     const input = await player.context().newCDPSession(player);
     for (const [width, height] of [
@@ -546,6 +548,116 @@ test(
     await dm.getByLabel("Attackers").blur();
     await dm.getByText("Roll up to 30 attacks").click();
     await dm.locator(".result").filter({ hasText: "Attack 2" }).waitFor();
+
+    // Exercise every DM tool against the real room and a separate player.
+    const tools = dm.locator("aside .combat");
+    const enter = async (label: string, value: number) => {
+      const field = tools.getByLabel(label, { exact: true });
+      await field.fill(String(value));
+      await field.blur();
+      await tools
+        .locator('input[value="' + value + '"]')
+        .first()
+        .waitFor();
+    };
+    await tools.getByLabel("Rules").selectOption("2014");
+    await tools.getByText(/2014 group estimate/).waitFor();
+    await tools.getByLabel("Rules").selectOption("2024");
+    await tools.getByText(/Expected hits/).waitFor();
+    const exercises: [string, string, number, [string, string][]][] = [
+      [
+        "Trap",
+        "Damage dice",
+        3,
+        [
+          ["Search", "1d20"],
+          ["Disarm", "1d20"],
+          ["Save", "1d20"],
+          ["Trap damage", "3d6"],
+        ],
+      ],
+      ["Treasure", "Gold pool", 103, [["Treasure table", "1d100"]]],
+      ["Vehicle", "Driver bonus", 4, [["Handling", "1d20+4"]]],
+      ["Morale", "Wisdom bonus", -1, [["Morale", "1d20-1"]]],
+      [
+        "Chase",
+        "CON bonus",
+        2,
+        [
+          ["Constitution", "1d20+2"],
+          ["Complication", "1d20"],
+        ],
+      ],
+      [
+        "Naval",
+        "Crew quality",
+        5,
+        [
+          ["Crew", "1d20+5"],
+          ["Lookout", "1d20+5"],
+          ["Helm", "1d20+5"],
+          ["Wind direction", "1d8"],
+        ],
+      ],
+      [
+        "Aerial",
+        "Altitude (ft)",
+        245,
+        [
+          ["Pilot", "1d20"],
+          ["Fall", "20d6"],
+        ],
+      ],
+      [
+        "Mass combat",
+        "Battle rating",
+        7,
+        [
+          ["Formation", "1d20+7"],
+          ["Opposition", "1d20"],
+        ],
+      ],
+    ];
+    for (const [mode, key, value, checks] of exercises) {
+      await tools.getByRole("button", { name: mode, exact: true }).click();
+      await enter(key, value);
+      if (mode === "Treasure") {
+        await enter("Shares", 4);
+        await tools.getByText(/25 gp per share · 3 gp left/).waitFor();
+      }
+      if (mode === "Chase")
+        await tools.getByText(/Free Dash allowance 5/).waitFor();
+      for (const [name, formula] of checks) {
+        await tools
+          .getByRole("button", { name: "Roll " + name, exact: true })
+          .click();
+        const row = tools
+          .locator(".result")
+          .first()
+          .filter({ hasText: name + " · " });
+        await row.waitFor();
+        assert.ok(
+          (await row.locator("small").innerText()).startsWith(formula + " "),
+          name,
+        );
+      }
+    }
+    await tools.getByRole("button", { name: "Trap", exact: true }).click();
+    assert.equal(await tools.getByLabel("Damage dice").inputValue(), "3");
+    await player.getByTitle("Library").tap();
+    await player.getByText("Combat", { exact: true }).tap();
+    assert.equal(
+      await player
+        .locator(".result")
+        .filter({ hasText: /Formation ·|Trap damage ·|Crew ·/ })
+        .count(),
+      0,
+    );
+    assert.equal(
+      await player.getByRole("button", { name: "Tools", exact: true }).count(),
+      0,
+    );
+    await player.getByLabel("Close library").tap();
 
     await campaign
       .locator("article")

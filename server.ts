@@ -109,7 +109,7 @@ if (!password || password.length < 12)
 const hash = await argon.hash(password);
 const app = Fastify({
   logger: true,
-  disableRequestLogging: true,
+  logController: new Fastify.LogController({ disableRequestLogging: true }),
   trustProxy: env.PUBLIC_URL ? true : false,
 });
 await app.register(cookie);
@@ -1669,10 +1669,22 @@ app.setNotFoundHandler((req, reply) =>
     ? reply.code(404).send({})
     : reply.sendFile("index.html"),
 );
-await app.listen({
-  port: Number(env.PORT || 3000),
-  host: home || env.LOOPBACK_ONLY === "1" ? "127.0.0.1" : "0.0.0.0",
-});
+try {
+  await app.listen({
+    port: Number(env.PORT || 3000),
+    host: home || env.LOOPBACK_ONLY === "1" ? "127.0.0.1" : "0.0.0.0",
+  });
+} catch (error) {
+  if (!home || (error as NodeJS.ErrnoException).code !== "EADDRINUSE")
+    throw error;
+  console.error(
+    "Port " +
+      env.PORT +
+      " is already in use. If Waystone is running, return to its original window. Press Enter to reopen the dashboard, or type P then Enter for a private link to paste into another profile.",
+  );
+  raw.close();
+  process.exit(1);
+}
 if (home) await home.start(app.server);
 if (home || env.PUBLIC_URL || env.BACKUP_DIR) {
   let running = false;

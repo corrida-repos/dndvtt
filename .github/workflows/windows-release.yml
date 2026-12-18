@@ -32,8 +32,42 @@ jobs:
             Waystone-Beyond.zip*
           compression-level: 0
           retention-days: 1
-  attach:
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit
+      - run: npx playwright install chromium --no-shell
+      - run: npm run build
+      - run: npm run extension
+  windows:
     needs: package
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - name: Test packaged upgrade and recovery
+        shell: pwsh
+        run: |
+          Invoke-WebRequest "https://github.com/corrida-repos/dndvtt/releases/download/v0.2.1/Waystone-Windows-x64.zip" -OutFile old.zip
+          if ((Get-FileHash old.zip).Hash -ne "64ced79cf2903583b4132079d67ce64da4a6c5303dacb826151c761c25e14f27") { throw "Unexpected baseline archive" }
+          New-Item -ItemType Directory -Path old,current
+          tar -xf old.zip -C old
+          tar -xf Waystone-Windows-x64.zip -C current
+          .\current\node.exe .github/windows-smoke.mjs
+  attach:
+    needs: [windows, extension]
     runs-on: ubuntu-latest
     permissions:
       contents: write

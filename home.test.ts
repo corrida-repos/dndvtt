@@ -63,6 +63,22 @@ exec sleep 25
     const gateway = readFileSync(dir + "/gateway", "utf8").trim();
     assert.ok(ticket && gateway);
     const host = new URL(ticket).origin;
+    const duplicate = spawn(process.execPath, ["server.ts"], {
+      env: {
+        ...process.env,
+        PORT: new URL(ticket).port,
+        DATA_DIR: dir,
+        WAYSTONE_HOME: "1",
+        CLOUDFLARED: fake,
+      },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    t.after(() => duplicate.kill());
+    let warning = "";
+    duplicate.stderr.on("data", (b) => (warning += b));
+    assert.equal((await once(duplicate, "exit"))[0], 1);
+    assert.match(warning, /already in use.*type P/);
+    assert.doesNotMatch(warning, /at Server\./);
     const path = new URL(ticket).pathname;
     const origin = "https://waystone-test.trycloudflare.com";
     const denied = await fetch(gateway + path, { redirect: "manual" });
@@ -143,6 +159,13 @@ exec sleep 25
       dm.once("disconnect", resolve),
     );
     assert.equal(why, "io server disconnect");
+    child.stdin.write("P\n");
+    for (let i = 0; i < 50 && log.split("Private one-use").length < 3; i++)
+      await new Promise((r) => setTimeout(r, 50));
+    const retry = log.match(/http:\/\/127\.0\.0\.1:\d+\/host\/[\w-]+/g)?.at(-1);
+    assert.ok(retry && retry !== ticket);
+    assert.equal((await fetch(retry, { redirect: "manual" })).status, 302);
+    assert.equal((await fetch(retry)).status, 403);
     child.stdin.write("q\n");
     assert.equal((await once(child, "exit"))[0], 0);
   },

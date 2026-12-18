@@ -108,22 +108,22 @@ export class HomeHost {
         if (/\bERR\b/.test(line)) console.error(line);
       });
     }
-    const open = () => {
+    const open = (automatic = true) => {
       this.ticket = randomUUID();
       const url = this.local + "/host/" + this.ticket;
       console.log("Private one-use dashboard link (do not share)\n" + url);
-      if (process.platform === "win32")
+      if (automatic && process.platform === "win32")
         spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
           stdio: "ignore",
         }).on("error", () => console.error("Open the private link above."));
     };
     console.log(
-      "Keep this window open. Press Enter to reopen the dashboard or Q then Enter to stop.",
+      "Keep this window open. Press Enter to reopen the dashboard or Q then Enter to stop.\nWrong browser profile? Type P then Enter. Paste the new private link into the correct profile.",
     );
     open();
     createInterface({ input: process.stdin }).on("line", (line) => {
       if (line.trim().toLowerCase() === "q") stop();
-      else open();
+      else open(line.trim().toLowerCase() !== "p");
     });
   }
 }

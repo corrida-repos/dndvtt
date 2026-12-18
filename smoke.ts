@@ -207,6 +207,20 @@ try {
   };
   await reject({ type: "batch", action: "remove", ids: [target.id] }, /denied/);
   await reject({ type: "undo" }, /denied/);
+  for (const type of [
+    "permission",
+    "lighting",
+    "duplicateScene",
+    "saveUnit",
+    "prepare",
+    "deploy",
+    "edition",
+    "form",
+    "gameLog",
+    "forget",
+  ]) {
+    await reject({ type, op: "clear", id: target.id }, /denied/);
+  }
   await reject({ type: "focus", x: 2, y: 3 }, /denied/);
   await reject({ type: "fog", all: true, hide: true }, /denied/);
   await reject(

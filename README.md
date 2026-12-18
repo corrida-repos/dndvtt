@@ -148,3 +148,11 @@ The extension reads completed dice results visible on the campaign page. It can 
 The room saves up to 100 results locally. Clear Beyond log removes that history from the room and leaves initiative unchanged. Damage, healing and other outcomes stay manual. Nothing is written back to Beyond.
 
 Tested with simulated campaign pages and separate DM and player sessions. Live campaign compatibility still needs confirmation.
+
+## Tabletop shortcuts and release tests
+
+Type **P** then Enter in the original host window to print a fresh private dashboard link without opening the default browser. Paste it into the profile running Waystone Beyond. Keep the link private. Starting a second host is unnecessary.
+
+On a unit card, Shift-click a d20 roll for advantage or Ctrl/Cmd-click for disadvantage. Touch players can use the roll mode selector. The ribbon shows **Your turn** or **Up next** from the visible order. For dual-range weapons, the solid ring is normal range and the dashed ring is long range. The player chooses whether to roll with disadvantage.
+
+Run `npm run verify` for the regular suite. On a test machine that supports unpacked extensions, run `npx playwright install chromium --no-shell` and `npm run extension` after the build with port 3377 free. The test uses an isolated profile, the real extension, a loopback host and simulated campaign pages. Windows release builds also exercise the previous and current Windows binaries with a disposable library, uploaded artwork, scene export and backup recovery.

@@ -686,14 +686,21 @@ function Board({
           <span className={geometry(aim).beyond ? "tooFar" : ""}>
             {geometry(aim).distance} ft{" "}
             {aim.shape === "Range"
-              ? "/ " + aim.size + " ft"
+              ? "/ " +
+                aim.size +
+                (aim.longRange && aim.longRange > aim.size
+                  ? "/" + aim.longRange
+                  : "") +
+                " ft"
               : aim.range > 0
                 ? "/ " + aim.range + " ft"
                 : ""}{" "}
             ·{" "}
             {geometry(aim).beyond
               ? "Out of range"
-              : s.tokens.filter(geometry(aim).hit).length + " in area"}
+              : geometry(aim).long
+                ? "Long range · disadvantage"
+                : s.tokens.filter(geometry(aim).hit).length + " in area"}
           </span>
           <button onClick={() => aimAt(undefined)}>Back</button>
         </div>

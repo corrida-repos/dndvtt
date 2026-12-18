@@ -428,3 +428,166 @@ test("Beyond only applies fresh public initiative, preserving manual results and
   add({ at: 127, event: "ambiguous" });
   assert.equal(s.battle?.units.pc.initiative, undefined);
 });
+
+test("Butler dice choices keep the right d20 and double only damage dice", () => {
+  for (const [mode, expected] of [
+    ["advantage", 21],
+    ["disadvantage", 6],
+  ] as const) {
+    const sequence = [3, 18];
+    const result = roll("1d20+3", mode, false, () => sequence.shift()!);
+    assert.equal(result.total, expected);
+    assert.equal(sequence.length, 0);
+  }
+  assert.equal(roll("2d6+1d4+3", "normal", true, () => 2).total, 15);
+});
+test("public, DM plus roller and private logs respect the selected audience", () => {
+  const s = scene(),
+    guest = { ...pc, id: "guest" };
+  for (const scope of ["public", "dm", "private"]) {
+    combat(s, [], pc, {
+      id: "pc",
+      op: "roll",
+      scope,
+      mode: "normal",
+      formula: "1d20",
+    });
+  }
+  const scopes = (u: typeof pc) =>
+    tracker(s, [], s.tokens, u).log.map((l) => l.scope);
+  assert.deepEqual(scopes(guest), ["public"]);
+  assert.deepEqual(scopes(dm), ["dm", "public"]);
+  assert.deepEqual(scopes(pc), ["private", "dm", "public"]);
+  assert.deepEqual(tracker(s, [], [s.tokens[0]], guest).log, []);
+});
+test("manual resources, conditions and death saves survive rolls and a turn cycle", () => {
+  const s = scene();
+  const fields = {
+    hp: 0,
+    maxHp: 20,
+    temp: 4,
+    success: 1,
+    failure: 2,
+    concentration: true,
+    conditions: "Prone",
+    inventory: "Rope",
+    gold: 13,
+  };
+  for (const [key, value] of Object.entries(fields)) {
+    combat(s, [], pc, { op: "field", id: "pc", key, value });
+  }
+  for (const key of ["sight", "light", "tie", "tools", "journal", "party"])
+    assert.throws(() =>
+      combat(s, [], pc, { op: "field", id: "pc", key, value: null }),
+    );
+  assert.throws(() =>
+    combat(s, [], pc, { op: "field", id: "pc", key: "failure", value: 4 }),
+  );
+  combat(s, [], pc, { op: "set", id: "pc", value: 15 });
+  combat(s, [], dm, { op: "start" });
+  for (const label of ["Death save", "Healing", "Damage", "Concentration"])
+    combat(s, [], pc, {
+      op: "roll",
+      label,
+      id: "pc",
+      scope: "public",
+      formula: "1d20",
+      mode: "normal",
+    });
+  combat(s, [], dm, { op: "next" });
+  assert.deepEqual(s.battle!.units.pc.manual, fields);
+  assert.equal(
+    tracker(s, [], s.tokens, { ...pc, id: "guest" }).entries.find(
+      (e) => e.id === "pc",
+    )?.stats,
+    undefined,
+  );
+});
+test("2014 group-size multiplier and 2024 unadjusted XP for the same encounter", () => {
+  const monsters = ["1", "1/2", "1/2", "1/2"];
+  assert.equal(
+    difficulty([3, 3, 3, 3], monsters, true),
+    "1000 adjusted XP · Hard · Easy 300 / Medium 600 / Hard 900 / Deadly 1600",
+  );
+  assert.match(difficulty([3, 3], monsters, true), /^1250 adjusted XP/);
+  assert.match(
+    difficulty([3, 3, 3, 3, 3, 3], monsters, true),
+    /^750 adjusted XP/,
+  );
+  assert.equal(
+    difficulty([3, 3, 3, 3], monsters),
+    "500 XP · Low 600 / Moderate 900 / High 1600",
+  );
+});
+test("saved forms, manual overrides and reversion keep the original stat block intact", () => {
+  const s = scene();
+  combat(s, [], dm, { op: "field", key: "hp", value: 8, id: "pc" });
+  const unit = s.battle!.units.pc;
+  unit.base = { hp: 20, ac: 13, speed: 30 };
+  unit.form = { name: "Hound", size: 1, base: { hp: 15, ac: 14, speed: 40 } };
+  const stats = () =>
+    tracker(s, [], s.tokens, pc).entries.find((e) => e.id === "pc")!.stats!;
+  assert.equal(stats().hp, 8);
+  assert.equal(stats().speed, 40);
+  combat(s, [], pc, { op: "field", key: "hp", value: null, id: "pc" });
+  assert.equal(stats().hp, 15);
+  delete unit.form;
+  assert.equal(stats().hp, 20);
+  assert.equal(stats().ac, 13);
+  assert.equal(stats().speed, 30);
+});
+
+const token = {
+  id: "hero",
+  x: 0,
+  y: 0,
+  size: 1,
+  angle: 0,
+  locked: false,
+  owner: "dm",
+  asset: "hero",
+  name: "A".repeat(64),
+};
+for (const [shape, size] of [
+  ["Emanation", 15],
+  ["Cylinder", 10],
+] as const) {
+  test("Recognize " + size + "-foot " + shape + " from the action text", () => {
+    const a = action(token.id, token, size + "-foot " + shape);
+    assert.deepEqual([a.shape, a.size], [shape, size]);
+  });
+}
+test("Preserve normal weapon range as the first range threshold", () => {
+  const a = action(token.id, token, "Crossbow range 80/320 ft");
+  assert.equal(a.range, 80);
+  assert.equal(a.longRange, 320);
+  const at = (feet: number) =>
+    geometry({ ...a, target: { x: a.origin.x + feet / 5, y: a.origin.y } });
+  assert.equal(at(80).long, false);
+  assert.equal(at(85).long, true);
+  assert.equal(at(320).beyond, false);
+  assert.equal(at(325).beyond, true);
+});
+test("A magic weapon name is not an extra attack roll", () => {
+  assert.deepEqual(formulas("Sword +1 weapon, +7 to hit 1d8+4"), [
+    "1d20+7",
+    "1d8+4",
+  ]);
+});
+test("A valid 64-character participant can roll wind direction", () => {
+  const s = { tokens: [token], cells: [], dark: false } as unknown as Scene;
+  combat(
+    s,
+    [],
+    { id: "dm", dm: true, name: "DM" },
+    {
+      id: token.id,
+      op: "roll",
+      scope: "dm",
+      mode: "normal",
+      formula: "1d8",
+      label: "Wind direction · " + token.name,
+    },
+  );
+  assert.equal(s.battle!.log[0].formula, "1d8");
+});

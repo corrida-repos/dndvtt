@@ -7,6 +7,7 @@ export type Aim = {
   shape: string;
   size: number;
   range: number;
+  longRange?: number;
   origin: Point;
   target: Point;
   id: string;
@@ -28,11 +29,19 @@ export function formulas(line: string) {
   const matches = line
     .replaceAll("−", "-")
     .matchAll(/\b\d+d\d+(?:\s*[+-]\s*\d+(?:d\d+)?)*|(?:^|\s)[+-]\d+\b/gi);
+  const explicitAttack = /[+-]\d+\s+to hit\b/i.test(line);
   return [
     ...new Set(
-      Array.from(matches, ([s]) =>
-        /d/i.test(s) ? s.replace(/\s/g, "").toLowerCase() : "1d20" + s.trim(),
-      ),
+      Array.from(matches)
+        .filter((m) => {
+          if (/d/i.test(m[0])) return true;
+          const suffix = line.slice(m.index! + m[0].length);
+          if (/^\s+(?:weapon|armor|shield|bonus)\b/i.test(suffix)) return false;
+          return !explicitAttack || /^\s+to hit\b/i.test(suffix);
+        })
+        .map(([s]) =>
+          /d/i.test(s) ? s.replace(/\s/g, "").toLowerCase() : "1d20" + s.trim(),
+        ),
     ),
   ];
 }
@@ -52,19 +61,27 @@ export function action(
         : undefined;
   shape =
     shape ||
-    (/cone|burning hands/i.test(line)
-      ? "Cone"
-      : /\bline\b|lightning bolt/i.test(line)
-        ? "Line"
-        : /cube|square/i.test(line)
-          ? "Cube"
-          : /sphere|radius|fireball/i.test(line)
-            ? "Circle"
-            : "Range");
+    (/\bemanation\b/i.test(line)
+      ? "Emanation"
+      : /\bcylinder\b/i.test(line)
+        ? "Cylinder"
+        : /cone|burning hands/i.test(line)
+          ? "Cone"
+          : /\bline\b|lightning bolt/i.test(line)
+            ? "Line"
+            : /cube|square/i.test(line)
+              ? "Cube"
+              : /sphere|radius|fireball/i.test(line)
+                ? "Circle"
+                : "Range");
   const dim = line.match(
-    /(\d+)\s*[- ]?(?:ft\.?|feet|foot)\s*[- ]?(?:radius|cone|line|cube|sphere|square)/i,
+    /(\d+)\s*[- ]?(?:ft\.?|feet|foot)\s*[- ]?(?:radius|cone|line|cube|sphere|square|cylinder|emanation)/i,
   );
-  const range = line.match(/(?:range\s*:?\s*)?(\d+)\s*(?:ft\.?|feet|foot)/i);
+  const pair = line.match(/\b(\d+)\s*\/\s*(\d+)\s*(?:ft\b|feet\b|foot\b)/i);
+  const range =
+    pair ||
+    line.match(/\brange\s*:?\s*(\d+)\s*(?:ft\b|feet\b|foot\b)/i) ||
+    line.match(/(\d+)\s*(?:ft\b|feet\b|foot\b)/i);
   const size = Math.max(
     5,
     Math.min(
@@ -86,13 +103,19 @@ export function action(
         .slice(0, 40) || shape,
     shape,
     size,
+    longRange:
+      pair && Number(pair[2]) > size && shape === "Range"
+        ? Number(pair[2])
+        : undefined,
     range:
-      preset?.[1] ??
-      (shape === "Range"
-        ? size
-        : range && range.index !== dim?.index
-          ? Number(range[1])
-          : 0),
+      shape === "Emanation"
+        ? 0
+        : (preset?.[1] ??
+          (shape === "Range"
+            ? size
+            : range && range.index !== dim?.index
+              ? Number(range[1])
+              : 0)),
     origin,
     target: { x: origin.x + Math.min(size / 5, 4), y: origin.y },
     formulas: formulas(line),
@@ -152,6 +175,11 @@ export function geometry(a: Aim) {
         if (covered(x, y)) path += "M" + x + " " + y + "h1v1h-1Z";
     return path;
   }
+  const distance = Math.hypot(t.x - o.x, t.y - o.y) * 5;
+  const far =
+    shape === "Range" && a.longRange && a.longRange > a.size
+      ? a.longRange
+      : undefined;
   return {
     covered,
     shading,
@@ -160,11 +188,12 @@ export function geometry(a: Aim) {
     r,
     dir,
     hit,
-    distance: Math.round(Math.hypot(t.x - o.x, t.y - o.y) * 5),
+    distance: Math.round(distance),
+    long: !!far && distance > a.size && distance <= far,
     beyond:
-      (shape === "Range" || (!dir && a.range > 0)) &&
-      Math.hypot(t.x - o.x, t.y - o.y) * 5 >
-        (shape === "Range" ? a.size : a.range),
+      shape === "Range"
+        ? distance > (far ?? a.size)
+        : !dir && a.range > 0 && distance > a.range,
   };
 }
 export function Overlay({
@@ -188,6 +217,19 @@ export function Overlay({
       pointerEvents="none"
     >
       {!pinned && <path d={shading()} fill="#ffcc6740" strokeWidth=".019" />}
+      {!pinned &&
+        a.shape === "Range" &&
+        a.longRange &&
+        a.longRange > a.size && (
+          <circle
+            cx={o.x}
+            cy={o.y}
+            r={a.longRange / 5}
+            fill="none"
+            stroke="#ff9966"
+            strokeDasharray=".22 .13"
+          />
+        )}
       {!pinned && a.range > 0 && a.shape !== "Range" && (
         <circle
           cx={o.x}

@@ -18,6 +18,17 @@ export function Ribbon({
   repeat: (a: Aim) => void;
 }) {
   const { active, entries, round, movement: m } = v.tracker;
+  const order = entries.filter((e) => !e.excluded && e.initiative != null);
+  const position = order.findIndex((e) => e.id === active);
+  const next = position < 0 ? undefined : order[(position + 1) % order.length];
+  const notice =
+    v.dm || position < 0
+      ? ""
+      : order[position].stats
+        ? "Your turn"
+        : next?.stats
+          ? "Up next"
+          : "";
   const ref = React.useRef<HTMLDivElement>(null);
   const tap = React.useRef<{ id: number; x: number; y: number } | undefined>(
     undefined,
@@ -34,17 +45,20 @@ export function Ribbon({
     <div className="ribbon">
       <div className="queue" ref={ref}>
         <strong>R{round}</strong>
-        {entries
-          .filter((e) => !e.excluded && e.initiative != null)
-          .map((e) => (
-            <button
-              key={e.id}
-              aria-current={e.id === active}
-              onClick={() => locate(e.id)}
-            >
-              {e.initiative} {e.name}
-            </button>
-          ))}
+        {notice && (
+          <span className="turnNotice" role="status">
+            {notice}
+          </span>
+        )}
+        {order.map((e) => (
+          <button
+            key={e.id}
+            aria-current={e.id === active}
+            onClick={() => locate(e.id)}
+          >
+            {e.initiative} {e.name}
+          </button>
+        ))}
       </div>
       {m && (
         <div className="turnBar">

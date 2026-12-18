@@ -314,7 +314,7 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
     write(
       z
         .string()
-        .max(80)
+        .max(100)
         .parse(d.label || "Dice"),
       z.string().max(100).parse(d.formula),
       mode.parse(d.mode),

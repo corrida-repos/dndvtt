@@ -86,14 +86,26 @@ export function CombatPanel({
     send("combat", { op, id: entry?.id, ...data });
   const field = (key: keyof Stats, value: unknown) =>
     act("field", { key, value });
-  const dice = (formula: string, label = "Dice", critical = false) =>
+  const dice = (
+    formula: string,
+    label = "Dice",
+    critical = false,
+    event?: React.MouseEvent,
+  ) =>
     act("roll", {
       id: label === "Dice" ? undefined : entry?.id,
       formula,
       label,
       critical,
       scope,
-      mode,
+      mode:
+        event && /^1?d20\b/i.test(formula)
+          ? event.shiftKey
+            ? "advantage"
+            : event.ctrlKey || event.metaKey
+              ? "disadvantage"
+              : mode
+          : mode,
     });
   return (
     <section className="combat">
@@ -287,7 +299,10 @@ export function CombatPanel({
                             return (
                               <button
                                 key={j}
-                                onClick={() => dice(formula, line.slice(0, 65))}
+                                title="D20 shortcuts · Shift for advantage, Ctrl or Cmd for disadvantage"
+                                onClick={(e) =>
+                                  dice(formula, line.slice(0, 65), false, e)
+                                }
                               >
                                 {formula}
                               </button>
@@ -301,7 +316,9 @@ export function CombatPanel({
               {a.notes
                 ?.split("\n")
                 .filter((l) =>
-                  /cone|radius|cube|sphere|line|reach|range/i.test(l),
+                  /cone|radius|cube|sphere|line|reach|range|cylinder|emanation/i.test(
+                    l,
+                  ),
                 )
                 .map((line, i) => (
                   <button
@@ -321,7 +338,10 @@ export function CombatPanel({
                   i % 2 ? (
                     <button
                       key={i}
-                      onClick={() => dice(part.slice(1, -1), entry.name)}
+                      title="D20 shortcuts · Shift for advantage, Ctrl or Cmd for disadvantage"
+                      onClick={(e) =>
+                        dice(part.slice(1, -1), entry.name, false, e)
+                      }
                     >
                       {part.slice(1, -1)}
                     </button>
