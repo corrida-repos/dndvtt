@@ -260,7 +260,7 @@ function Board({
       else if (previousCamera.current) {
         C(previousCamera.current);
         previousCamera.current = null;
-      } else fit();
+      } else if (!following.current) fit();
     });
     observer.observe(area.current!);
     return () => {
@@ -633,12 +633,16 @@ function Board({
     temp && t
       ? feet(temp, t)
       : ps.reduce((n, p, i) => (i ? n + feet(p, ps[i - 1]) : 0), 0);
-  function locate(id: string) {
+  function centerToken(id: string) {
     const tok = s.tokens.find((t) => t.id === id);
     if (!tok) return;
     const p = pixel({ x: tok.x + tok.size / 2, y: tok.y + tok.size / 2 }),
       mid = center();
     C((old) => ({ ...old, x: mid.x - p.x * old.z, y: mid.y - p.y * old.z }));
+    return true;
+  }
+  function locate(id: string) {
+    if (!centerToken(id)) return;
     S(id);
     selectGroup([id]);
     menuAt(null);
@@ -651,12 +655,28 @@ function Board({
     P(true);
     menuAt(null);
   }
+  const [follow, setFollow] = useState(false);
+  const following = useRef(false);
+  following.current = follow;
   const ribbon = !!v.tracker.round && !watch && !aim;
   const turn = v.tracker.entries.find((e) => e.id === v.tracker.active);
   useEffect(() => {
     if (turn && !watch)
       notify(turn.name + "’s turn · Round " + v.tracker.round);
   }, [turn?.id, v.tracker.round]);
+  useEffect(() => {
+    if (
+      follow &&
+      turn &&
+      ribbon &&
+      area.current &&
+      !drag.current &&
+      !pinch.current &&
+      !placing &&
+      !menu
+    )
+      centerToken(turn.id);
+  }, [follow, turn?.id, v.tracker.round]);
   const [memory, enableMemory] = useState(false),
     [outline, setOutline] = useState("");
   const exploredCells = useRef(new Set<string>());
@@ -1696,7 +1716,14 @@ function Board({
               }}
             />
           ) : tab === "Combat" ? (
-            <CombatPanel preview={preview} v={v} send={send} selected={sel} />
+            <CombatPanel
+              follow={follow}
+              setFollow={setFollow}
+              preview={preview}
+              v={v}
+              send={send}
+              selected={sel}
+            />
           ) : tab === "Character" ? (
             <BeyondPanel
               room={room}

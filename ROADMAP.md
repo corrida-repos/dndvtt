@@ -28,24 +28,24 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 | --- | --- | --- |
 | F1–F2 · Stat blocks and cards | Bestiary conversion, skills, spells, rendered sheet updates, player card layout | Check complete action and trait coverage against more books. Show unsupported entries and their reasons. |
 | F3 · Rolls | Shift, Ctrl and Cmd card rolls, critical dice, public, DM + roller and private audiences | Offer the corresponding damage dice directly from an attack result. |
-| F4–F5 · Initiative and turns | Initiative groups, ties, reset, round transitions, active token, player end turn, hidden opponent and controller reassignment during turn notices | Check turn notices with several human players. Consider an opt-in camera follow setting. |
-| F6 · Health | Manual HP, temporary HP, death saves and overrides survive a turn cycle | Add explicit manual Stable, Dead and Revive controls. Never infer these from HP or rolls. |
+| F4–F5 · Initiative and turns | Initiative groups, ties, reset, round transitions, active token, player end turn, hidden opponent and controller reassignment during turn notices | Opt-in Follow turns centers visible units. Check turn notices with several human players. |
+| F6 · Health | Manual HP, temporary HP, death saves and overrides survive a turn cycle | Stable, Dead, Recover and Revive preserve HP and death saves. Check labels during a live session. |
 | F7 · Identity | Character artwork refresh, token labels and movement control | Add a player-facing alias that keeps the original name out of player data until revealed. |
 | F8 · Collection | Save and deploy a hidden group, reveal one piece, use saved form stats | Add tags and portable collection import/export including stat blocks. Placed-creature files currently depend on an existing collection. |
 | F9 · Editions | XP budgets, 2014 group-size adjustment, both mob estimates | Check edition-specific core book filters, initiative modifiers and rules guidance. |
 | F10 · Token actions | Group edits, lock, controller assignment and undo | Add selection-wide initiative and condition controls to the token menu. |
-| F11 · Conditions | Manual effects and concentration persist without applying roll outcomes | Add duration reminders, optional concentration DC reference and exhaustion guidance. Let the user end effects. |
-| F12–F13 · Players and party | All six permission switches during play, limited tracker entries, roster membership and player refresh | Expand the party overview with controller, level, temporary HP, initiative and conditions. |
+| F11 · Conditions | Manual effects and concentration persist without applying roll outcomes | One round reminder per unit and edition-specific concentration and exhaustion references. Check whether overlapping effects need separate review rounds. |
+| F12–F13 · Players and party | All six permission switches during play, limited tracker entries, roster membership and player refresh | Party shows controller, level, temporary HP, initiative and conditions. Check readability with a full party on a laptop. |
 | F14 · Movement | Dash, movement distance, rewind and touch drags | Compare movement feedback on actual phones. Preserve last-move undo. |
 | F15 · Character refresh | Players request refresh through the DM’s paired extension | Confirm against a signed-in campaign. The DM laptop remains the only extension install. |
-| F16 · Search | Imported variants, abilities and senses. Combined type, source, CR, habitat, size and spellcaster filters | Add CR ranges and remembered filters. |
+| F16 · Search | Imported variants, abilities and senses. Combined type, source, CR, habitat, size and spellcaster filters | Fractional CR ranges, per-room filter recall and clearing. Check with the complete multi-book index. |
 
 ### Additional play guide differences
 
 - **Action menu and targeting.** Check pinned actions and all template shapes on a layered map. Add a searchable reference for common actions, optional maneuvers, legendary actions and martial house rules, with roll choices and costs. Preserve the unobstructed map preview.
 - **Lighting and forms.** Walls, windows, personal sight and manual fog have tests. Compare separate sense ranges, bright and dim light boundaries, and a private vision overlay. Saved forms need eligibility guidance and a dedicated player-facing form preview.
 - **DM tools.** Browser tests exercise Trap, Treasure, Vehicle, Morale, Mob, Chase, Naval, Aerial and Mass combat. They check roll labels and formulas, rules switching, treasure division, chase allowance, capped fall dice and player privacy. These are manual trackers. Butler also has book-specific hazards, object materials, mob saves, chase roles, vehicle mishaps, ship stations, officers, formation rosters and commanders. Evaluate each as a reference or user-selected roll.
-- **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Next, check duplicate names in the collection and recovery from malformed encounter files.
+- **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Duplicate names now block ambiguous placement. Invalid imports clear the old preview. Check large encounters near map edges.
 
 ### Repeatable audit
 

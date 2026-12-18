@@ -638,7 +638,7 @@ try {
       type: "beast",
       size: ["L"],
       environment: ["forest"],
-      cr: "1",
+      cr: "1/2",
       source: "ALT",
       spellcasting: [],
     }).map(([key, value]) => ({ ...base, name: "Other " + key, [key]: value })),
@@ -663,6 +663,20 @@ try {
   await dm.getByRole("button", { name: "Spellcasters" }).click();
   assert.equal(await results.count(), 1);
   assert.match(await results.first().innerText(), /Marsh caller/);
+  await dm.getByLabel("Minimum CR").selectOption("1/2");
+  await dm.getByLabel("Maximum CR").selectOption("2");
+  assert.equal(await results.count(), 2);
+  await dm.getByLabel("Maximum CR").selectOption("1");
+  assert.match(await results.first().innerText(), /Other cr/);
+  await dm.getByText("Combat", { exact: true }).click();
+  await dm.getByText("Creatures", { exact: true }).click();
+  await dm.getByLabel("Or load bestiary JSON").setInputFiles(file({ monster }));
+  await results.first().waitFor();
+  assert.equal(await results.count(), 1);
+  assert.equal(await dm.getByLabel("Filter creatures").inputValue(), "size1");
+  assert.equal(await dm.getByLabel("Minimum CR").inputValue(), "1/2");
+  await dm.getByText("Clear filters").click();
+  assert.equal(await results.count(), 7);
   const prepared = dm
     .locator("details")
     .filter({ hasText: "Prepared encounter" });
@@ -681,6 +695,18 @@ try {
     { name: "Watchman", x: 5, y: 6 },
   ];
   await importFile.setInputFiles(file(positions));
+  await placeGroup.waitFor();
+  await importFile.setInputFiles(file([{ name: "Watchman", x: "oops", y: 1 }]));
+  await dm
+    .locator("aside output")
+    .filter({ hasText: "Invalid encounter" })
+    .waitFor();
+  assert.equal(await placeGroup.count(), 0);
+  await importFile.setInputFiles(file(positions));
+  await dm.getByText("Save creature", { exact: true }).click();
+  await prepared.getByText("Duplicate name · Watchman").waitFor();
+  assert.ok(await placeGroup.isDisabled());
+  await dm.getByLabel("Forget Watchman").last().click();
   await placeGroup.click();
   await dm.locator(".piece.secret").nth(1).waitFor();
   const checkGuest = await connect(pl);
@@ -739,7 +765,32 @@ try {
   await roundAction("set", { id: unit.id, value: 20 });
   await roundAction("set", { id: covert.id, value: 30 });
   await roundAction("set", { id: target.id, value: 25 });
+  const follow = dm.getByRole("button", { name: "Follow turns" });
+  assert.equal(await follow.getAttribute("aria-pressed"), "false");
+  await follow.click();
+  const initialZoom = await dm
+    .locator(".board")
+    .evaluate((el) => getComputedStyle(el).transform.split(",")[0]);
   const firstTurn = await roundAction("start");
+  await dm.waitForFunction(() => {
+    const piece = document
+        .querySelector(".piece.turn")
+        ?.getBoundingClientRect(),
+      area = document.querySelector(".area")?.getBoundingClientRect();
+    return (
+      piece &&
+      area &&
+      Math.abs(piece.x + piece.width / 2 - area.x - area.width / 2) < 3 &&
+      Math.abs(piece.y + piece.height / 2 - area.y - area.height / 2) < 3
+    );
+  });
+  await follow.click();
+  assert.equal(
+    await dm
+      .locator(".board")
+      .evaluate((el) => getComputedStyle(el).transform.split(",")[0]),
+    initialZoom,
+  );
   assert.equal(firstTurn.tracker.active, "");
   assert.ok(!JSON.stringify(firstTurn).includes("Watchman"));
   assert.equal(await pl.locator(".turnNotice").count(), 0);

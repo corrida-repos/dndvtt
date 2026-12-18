@@ -470,6 +470,8 @@ test("manual resources, conditions and death saves survive rolls and a turn cycl
     failure: 2,
     concentration: true,
     conditions: "Prone",
+    life: "Stable",
+    reviewRound: 2,
     inventory: "Rope",
     gold: 13,
   };
@@ -496,6 +498,18 @@ test("manual resources, conditions and death saves survive rolls and a turn cycl
     });
   combat(s, [], dm, { op: "next" });
   assert.deepEqual(s.battle!.units.pc.manual, fields);
+  for (const [key, value] of [
+    ["life", "Unknown"],
+    ["reviewRound", 0],
+    ["reviewRound", 1.5],
+  ])
+    assert.throws(() =>
+      combat(s, [], pc, { op: "field", id: "pc", key, value }),
+    );
+  for (const life of ["Dead", "Active", "Stable"]) {
+    combat(s, [], pc, { op: "field", id: "pc", key: "life", value: life });
+    assert.deepEqual(s.battle!.units.pc.manual, { ...fields, life });
+  }
   assert.equal(
     tracker(s, [], s.tokens, { ...pc, id: "guest" }).entries.find(
       (e) => e.id === "pc",

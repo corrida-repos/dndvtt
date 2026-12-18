@@ -130,6 +130,13 @@ export function Ribbon({
 export function Badges({ v, t }: { v: View; t: Token }) {
   const a = v.tracker.entries.find((e) => e.id === t.id)?.stats;
   if (!a) return null;
+  const labels = [
+    a.life !== "Active" && a.life,
+    a.conditions,
+    a.reviewRound && v.tracker.round >= a.reviewRound && "Review",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <>
       {a.maxHp != null && a.hp != null && a.maxHp > 0 && (
@@ -142,10 +149,10 @@ export function Badges({ v, t }: { v: View; t: Token }) {
           />
         </div>
       )}
-      {(a.conditions || a.concentration) && (
-        <small className="conditionBadge" title={a.conditions}>
+      {(labels || a.concentration) && (
+        <small className="conditionBadge" title={labels}>
           {a.concentration ? "◈ " : ""}
-          {a.conditions}
+          {labels}
         </small>
       )}
     </>

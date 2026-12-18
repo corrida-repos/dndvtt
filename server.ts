@@ -1481,10 +1481,15 @@ io.on("connection", (sock) => {
                     .min(1)
                     .max(100)
                     .parse(d.rows)
-                    .map((row) => ({
-                      ...row,
-                      spec: r.collection?.find((a) => a.name === row.name),
-                    }))
+                    .map((row) => {
+                      const choices =
+                        r.collection?.filter((a) => a.name === row.name) ?? [];
+                      check(
+                        choices.length === 1,
+                        "Each encounter name must match exactly one saved unit",
+                      );
+                      return { ...row, spec: choices[0] };
+                    })
                 : Array.from(
                     { length: z.number().int().min(1).max(30).parse(d.count) },
                     (_, i) => {

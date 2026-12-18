@@ -6,6 +6,27 @@ import type { Template } from "./combat";
 import { api } from "./api";
 const root = "bestiary/";
 let indexed: ReturnType<typeof catalog> = [];
+function rating(cr: string) {
+  if (/^1\/[248]$/.test(cr)) return 1 / Number(cr.slice(2));
+  return /^\d+$/.test(cr) ? Number(cr) : NaN;
+}
+function savedFilters(key: string) {
+  const filter: Record<string, string> = {};
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || "{}");
+    for (const k of ["kind", "source", "environment", "cr", "min", "max"]) {
+      const value = data?.filter?.[k];
+      if (typeof value === "string") filter[k] = value;
+    }
+    return {
+      filter,
+      caster: data?.caster === true,
+      query: typeof data?.query === "string" ? String(data.query) : "",
+    };
+  } catch {
+    return { filter, caster: false, query: "" };
+  }
+}
 export function Creatures({
   v,
   send,
@@ -17,13 +38,15 @@ export function Creatures({
   room: string;
   place: (key: string, count: number, hidden: boolean) => void;
 }) {
+  const storageKey = "waystone:filters:" + room;
+  const [initial] = useState(() => savedFilters(storageKey));
   const [books, B] = useState<Record<string, string>>({}),
     [items, I] = useState(indexed),
-    [filter, F] = useState<Record<string, string>>({}),
-    [caster, C] = useState(false),
+    [filter, F] = useState(initial.filter),
+    [caster, C] = useState(initial.caster),
     [preview, prepare] = useState<{ name: string; x: number; y: number }[]>([]),
     [collectionSearch, search] = useState(""),
-    [query, Q] = useState(""),
+    [query, Q] = useState(initial.query),
     [msg, M] = useState(""),
     [count, N] = useState(1),
     [hide, H] = useState(true),
@@ -32,10 +55,19 @@ export function Creatures({
     [levels, L] = useState(
       v.characters?.map((c) => c.level || 1).join(",") || "1,1,1,1",
     );
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(
+        storageKey,
+        JSON.stringify({ filter, query, caster }),
+      );
+    } catch {
+      /* Filters still work without persistent browser storage. */
+    }
+  }, [storageKey, filter, query, caster]);
   const load = (data: any) => {
     const rows = catalog(data.monster, data.monsterTemplate);
     I(rows);
-    F({});
     M(
       rows.length +
         " loaded · " +
@@ -64,7 +96,6 @@ export function Creatures({
       return {};
     });
     indexed = catalog(all, templates.monsterTemplate);
-    F({});
     I(indexed);
     M(
       indexed.length +
@@ -79,13 +110,21 @@ export function Creatures({
     () => ({
       kind: [...new Set(items.map((i) => i.kind))].sort(),
       source: [...new Set(items.map((i) => i.source))].sort(),
-      cr: [...new Set(items.map((i) => String(i.base.cr)))].sort(),
+      cr: [...new Set(items.map((i) => String(i.base.cr)))].sort(
+        (a, b) => rating(a) - rating(b),
+      ),
       environment: [...new Set(items.flatMap((i) => i.environment.split(", ")))]
         .filter(Boolean)
         .sort(),
     }),
     [items],
   );
+  const issues = new Map<string, string>();
+  for (const row of preview) {
+    const matches = v.collection?.filter((c) => c.name === row.name) ?? [];
+    if (matches.length !== 1)
+      issues.set(row.name, matches.length ? "Duplicate name" : "Missing unit");
+  }
   const placed = v.scene.tokens.flatMap((t) => {
     const ref = v.collection?.find((u) => u.asset === t.asset);
     return ref ? [{ name: ref.name, x: t.x, y: t.y }] : [];
@@ -220,11 +259,7 @@ export function Creatures({
                   cx={p.x + 0.5}
                   cy={p.y + 0.5}
                   r=".45"
-                  fill={
-                    v.collection?.some((c) => c.name === p.name)
-                      ? "#7edcb4"
-                      : "#f88"
-                  }
+                  fill={!issues.has(p.name) ? "#7edcb4" : "#f88"}
                   key={i}
                 />
               ))}
@@ -241,10 +276,13 @@ export function Creatures({
                 v.legacy,
               )}
             </p>
+            {[...issues].map(([name, reason]) => (
+              <p key={name}>
+                {reason} · {name}
+              </p>
+            ))}
             <button
-              disabled={preview.some(
-                (p) => !v.collection?.some((c) => c.name === p.name),
-              )}
+              disabled={issues.size > 0}
               onClick={() => {
                 send("prepare", { rows: preview });
                 prepare([]);
@@ -266,6 +304,8 @@ export function Creatures({
             const f = e.target.files?.[0];
             if (f)
               run(async () => {
+                prepare([]);
+                e.target.value = "";
                 const rows = JSON.parse(await f.text());
                 if (
                   !Array.isArray(rows) ||
@@ -274,12 +314,16 @@ export function Creatures({
                   rows.some(
                     (p) =>
                       typeof p?.name !== "string" ||
+                      !p.name.trim() ||
+                      p.name.length > 64 ||
                       !Number.isFinite(p.x) ||
                       !Number.isFinite(p.y),
                   )
                 )
                   throw Error("Invalid encounter");
-                prepare(rows);
+                prepare(
+                  rows.map(({ name, x, y }) => ({ name: name.trim(), x, y })),
+                );
                 M("");
               });
           }}
@@ -350,14 +394,61 @@ export function Creatures({
                 key={k}
                 aria-label={k}
                 value={filter[k] || ""}
-                onChange={(e) => F({ ...filter, [k]: e.target.value })}
+                onChange={(e) =>
+                  F({
+                    ...filter,
+                    ...(k === "cr" ? { min: "", max: "" } : {}),
+                    [k]: e.target.value,
+                  })
+                }
               >
                 <option value="">All {k}</option>
+                {filter[k] && !arr.includes(filter[k]) && (
+                  <option value={filter[k]}>{filter[k]} (unavailable)</option>
+                )}
                 {arr.map((x) => (
                   <option key={x}>{x}</option>
                 ))}
               </select>
             ))}
+            {(["min", "max"] as const).map((k) => {
+              const label = k === "min" ? "Minimum CR" : "Maximum CR";
+              return (
+                <label key={k}>
+                  {label}
+                  <select
+                    aria-label={label}
+                    value={filter[k] || ""}
+                    onChange={(e) =>
+                      F({ ...filter, cr: "", [k]: e.target.value })
+                    }
+                  >
+                    <option value="">Any</option>
+                    {[
+                      "0",
+                      "1/8",
+                      "1/4",
+                      "1/2",
+                      ...Array.from({ length: 30 }, (_, i) => String(i + 1)),
+                    ].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+              );
+            })}
+            {rating(filter.min) > rating(filter.max) && (
+              <small>Minimum CR exceeds maximum CR.</small>
+            )}
+            <button
+              onClick={() => {
+                F({});
+                Q("");
+                C(false);
+              }}
+            >
+              Clear filters
+            </button>
             <button className={caster ? "on" : ""} onClick={() => C(!caster)}>
               Spellcasters
             </button>
@@ -371,7 +462,11 @@ export function Creatures({
                   (!filter.source || filter.source === i.source) &&
                   (!filter.environment ||
                     i.environment.split(", ").includes(filter.environment)) &&
-                  (!filter.cr || i.base.cr === filter.cr),
+                  (!filter.cr || i.base.cr === filter.cr) &&
+                  (!filter.min ||
+                    rating(String(i.base.cr)) >= rating(filter.min)) &&
+                  (!filter.max ||
+                    rating(String(i.base.cr)) <= rating(filter.max)),
               )
               .filter((i) =>
                 query

@@ -371,6 +371,27 @@ test(
       await player.getByLabel("Initiative", { exact: true }).inputValue(),
       "19",
     );
+    const mira = dm
+      .locator(".partyOverview section")
+      .filter({ hasText: "Mira" });
+    await mira.getByText(/Level 5 · Controller/).waitFor();
+    await mira.getByText("19", { exact: true }).waitFor();
+    const life = player.getByRole("group", { name: "Life status" });
+    for (const state of ["Stable", "Dead", "Revive"]) {
+      await life.getByRole("button", { name: state, exact: true }).tap();
+      if (state === "Revive")
+        await mira
+          .getByText("Dead", { exact: true })
+          .waitFor({ state: "detached" });
+      else await mira.getByText(state, { exact: true }).waitFor();
+      await mira.getByText("14/39", { exact: true }).waitFor();
+    }
+    await player.getByText(/Reminders & rules/).tap();
+    const reminder = player.getByLabel("Review on round");
+    await reminder.fill("1");
+    await reminder.blur();
+    await player.getByText("Clear reminder").waitFor();
+    await player.getByText(/Reminders & rules/).tap();
     await player.getByText("Reroll", { exact: true }).tap();
     await player.getByText("Reroll", { exact: true }).waitFor();
     await player
@@ -471,6 +492,10 @@ test(
     const rewind = turnBar.getByText("Rewind");
     await rewind.waitFor();
     await player.getByText("Your turn", { exact: true }).waitFor();
+    await player
+      .locator(".conditionBadge")
+      .filter({ hasText: "Review" })
+      .waitFor();
     assert.equal(await guest.locator(".turnNotice").count(), 0);
     const actor = player.locator(".piece.turn");
     const input = await player.context().newCDPSession(player);

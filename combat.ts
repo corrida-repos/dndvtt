@@ -28,6 +28,8 @@ const fields = z
     bonus: value,
     tie: value,
     mode: z.enum(["normal", "advantage", "disadvantage"]),
+    life: z.enum(["Active", "Stable", "Dead"]),
+    reviewRound: z.number().int().min(1).max(9999),
     conditions: z.string().max(250),
     concentration: z.boolean(),
     success: z.number().int().min(0).max(3),

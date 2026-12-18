@@ -283,36 +283,74 @@ export function BeyondPanel({
           {!!v.characters?.length && (
             <details open>
               <summary>Party overview</summary>
-              <table className="partyGrid">
-                <thead>
-                  <tr>
-                    <th>PC</th>
-                    <th>HP</th>
-                    <th>AC</th>
-                    <th>Passive</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {v.characters.map((c) => {
-                    const actor = v.scene.tokens.find(
-                      (t) => t.asset === c.asset,
-                    );
-                    const a = v.tracker.entries.find(
-                      (e) => e.id === actor?.id,
-                    )?.stats;
-                    return (
-                      <tr key={c.id}>
-                        <td>{c.name}</td>
-                        <td>
-                          {a?.hp ?? c.hp ?? "–"}/{a?.maxHp ?? c.maxHp ?? "–"}
-                        </td>
-                        <td>{a?.ac ?? c.ac ?? "–"}</td>
-                        <td>{c.passive ?? "–"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="partyOverview">
+                {v.characters.map((c) => {
+                  const actors = v.scene.tokens.filter(
+                    (t) => t.asset === c.asset,
+                  );
+                  const actor = actors.length === 1 ? actors[0] : undefined;
+                  const entry = v.tracker.entries.find(
+                    (e) => e.id === actor?.id,
+                  );
+                  const a = entry?.stats;
+                  const controller =
+                    actor?.controller ||
+                    actor?.owner ||
+                    "pc:" + room + ":" + c.id;
+                  const person = v.people.find((p) => p.id === controller);
+                  const flags = [
+                    a?.life !== "Active" && a?.life,
+                    a?.conditions,
+                    a?.concentration && "Concentrating",
+                    a?.reviewRound &&
+                      v.tracker.round >= a.reviewRound &&
+                      "Review",
+                  ].filter(Boolean);
+                  return (
+                    <section key={c.id}>
+                      <h4>{c.name}</h4>
+                      <small>
+                        Level {c.level ?? "–"} ·{" "}
+                        {actors.length > 1
+                          ? "Multiple tokens"
+                          : person
+                            ? "Controller · " + person.name
+                            : "Offline"}
+                        {actors.length === 0 && " · Unplaced"}
+                      </small>
+                      <dl>
+                        <div>
+                          <dt>HP</dt>
+                          <dd>
+                            {a?.hp ?? c.hp ?? "–"}/{a?.maxHp ?? c.maxHp ?? "–"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Temp HP</dt>
+                          <dd>{a?.temp ?? "–"}</dd>
+                        </div>
+                        <div>
+                          <dt>AC</dt>
+                          <dd>{a?.ac ?? c.ac ?? "–"}</dd>
+                        </div>
+                        <div>
+                          <dt>Initiative</dt>
+                          <dd>{entry?.initiative ?? "–"}</dd>
+                        </div>
+                        <div>
+                          <dt>Passive</dt>
+                          <dd>{c.passive ?? "–"}</dd>
+                        </div>
+                        <div>
+                          <dt>Speed</dt>
+                          <dd>{a?.speed ?? c.speed ?? "–"}</dd>
+                        </div>
+                      </dl>
+                      {flags.length > 0 && <p>{flags.join(" · ")}</p>}
+                    </section>
+                  );
+                })}
+              </div>
               {!v.synced && (
                 <button
                   onClick={() => {

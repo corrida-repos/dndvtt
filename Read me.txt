@@ -80,6 +80,11 @@ roll their own initiative or enter a result. Start combat when ready.
 Other rolls only show results. Edit HP, saves, conditions and inventory
 by hand. Clear a manual override to see the synced value again.
 
+Follow turns centers your own view on each visible active unit.
+Stable, Dead, Recover and Revive change the label only. Use Reminders
+& rules to set a review round. Clear it manually when finished.
+Open Party as DM to check controllers, HP, initiative and conditions.
+
 Choose a unit in Combat and open Actions. Tap Preview on a spell, or pick
 a shape. Tap or drag to aim, pinch or scroll to zoom, and use Pan or Fit
 to reposition the map. The gold area and teal outlines are local guides.
@@ -89,7 +94,9 @@ Out-of-range targets are marked in coral. Back returns to the card.
 Open the roll history for dice details. Apply any effects by hand.
 
 Creatures lets the DM load a source book, open local 5etools JSON or make
-a unit. Saved groups start hidden by default. Choose Reveal in Combat.
+a unit. Search by exact CR or range. Clear filters resets the saved
+search for this room in your browser. For prepared encounters, each name
+must identify one saved unit. Saved groups start hidden by default. Choose Reveal in Combat.
 In a dark scene set light and personal sight in feet on each relevant unit.
 Use Layers for walls, doors and windows. Fog always takes precedence.
 Tools contains private DM trackers and rolls.

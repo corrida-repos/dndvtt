@@ -9,7 +9,9 @@ function NumberField({
   label,
   value,
   save,
+  disabled,
 }: {
+  disabled?: boolean;
   label: string;
   value?: number;
   save: (v: number | null) => void;
@@ -18,6 +20,7 @@ function NumberField({
     <label>
       {label}
       <input
+        disabled={disabled}
         aria-label={label}
         type="number"
         key={String(value)}
@@ -37,11 +40,15 @@ export function CombatPanel({
   v,
   send,
   selected,
+  follow,
+  setFollow,
   preview: showPreview,
 }: {
   v: View;
   send: Send;
   selected: string;
+  follow: boolean;
+  setFollow: (on: boolean) => void;
   preview: (a: Aim) => void;
 }) {
   const { entries, log, round, active } = v.tracker;
@@ -110,6 +117,13 @@ export function CombatPanel({
   return (
     <section className="combat">
       <h3>{round ? "Round " + round : "Initiative"}</h3>
+      <button
+        className={follow ? "on" : ""}
+        aria-pressed={follow}
+        onClick={() => setFollow(!follow)}
+      >
+        Follow turns
+      </button>
       {v.dm && (
         <>
           <div className="cluster">
@@ -182,6 +196,12 @@ export function CombatPanel({
             <span>
               {e.name}
               {e.hidden ? " · hidden" : ""}
+              {e.stats?.life &&
+                e.stats.life !== "Active" &&
+                " · " + e.stats.life}
+              {e.stats?.reviewRound != null &&
+                round >= e.stats.reviewRound &&
+                " · Review"}
             </span>
             <small>{e.stats?.hp != null ? e.stats.hp + " HP" : ""}</small>
           </button>
@@ -397,6 +417,27 @@ export function CombatPanel({
               />
             ))}
           </div>
+          <div className="lifeControl">
+            <div className="cluster" role="group" aria-label="Life status">
+              <span>Life status</span>
+              {(["Stable", "Dead", "Active"] as const).map((state) => (
+                <button
+                  key={state}
+                  className={(a.life ?? "Active") === state ? "on" : ""}
+                  aria-pressed={(a.life ?? "Active") === state}
+                  disabled={!v.dm && v.permissions?.stats === false}
+                  onClick={() => field("life", state)}
+                >
+                  {state === "Active" && a.life && a.life !== "Active"
+                    ? a.life === "Dead"
+                      ? "Revive"
+                      : "Recover"
+                    : state}
+                </button>
+              ))}
+            </div>
+            <small>Only the label changes. Edit HP and saves separately.</small>
+          </div>
           <label>
             Conditions
             <input
@@ -417,6 +458,45 @@ export function CombatPanel({
               Death save
             </button>
           </div>
+          <details className="conditionGuide">
+            <summary>
+              Reminders &amp; rules · {v.legacy ? "2014" : "2024"}
+            </summary>
+            <NumberField
+              disabled={!v.dm && v.permissions?.stats === false}
+              label="Review on round"
+              value={a.reviewRound}
+              save={(value) => field("reviewRound", value)}
+            />
+            {a.reviewRound != null && (
+              <button
+                disabled={!v.dm && v.permissions?.stats === false}
+                onClick={() => field("reviewRound", null)}
+              >
+                Clear reminder
+              </button>
+            )}
+            <p>
+              Round reminders persist until cleared. Edit conditions by hand.
+            </p>
+            <h4>Concentration</h4>
+            <p>
+              Constitution save against 10 or half the damage rounded down,
+              whichever is higher.{!v.legacy && " Maximum DC 30."} Use the save
+              on the unit's sheet.
+            </p>
+            <h4>Exhaustion</h4>
+            <p>
+              {v.legacy
+                ? "Effects accumulate. 1 · Disadvantage on ability checks. 2 · Half speed. 3 · Disadvantage on attack rolls and saves. 4 · Half maximum HP. 5 · Speed 0. 6 · Death."
+                : "Each level gives −2 to D20 Tests and −5 ft to speed. Level 6 means death."}
+            </p>
+          </details>
+          {a.reviewRound != null && round >= a.reviewRound && (
+            <p className="reviewDue" role="status">
+              Review {entry.name}’s conditions · round {a.reviewRound}
+            </p>
+          )}
           {v.dm && (
             <div className="cluster">
               <button onClick={() => field("party", !a.party)}>

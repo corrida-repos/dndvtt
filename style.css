@@ -1205,17 +1205,50 @@ label.upload.primary {
   padding: 1px 5px;
   border-radius: 5px;
 }
-.partyGrid {
-  width: 100%;
-  font-size: 12px;
-  border-collapse: collapse;
+.partyOverview section,
+.conditionGuide,
+.lifeControl {
+  background: #101e28;
+  border: 1px solid var(--border);
+  padding: 10px;
+  border-radius: 8px;
+  min-width: 0;
 }
-.partyGrid td,
-.partyGrid th {
-  text-align: left;
-  padding: 5px 2px;
-  border-bottom: 1px solid var(--border);
-  overflow-wrap: anywhere;
+.partyOverview section {
+  margin-top: 8px;
+}
+.partyOverview h4,
+.conditionGuide h4,
+.combat .reviewDue,
+.partyOverview p {
+  color: var(--accent);
+}
+.partyOverview dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.partyOverview dt,
+.partyOverview small,
+.lifeControl small {
+  font-size: 11px;
+  color: #acbec9;
+}
+.partyOverview dd {
+  font-size: 13px;
+  font-weight: 600;
+}
+.partyOverview p,
+.conditionGuide h4,
+.conditionGuide label {
+  margin-top: 8px;
+}
+.conditionGuide summary {
+  cursor: pointer;
+}
+.lifeControl .cluster {
+  margin-bottom: 5px;
 }
 .extraAim span {
   max-width: 170px;
