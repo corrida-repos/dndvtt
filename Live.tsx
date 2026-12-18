@@ -19,6 +19,10 @@ export function Ribbon({
 }) {
   const { active, entries, round, movement: m } = v.tracker;
   const ref = React.useRef<HTMLDivElement>(null);
+  const tap = React.useRef<{ id: number; x: number; y: number } | undefined>(
+    undefined,
+  );
+  const lastTouch = React.useRef(-Infinity);
   React.useEffect(() => {
     ref.current
       ?.querySelector("[aria-current=true]")
@@ -60,7 +64,31 @@ export function Ribbon({
           >
             Dash
           </button>
-          <button disabled={!m.spent} onClick={() => op("rewind")}>
+          <button
+            disabled={!m.spent}
+            onPointerDown={(e) => {
+              tap.current =
+                e.pointerType === "touch" && e.isPrimary
+                  ? { id: e.pointerId, x: e.clientX, y: e.clientY }
+                  : undefined;
+              lastTouch.current = -Infinity;
+            }}
+            onPointerCancel={() => (tap.current = undefined)}
+            onPointerUp={(e) => {
+              const start = tap.current;
+              tap.current = undefined;
+              if (!start || start.id !== e.pointerId) return;
+              // Some touch browsers suppress the click following a map drag.
+              // Consume the tap once and ignore the compatibility click.
+              lastTouch.current = e.timeStamp;
+              if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 10)
+                op("rewind");
+            }}
+            onClick={(e) => {
+              if (e.detail === 0 || e.timeStamp - lastTouch.current > 800)
+                op("rewind");
+            }}
+          >
             Rewind
           </button>
           {(v.dm || v.permissions?.endTurn !== false) && (

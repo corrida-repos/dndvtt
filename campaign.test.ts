@@ -184,9 +184,34 @@ test(
       403,
     );
     const sheet = ctx.pages().find((p) => p.url().endsWith("/801"))!;
-    await sheet.locator("#hp").evaluate((el) => (el.textContent = "14"));
+    const oldImage = await player.locator(".piece img").getAttribute("src");
+    const updatedArt = (
+      await sharp({
+        create: { width: 50, height: 50, channels: 3, background: "#43765b" },
+      })
+        .png()
+        .toBuffer()
+    ).toString("base64");
+    await sheet.evaluate((art) => {
+      document.querySelector(".ddbc-character-summary__classes")!.textContent =
+        "Druid 4 / Ranger 1";
+      document
+        .querySelectorAll(".ct-spells-spell")
+        .forEach((el) => el.remove());
+      document.querySelector<HTMLImageElement>(
+        ".ddbc-character-avatar__portrait",
+      )!.src = "data:image/png;base64," + art;
+      document.querySelector("#hp")!.textContent = "14";
+    }, updatedArt);
+    await player.waitForFunction(
+      (old) =>
+        document.querySelector(".piece img")?.getAttribute("src") !== old,
+      oldImage,
+    );
     await player.getByTitle("Library").tap();
     await player.getByText("14/39", { exact: true }).waitFor();
+    await player.getByText("Druid 4 / Ranger 1").waitFor();
+    await player.getByText("Spells · 2").waitFor();
     const res = await player.request.post(url + "/api/characters/" + room.id, {
       data: { action: "refresh", character: "802" },
     });
@@ -287,6 +312,62 @@ test(
     assert.equal(await player.locator(".aimDice output").textContent(), "—");
     assert.equal(await player.getByLabel("D20 roll mode").count(), 0);
     await player.getByText("Back", { exact: true }).tap();
+    await dm.locator("aside").getByText("Combat", { exact: true }).click();
+    await dm.getByText("Start combat", { exact: true }).click();
+    await player.getByLabel("Close library").tap();
+    const turnBar = player.locator(".turnBar");
+    const rewind = turnBar.getByText("Rewind");
+    await rewind.waitFor();
+    const actor = player.locator(".piece.turn");
+    const input = await player.context().newCDPSession(player);
+    for (const [width, height] of [
+      [390, 844],
+      [844, 390],
+      [768, 1024],
+      [1024, 768],
+    ]) {
+      await player.setViewportSize({ width, height });
+      await player.getByTitle("Fit map").tap();
+      await player.locator(".queue button[aria-current=true]").tap();
+      const box = (await actor.boundingBox())!;
+      const start = await actor.evaluate((el) => el.style.left);
+      assert.ok(box.y > (await turnBar.boundingBox())!.y);
+      const touch = async (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        dx = 0,
+      ) =>
+        input.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints:
+            type === "touchEnd"
+              ? []
+              : [
+                  {
+                    x: box.x + box.width * (0.5 + dx),
+                    y: box.y + box.height / 2,
+                    id: 0,
+                  },
+                ],
+        });
+      await touch("touchStart");
+      await touch("touchMove", 2);
+      await touch("touchEnd");
+      await player.waitForFunction(
+        () =>
+          !document.querySelector<HTMLButtonElement>(
+            ".turnBar button:disabled",
+          ),
+      );
+      assert.notEqual(await actor.evaluate((el) => el.style.left), start);
+      await rewind.tap();
+      await player.waitForFunction(
+        (x) =>
+          document.querySelector<HTMLElement>(".piece.turn")?.style.left === x,
+        start,
+      );
+      await player.screenshot({ path: dir + "/combat" + width + ".png" });
+    }
+    await dm.getByText("End", { exact: true }).click();
     await dm.getByText("Creatures", { exact: true }).click();
     await dm.getByLabel("Unit name").fill("Sentinel");
     await dm.getByLabel("HP", { exact: true }).fill("15");

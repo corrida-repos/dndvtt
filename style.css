@@ -1243,3 +1243,27 @@ label.upload.primary {
 .loupe:after {
   transform: rotate(90deg);
 }
+.ribbon .turnBar > *,
+.ribbon .queue > * {
+  flex: 0 0 auto;
+}
+.table .ribbon button {
+  touch-action: manipulation;
+  padding-inline: 10px;
+}
+@media (pointer: coarse) {
+  .table .ribbon button {
+    min-height: 44px;
+  }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .ribbon {
+    flex-wrap: nowrap;
+  }
+  .ribbon .queue {
+    flex: 1 0 23%;
+  }
+  .ribbon .turnBar {
+    min-width: 0;
+  }
+}
