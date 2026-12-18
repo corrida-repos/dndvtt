@@ -421,7 +421,11 @@ test("Beyond only applies fresh public initiative, preserving manual results and
   const before = structuredClone(s.battle);
   add({ at: 124, event: "later", total: 22 });
   add({ at: 125, event: "damage", label: "Damage", total: 40 });
-  assert.deepEqual(s.battle, before);
+  assert.equal(s.battle?.reviews?.length, 1);
+  assert.match(s.battle!.reviews![0].message, /Damage · 40/);
+  assert.deepEqual(s.battle, { ...before, reviews: s.battle!.reviews });
+  add({ at: 126, event: "secret-hit", label: "Damage", audience: "private" });
+  assert.equal(s.battle?.reviews?.length, 1);
   assert.equal(playerRows(feed).length, 4);
   combat(s, [], dm, { op: "set", id: "pc", value: null });
   s.tokens.push({ ...s.tokens[1], id: "copy" });
@@ -604,4 +608,66 @@ test("A valid 64-character participant can roll wind direction", () => {
     },
   );
   assert.equal(s.battle!.log[0].formula, "1d8");
+});
+
+test("Only the DM and affected controller can review a manual update", () => {
+  const s = scene(),
+    other = { ...pc, id: "guest" };
+  const list = (u: typeof pc) => tracker(s, [], s.tokens, u).reviews ?? [];
+  const request = { op: "requestReview", id: "pc", kind: "Damage", amount: 6 };
+  combat(s, [], dm, request);
+  const key = list(dm)[0].key;
+  assert.equal(list(pc)[0].key, key);
+  assert.equal(list(other).length, 0);
+  const done = { op: "reviewed", id: "pc", key };
+  assert.throws(() => combat(s, [], other, done));
+  assert.throws(() => combat(s, [], pc, { ...done, id: "dm" }));
+  assert.deepEqual(s.battle!.units, {});
+  combat(s, [], pc, done);
+  assert.deepEqual(list(dm), []);
+  assert.deepEqual(s.battle!.units, {});
+  combat(s, [], dm, { op: "hide", id: "dm" });
+  assert.throws(() => combat(s, [], pc, { ...request, id: "dm" }));
+  combat(s, [], dm, { ...request, id: "dm" });
+  assert.equal(list(pc).length, 0);
+});
+test("Status review keeps private rolls private and leaves concentration manual", () => {
+  const s = scene();
+  const roll = {
+    id: "pc",
+    op: "roll",
+    label: "Death save",
+    mode: "normal",
+    formula: "1d20",
+  };
+  combat(s, [], pc, { ...roll, scope: "private" });
+  assert.equal(s.battle!.reviews, undefined);
+  combat(s, [], pc, { ...roll, scope: "dm" });
+  assert.equal(tracker(s, [], s.tokens, pc).reviews?.length, 1);
+  for (const [key, value] of [
+    ["concentration", true],
+    ["hp", 14],
+    ["hp", 10],
+  ])
+    combat(s, [], pc, { op: "field", id: "pc", key, value });
+  assert.match(
+    tracker(s, [], s.tokens, dm).reviews![0].message,
+    /concentrating/,
+  );
+  assert.deepEqual(s.battle!.units.pc.manual, { concentration: true, hp: 10 });
+});
+test("Zero HP, recovery and three saves flag decisions without assigning status", () => {
+  const s = scene();
+  const update = (key: string, value: number) =>
+    combat(s, [], pc, { op: "field", id: "pc", key, value });
+  update("hp", 12);
+  update("hp", 0);
+  update("failure", 3);
+  update("hp", 4);
+  const reviews = tracker(s, [], s.tokens, pc).reviews!;
+  assert.equal(reviews.length, 3);
+  assert.match(reviews[0].message, /recovery/);
+  assert.match(reviews[1].message, /failures/);
+  assert.match(reviews[2].message, /unconsciousness/);
+  assert.deepEqual(s.battle!.units.pc.manual, { hp: 4, failure: 3 });
 });

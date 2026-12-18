@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.3.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.3.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.4.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.4.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## 1. Real-world multiplayer testing
 
@@ -15,6 +15,7 @@ The Windows connection test passed with three simulated guests and a 221 ms ping
 
 ## 2. Tabletop usability
 
+- [ ] **Check status updates during play.** Send a named condition and an HP request. Confirm only the DM and controller see them, agree who will edit and check Done clears both views. Check the alert volume during a full combat round. Test a private scene preview while the live scene has pending requests. Each scene currently has its own queue.
 - [ ] **Check physical touch controls.** Rotate a phone and tablet. Pan, pinch to zoom, drag a token twice and tap Rewind once. Only the last move should be undone.
 - [ ] **Check the action menu during play.** Choose a pinned spell, bonus action or reaction on a layered map. The menu should close for targeting. Keep the caster, area of effect and dice controls visible together. Aim, change dice, roll, then return to the action list without losing the selection.
 - [ ] **Check long character names on real devices.** Open Elowen’s card in the DM Party panel and player Character panel. Verify the full name wraps and the portrait, HP, AC, speed, six ability scores, expanded sections and Refresh snapshot button fit without horizontal scrolling.
@@ -29,13 +30,13 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 | F1–F2 · Stat blocks and cards | Bestiary conversion, skills, spells, rendered sheet updates, player card layout | Check complete action and trait coverage against more books. Show unsupported entries and their reasons. |
 | F3 · Rolls | Shift, Ctrl and Cmd card rolls, critical dice, public, DM + roller and private audiences | Offer the corresponding damage dice directly from an attack result. |
 | F4–F5 · Initiative and turns | Initiative groups, ties, reset, round transitions, active token, player end turn, hidden opponent and controller reassignment during turn notices | Opt-in Follow turns centers visible units. Check turn notices with several human players. |
-| F6 · Health | Manual HP, temporary HP, death saves and overrides survive a turn cycle | Stable, Dead, Recover and Revive preserve HP and death saves. Check labels during a live session. |
+| F6 · Health | Manual HP, temporary HP, death saves and overrides survive a turn cycle. Zero HP, recovery and three successes or failures trigger reviews | Stable, Dead, Recover and Revive preserve HP and death saves. Check labels during a live session. |
 | F7 · Identity | Character artwork refresh, token labels and movement control | Add a player-facing alias that keeps the original name out of player data until revealed. |
 | F8 · Collection | Save and deploy a hidden group, reveal one piece, use saved form stats | Add tags and portable collection import/export including stat blocks. Placed-creature files currently depend on an existing collection. |
 | F9 · Editions | XP budgets, 2014 group-size adjustment, both mob estimates | Check edition-specific core book filters, initiative modifiers and rules guidance. |
 | F10 · Token actions | Group edits, lock, controller assignment and undo | Add selection-wide initiative and condition controls to the token menu. |
-| F11 · Conditions | Manual effects and concentration persist without applying roll outcomes | One round reminder per unit and edition-specific concentration and exhaustion references. Check whether overlapping effects need separate review rounds. |
-| F12–F13 · Players and party | All six permission switches during play, limited tracker entries, roster membership and player refresh | Party shows controller, level, temporary HP, initiative and conditions. Check readability with a full party on a laptop. |
+| F11 · Conditions | Named condition requests, concentration reminders after HP reductions and manual effects | One round reminder per unit and edition-specific concentration and exhaustion references. Check whether overlapping effects need separate review rounds. |
+| F12–F13 · Players and party | All six permission switches, limited tracker entries, roster membership, player refresh and shared DM/controller requests | Party shows controller, level, temporary HP, initiative and conditions. Check readability with a full party on a laptop. |
 | F14 · Movement | Dash, movement distance, rewind and touch drags | Compare movement feedback on actual phones. Preserve last-move undo. |
 | F15 · Character refresh | Players request refresh through the DM’s paired extension | Confirm against a signed-in campaign. The DM laptop remains the only extension install. |
 | F16 · Search | Imported variants, abilities and senses. Combined type, source, CR, habitat, size and spellcaster filters | Fractional CR ranges, per-room filter recall and clearing. Check with the complete multi-book index. |
@@ -63,6 +64,10 @@ Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 371
 | Beyond Game Log · [v0.2.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.2.0) | Experimental read-only sync of completed dice results. Search the last 100 imported results. Recent clearly public rolls can be shared automatically. History and unclear audiences require DM review. Recognized private rolls stay DM-only. Public initiative import is optional. |
 | Character cards · [v0.2.1](https://github.com/corrida-repos/dndvtt/releases/tag/v0.2.1) | Long names wrap beside the portrait. Browser tests check the DM panel and player widths of 320, 412, 768 and 1366 pixels for horizontal overflow. |
 
+## Status update policy
+
+Players can change stats on tokens they control when Edit own stats is enabled. The DM handles other units. Notify the DM and the affected controller when a change is requested. Keep the target and outcome manual. A roll reminder is a prompt to check what happened. It never means an attack hit or a condition took effect. Preserve private rolls and hidden tokens. For actions outside the log or without a roll, use Combat → Status requests.
+
 ## Recent fixes and regression checks
 
 - [x] Detect 15-foot emanations and 10-foot cylinders instead of defaulting to a 20-foot range.
@@ -79,6 +84,8 @@ Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 371
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 
 ## Development evidence
+
+The [v0.4.0 workflow](https://github.com/corrida-repos/dndvtt/actions/runs/50315008107) verified the Windows upgrade from v0.3.0, backup recovery and the unpacked extension. The multiplayer suite checks camera centering without a zoom change, remembered fractional CR ranges, duplicate creature names and malformed encounters. The campaign test covers life labels, initiative, level, controller and condition reminders.
 
 - [Multiplayer regression tests](smoke.ts) use a disposable room and separate DM and guest sessions. After restarting the server, the test disables and restores each of upload, movement, drawing, template sharing, stat editing and ending a turn. It verifies the rejection and the effect of the allowed action in the same session. These are local browser and socket checks. The public tunnel and hardware checks remain open.
 

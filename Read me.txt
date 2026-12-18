@@ -80,6 +80,14 @@ roll their own initiative or enter a result. Start combat when ready.
 Other rolls only show results. Edit HP, saves, conditions and inventory
 by hand. Clear a manual override to see the synced value again.
 
+Combat > Status requests lets you select a token and request an HP,
+condition or other change. The DM and controller see the bell. One of
+you edits the token manually, then marks the request Done. Players
+can update their own tokens when Edit own stats is enabled.
+Check roll identifies the roller. Choose the affected target yourself.
+Private player rolls stay private. For effects without a public roll,
+send an explicit status request. Nothing writes back to D&D Beyond.
+
 Follow turns centers your own view on each visible active unit.
 Stable, Dead, Recover and Revive change the label only. Use Reminders
 & rules to set a review round. Clear it manually when finished.

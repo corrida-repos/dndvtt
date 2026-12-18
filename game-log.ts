@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { fresh, available } from "./combat.ts";
+import { fresh, available, remind } from "./combat.ts";
 import type { Scene, Character, BeyondRoll } from "./shared.ts";
 
 const roll = z.object({
@@ -109,6 +109,18 @@ export function admit(
         unit.beyondAt = row.at;
         item.applied = true;
       }
+    }
+    if (
+      item.shared &&
+      !/^initiative(?: check)?$/i.test(row.label) &&
+      (t || /damage|heal|save|condition/i.test(row.label))
+    ) {
+      remind(
+        (s.battle ??= fresh()),
+        "Beyond · " + row.who + " · " + row.label + " · " + row.total,
+        t?.id,
+        !!t && /^(death save|concentration)/i.test(row.label),
+      );
     }
     feed.rows.unshift(item);
     changed = true;

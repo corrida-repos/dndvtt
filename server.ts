@@ -9,6 +9,7 @@ import {
 import { archiveScene } from "./scene-export.ts";
 import { renderTile, enclosed } from "./scenery.ts";
 import {
+  reviewHealth,
   recordMove,
   illuminated,
   template,
@@ -567,6 +568,32 @@ app.post("/api/bridge", async (req) => {
   c.favorites = c.favorites?.filter((row) =>
     Object.values(c.sections).some((rows) => rows?.includes(row)),
   );
+  if (asset && previous.hp !== c.hp) {
+    for (const scene of r.scenes) {
+      for (const token of scene.tokens) {
+        if (token.asset !== asset) continue;
+        const unit = scene.battle?.units[token.id];
+        if (
+          unit?.manual.hp != null ||
+          unit?.base?.hp != null ||
+          unit?.form?.base.hp != null
+        )
+          continue;
+        const concentration =
+          unit?.manual.concentration ??
+          unit?.form?.base.concentration ??
+          unit?.base?.concentration;
+        if (previous.hp != null && c.hp != null)
+          reviewHealth(
+            (scene.battle ??= fresh()),
+            token.id,
+            previous.hp,
+            c.hp,
+            !!concentration,
+          );
+      }
+    }
+  }
   Object.assign(previous, c);
   pendingSync.delete(previous);
   save(r);
@@ -1089,7 +1116,8 @@ io.on("connection", (sock) => {
         if (["draw", "erase"].includes(d.type)) check(rules.draw !== false);
         if (["drag", "drop"].includes(d.type) || d.op === "rewind")
           check(rules.move !== false);
-        if (d.op === "field") check(rules.stats !== false);
+        if (d.op === "field" || d.op === "reviewed")
+          check(rules.stats !== false);
         if (d.op === "endTurn") check(rules.endTurn !== false);
       }
       const historyBefore =

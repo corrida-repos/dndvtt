@@ -376,6 +376,34 @@ test(
       .filter({ hasText: "Mira" });
     await mira.getByText(/Level 5 · Controller/).waitFor();
     await mira.getByText("19", { exact: true }).waitFor();
+    await dm.getByText("Combat", { exact: true }).click();
+    await dm.getByText("Status requests", { exact: true }).click();
+    await dm.getByLabel("Change to review").selectOption("Temporary HP");
+    await dm.getByLabel("Amount (optional)").fill("4");
+    await dm.getByText("Notify DM & controller").click();
+    const update = player
+      .locator(".reviewList section")
+      .filter({ hasText: "requested Temporary HP" });
+    await player.locator(".reviewBell").tap();
+    await update.getByText("Edit status").tap();
+    const tempHP = player.getByLabel("Temp HP", { exact: true });
+    assert.equal(await tempHP.inputValue(), "");
+    await tempHP.fill("4");
+    await tempHP.blur();
+    await player.locator(".reviewBell").tap();
+    await update.getByText("Done").tap();
+    await dm
+      .locator(".reviewList section")
+      .filter({ hasText: "requested Temporary HP" })
+      .waitFor({ state: "detached" });
+    await dm.getByText("Status requests", { exact: true }).click();
+    await player.getByText("Status requests", { exact: true }).tap();
+    await dm
+      .locator("aside > .row")
+      .getByText("Party", { exact: true })
+      .click();
+    await mira.getByText("4", { exact: true }).waitFor();
+    assert.equal(await guest.locator(".reviewBell").count(), 0);
     const life = player.getByRole("group", { name: "Life status" });
     for (const state of ["Stable", "Dead", "Revive"]) {
       await life.getByRole("button", { name: state, exact: true }).tap();

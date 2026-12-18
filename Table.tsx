@@ -10,6 +10,7 @@ import { BeyondPanel } from "./Beyond";
 import React, { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import {
+  Bell,
   MousePointer2,
   Hand,
   Ruler,
@@ -655,6 +656,51 @@ function Board({
     P(true);
     menuAt(null);
   }
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const due = v.tracker.entries.filter(
+    (e) => e.stats?.reviewRound && e.stats.reviewRound <= v.tracker.round,
+  );
+  const pending = (v.tracker.reviews?.length || 0) + due.length;
+  const latest = v.tracker.reviews?.[0];
+  const dueIds = due.map((e) => e.id).join(",");
+  const previousReview = useRef(new Set<string>());
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (watch || aim) return;
+    const freshDue = due.find((e) => !previousReview.current.has(e.id));
+    const freshRoll = latest && !previousReview.current.has(latest.key);
+    previousReview.current = new Set([
+      ...due.map((e) => e.id),
+      ...(v.tracker.reviews ?? []).map((r) => r.key),
+    ]);
+    if (!pending) setNotice("");
+    else if (freshDue) setNotice("Review conditions · " + freshDue.name);
+    else if (freshRoll)
+      setNotice(
+        (latest.direct ? "Update · " : "Check roll · ") +
+          (v.tracker.entries.find((e) => e.id === latest.token)?.name ??
+            "Table") +
+          " · " +
+          latest.message,
+      );
+    else setNotice("");
+  }, [latest?.key, dueIds, !!aim, watch, pending]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 4500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  function openReviews() {
+    B("Combat");
+    P(true);
+    setReviewOpen(true);
+    setNotice("");
+    requestAnimationFrame(() =>
+      document
+        .querySelector("aside .reviewPanel")
+        ?.scrollIntoView({ block: "start" }),
+    );
+  }
   const [follow, setFollow] = useState(false);
   const following = useRef(false);
   following.current = follow;
@@ -725,6 +771,18 @@ function Board({
           <button onClick={() => aimAt(undefined)}>Back</button>
         </div>
       )}
+      {notice &&
+        !watch &&
+        !aim &&
+        !(reviewOpen && panel && tab === "Combat") && (
+          <button
+            className="reviewNotice"
+            aria-live="polite"
+            onClick={openReviews}
+          >
+            {notice}
+          </button>
+        )}
       <header>
         <div className="row">
           {dm && (
@@ -736,6 +794,17 @@ function Board({
           <span className="sceneName">/ &nbsp; {s.name}</span>
         </div>
         <div className="row">
+          {!watch && pending > 0 && (
+            <button
+              className="reviewBell"
+              title="Pending status updates"
+              aria-label={"Pending status updates · " + pending}
+              onClick={openReviews}
+            >
+              <Bell />
+              <span aria-live="polite">{pending}</span>
+            </button>
+          )}
           <button
             onClick={() => {
               P(true);
@@ -1717,6 +1786,8 @@ function Board({
             />
           ) : tab === "Combat" ? (
             <CombatPanel
+              reviewOpen={reviewOpen}
+              setReviewOpen={setReviewOpen}
               follow={follow}
               setFollow={setFollow}
               preview={preview}

@@ -2,7 +2,7 @@ import { Spellbook } from "./Library";
 import { Inventory } from "./Tools";
 import { shapes, action, formulas, type Aim } from "./Aim";
 import React, { useState } from "react";
-import type { View } from "./shared";
+import { conditionChoices, reviewKinds, type View } from "./shared";
 import type { Stats } from "./combat";
 type Send = (type: string, data?: any) => void;
 function NumberField({
@@ -40,6 +40,8 @@ export function CombatPanel({
   v,
   send,
   selected,
+  reviewOpen,
+  setReviewOpen,
   follow,
   setFollow,
   preview: showPreview,
@@ -47,6 +49,8 @@ export function CombatPanel({
   v: View;
   send: Send;
   selected: string;
+  reviewOpen: boolean;
+  setReviewOpen: (x: boolean) => void;
   follow: boolean;
   setFollow: (on: boolean) => void;
   preview: (a: Aim) => void;
@@ -61,6 +65,21 @@ export function CombatPanel({
   const entry =
       entries.find((e) => e.id === id) ?? entries.find((e) => e.stats),
     a = entry?.stats;
+  const [target, setTarget] = useState(""),
+    [kind, setKind] = useState<string>(reviewKinds[0]),
+    [condition, setCondition] = useState<string>(conditionChoices[0]),
+    [change, setChange] = useState("Review"),
+    [amount, setAmount] = useState("");
+  const card = React.useRef<HTMLDivElement>(null);
+  const reviewTarget = entries.find((e) => e.id === target) ?? entry;
+  const canEdit = v.dm || v.permissions?.stats !== false;
+  const editStatus = (id: string) => {
+    pick(id);
+    setReviewOpen(false);
+    requestAnimationFrame(() =>
+      card.current?.scrollIntoView({ block: "start" }),
+    );
+  };
   const token = v.scene.tokens.find((t) => t.id === entry?.id);
   const sheet = v.characters?.find((c) => c.asset === token?.asset);
   const groups = new Map<string, string[]>();
@@ -116,6 +135,159 @@ export function CombatPanel({
     });
   return (
     <section className="combat">
+      <button
+        aria-expanded={reviewOpen}
+        onClick={() => setReviewOpen(!reviewOpen)}
+      >
+        Status requests
+      </button>
+      {reviewOpen && (
+        <div className="reviewPanel">
+          <h3>Manual updates</h3>
+          <p>
+            Check the result and choose who is affected. Only edit a token after
+            confirming the outcome. Marking a request done clears it for both
+            the DM and controller.
+          </p>
+          {!canEdit && (
+            <p>Stat editing is off. Ask the DM to make the change.</p>
+          )}
+          {entries
+            .filter((e) => e.stats?.reviewRound && e.stats.reviewRound <= round)
+            .map((e) => (
+              <button key={e.id} onClick={() => editStatus(e.id)}>
+                Review conditions · {e.name}
+              </button>
+            ))}
+          <div className="reviewList">
+            {v.tracker.reviews?.map((item) => {
+              const subject = entries.find((e) => e.id === item.token);
+              return (
+                <section key={item.key}>
+                  <strong>
+                    {item.direct ? "Update" : "Check roll"} ·{" "}
+                    {subject?.name ?? (item.token ? "Removed token" : "Table")}
+                  </strong>
+                  <p>{item.message}</p>
+                  <div className="cluster">
+                    {item.direct && subject?.stats && canEdit && (
+                      <button onClick={() => editStatus(subject.id)}>
+                        Edit status
+                      </button>
+                    )}
+                    {canEdit && (
+                      <button
+                        onClick={() =>
+                          act("reviewed", { id: item.token, key: item.key })
+                        }
+                      >
+                        Done
+                      </button>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+          {!!entries.length && (
+            <>
+              <label>
+                Affected token
+                <select
+                  value={reviewTarget?.id ?? ""}
+                  onChange={(e) => setTarget(e.target.value)}
+                >
+                  {entries.map((e) => (
+                    <option key={e.id} value={e.id}>
+                      {e.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Change to review
+                <select
+                  value={kind}
+                  onChange={(e) => {
+                    setKind(e.target.value);
+                    setAmount("");
+                  }}
+                >
+                  {reviewKinds.map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+              {kind === "Condition" && (
+                <>
+                  <label>
+                    Condition change
+                    <select
+                      value={change}
+                      onChange={(e) => setChange(e.target.value)}
+                    >
+                      {["Review", "Add", "Remove"].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Condition name
+                    <select
+                      value={condition}
+                      onChange={(e) => setCondition(e.target.value)}
+                    >
+                      {conditionChoices.map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                  </label>
+                </>
+              )}
+              {["Damage", "Healing", "Temporary HP"].includes(kind) && (
+                <label>
+                  Amount (optional)
+                  <input
+                    type="number"
+                    min="0"
+                    max="100000"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                  />
+                </label>
+              )}
+              <div className="cluster">
+                {reviewTarget?.stats && canEdit && (
+                  <button onClick={() => editStatus(reviewTarget.id)}>
+                    Edit selected token
+                  </button>
+                )}
+                <button
+                  disabled={
+                    !reviewTarget ||
+                    (!!amount &&
+                      (!Number.isInteger(+amount) ||
+                        +amount < 0 ||
+                        +amount > 100000))
+                  }
+                  onClick={() => {
+                    act("requestReview", {
+                      id: reviewTarget?.id,
+                      kind,
+                      condition,
+                      change,
+                      amount: amount === "" ? undefined : Number(amount),
+                    });
+                    setAmount("");
+                  }}
+                >
+                  Notify DM &amp; controller
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
       <h3>{round ? "Round " + round : "Initiative"}</h3>
       <button
         className={follow ? "on" : ""}
@@ -396,7 +568,7 @@ export function CombatPanel({
               <option>disadvantage</option>
             </select>
           </label>
-          <div className="statgrid">
+          <div ref={card} className="statgrid">
             {Object.entries({
               bonus: "Init mod",
               dex: "DEX",
@@ -411,6 +583,7 @@ export function CombatPanel({
             }).map(([k, label]) => (
               <NumberField
                 key={k}
+                disabled={!canEdit}
                 label={label}
                 value={a[k as keyof Stats] as number}
                 save={(val) => field(k as keyof Stats, val)}
@@ -441,6 +614,7 @@ export function CombatPanel({
           <label>
             Conditions
             <input
+              disabled={!canEdit}
               key={a.conditions}
               defaultValue={a.conditions}
               placeholder="Prone, poisoned…"
@@ -449,6 +623,7 @@ export function CombatPanel({
           </label>
           <div className="cluster">
             <button
+              disabled={!canEdit}
               className={a.concentration ? "on" : ""}
               onClick={() => field("concentration", !a.concentration)}
             >

@@ -217,3 +217,33 @@ export function characterId(input: string) {
     );
   return m?.[1];
 }
+
+export const reviewKinds = [
+  "Damage",
+  "Healing",
+  "Temporary HP",
+  "Condition",
+  "Concentration",
+  "Death saves",
+  "Life status",
+  "Resource",
+  "Other status",
+] as const;
+export const conditionChoices = [
+  "Any condition",
+  "Blinded",
+  "Charmed",
+  "Deafened",
+  "Exhaustion",
+  "Frightened",
+  "Grappled",
+  "Incapacitated",
+  "Invisible",
+  "Paralyzed",
+  "Petrified",
+  "Poisoned",
+  "Prone",
+  "Restrained",
+  "Stunned",
+  "Unconscious",
+] as const;

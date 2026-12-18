@@ -2,6 +2,8 @@ import { crosses } from "./scenery.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
+  conditionChoices,
+  reviewKinds,
   feet,
   type Point,
   visible,
@@ -69,7 +71,39 @@ type Roll = {
   scope: string;
   token?: string;
 };
+type Review = { key: string; token?: string; message: string; direct: boolean };
+export function remind(
+  b: Battle,
+  message: string,
+  token?: string,
+  direct = false,
+) {
+  const review = { key: randomUUID(), token, message, direct };
+  b.reviews = [review, ...(b.reviews || []).slice(0, 99)];
+}
+export function reviewHealth(
+  b: Battle,
+  id: string,
+  before: number | undefined,
+  after: number | undefined,
+  concentration: boolean,
+  hp = true,
+) {
+  if (before == null || after == null || before === after) return;
+  const reasons = [];
+  if (hp && before > 0 && after <= 0)
+    reasons.push("Check unconsciousness, life status and saves");
+  if (hp && before <= 0 && after > 0)
+    reasons.push("Review recovery, conditions and death saves");
+  if (concentration && after < before)
+    reasons.push(
+      "HP decreased while concentrating · check whether a save is needed",
+    );
+  if (reasons.length) remind(b, reasons.join(" · "), id, true);
+}
 export type Battle = {
+  reviews?: Review[];
+
   travel?: { key: string; dash: boolean; steps: Point[] };
   units: Record<string, Unit>;
   round: number;
@@ -87,6 +121,7 @@ export type Entry = {
   hidden?: boolean;
 };
 export type Tracker = {
+  reviews?: Review[];
   movement?: { spent: number; speed?: number; dash: boolean };
   entries: Entry[];
   round: number;
@@ -238,6 +273,11 @@ export function tracker(
     movement: active?.stats
       ? { spent, speed: active.stats.speed, dash: !!travel?.dash }
       : undefined,
+    reviews: b.reviews?.filter(
+      (r) =>
+        u.dm ||
+        (r.direct && r.token && list.some((e) => e.id === r.token && e.stats)),
+    ),
     entries: list,
     round: b.round,
     active: allowed.has(b.active) ? b.active : "",
@@ -289,6 +329,38 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
   };
   const authorized =
     t && (u.dm || available(illuminated(s, u.id), t)) && controls(t, u);
+  if (d.op === "requestReview") {
+    requireAccess(
+      t &&
+        (u.dm ||
+          (available(illuminated(s, u.id), t) && !b.units[t.id]?.excluded)),
+    );
+    const kind = z.enum(reviewKinds).parse(d.kind);
+    const amount = z
+      .number()
+      .int()
+      .min(0)
+      .max(100000)
+      .optional()
+      .parse(d.amount);
+    const label =
+      kind === "Condition"
+        ? z.enum(["Add", "Remove", "Review"]).parse(d.change ?? "Review") +
+          " · " +
+          z.enum(conditionChoices).parse(d.condition ?? conditionChoices[0])
+        : kind + (amount == null ? "" : " · " + amount);
+    remind(b, u.name + " requested " + label, t.id, true);
+    return;
+  }
+  if (d.op === "reviewed") {
+    const review = b.reviews?.find((x) => x.key === d.key);
+    requireAccess(
+      review &&
+        (u.dm || (review.direct && authorized && t && review.token === t.id)),
+    );
+    b.reviews = b.reviews?.filter((x) => x !== review);
+    return;
+  }
   if (d.op === "endTurn") {
     requireAccess(authorized && t && t.id === b.active && b.round === d.round);
     combat(s, chars, { ...u, dm: true }, { op: "next" });
@@ -324,6 +396,21 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
       t?.id,
       d.critical === true,
     );
+    const result = b.log[0];
+    if (
+      (result.scope !== "private" || u.dm) &&
+      (t || d.critical || !/d20\b/i.test(result.formula))
+    ) {
+      const own = /^(death save|concentration)(?:$| check| save)/i.test(
+        result.label,
+      );
+      remind(
+        b,
+        result.who + " · " + result.label + " · " + result.total,
+        t?.id,
+        own && result.scope !== "private" && !u.dm,
+      );
+    }
   } else if (d.op === "initiative") {
     const group = z.enum(["all", "creatures", "missing", "one"]).parse(d.group);
     requireAccess(group === "one" ? authorized : u.dm);
@@ -354,8 +441,29 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
       u.dm ||
         !["tie", "party", "sight", "light", "tools", "journal"].includes(k),
     );
+    const old = all.find((e) => e.id === t.id)?.stats;
     if (d.value === null) delete unit(t.id).manual[k as keyof Stats];
     else Object.assign(unit(t.id).manual, fields.parse({ [k]: d.value }));
+    if (k === "hp" || k === "temp") {
+      const next = entries(s, chars).find((e) => e.id === t.id)?.stats;
+      reviewHealth(
+        b,
+        t.id,
+        old?.[k],
+        next?.[k],
+        !!old?.concentration,
+        k === "hp",
+      );
+    }
+    if ((k === "success" || k === "failure") && d.value === 3 && old?.[k] !== 3)
+      remind(
+        b,
+        "Three death save " +
+          (k === "success" ? "successes" : "failures") +
+          " · review life status and saves",
+        t.id,
+        true,
+      );
   } else if (d.op === "set") {
     requireAccess(authorized && t);
     delete unit(t.id).beyondAt;
