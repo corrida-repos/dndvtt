@@ -10,7 +10,7 @@ import {
   reconcile,
   available,
 } from "./combat.ts";
-import { testPlayers } from "./probe.ts";
+import { testPlayers, probeBoard } from "./probe.ts";
 import { HomeHost } from "./host.ts";
 import { createReadStream } from "node:fs";
 import { backup } from "./backups.ts";
@@ -86,6 +86,7 @@ const rooms = new Map(
     .map((row) => [row.id, row.body]),
 );
 function save(body: Room) {
+  if (body.id === probeId) return;
   db.insert(table)
     .values({ id: body.id, body })
     .onConflictDoUpdate({ target: table.id, set: { body } })
@@ -235,7 +236,7 @@ app.post("/api/check", async (req) => {
   probing = true;
   const id = uid(),
     invite = uid(),
-    board = scene();
+    board = probeBoard();
   probeId = id;
   rooms.set(id, {
     id,
@@ -246,11 +247,11 @@ app.post("/api/check", async (req) => {
     scenes: [board],
   });
   try {
-    return await testPlayers(home.inviteOrigin, invite, id, board.id);
+    return await testPlayers(home.inviteOrigin, invite, id, board);
   } catch {
     check(
       false,
-      "Could not verify both players. Check the launcher and try again in a minute.",
+      "Could not verify the guest connection, move, visibility or reconnect. Check the launcher and try again in a minute.",
     );
   } finally {
     rooms.delete(id);

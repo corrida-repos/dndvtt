@@ -1,4 +1,5 @@
-import { testPlayers } from "./probe.ts";
+import Database from "better-sqlite3";
+import { testPlayers, probeBoard } from "./probe.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -14,6 +15,22 @@ test(
   async (t) => {
     const dir = resolve("data/test-host-" + randomUUID());
     mkdirSync(dir, { recursive: true });
+    const board = probeBoard(),
+      probe = {
+        id: randomUUID(),
+        name: "Test",
+        invite: randomUUID(),
+        active: board.id,
+        scenes: [board],
+        assets: [],
+      };
+    const db = new Database(dir + "/table.db");
+    db.exec("CREATE TABLE rooms(id TEXT PRIMARY KEY,body TEXT NOT NULL)");
+    db.prepare("INSERT INTO rooms VALUES(?,?)").run(
+      probe.id,
+      JSON.stringify(probe),
+    );
+    db.close();
     const fake = dir + "/connector";
     writeFileSync(
       fake,
@@ -82,16 +99,15 @@ exec sleep 25
       headers: { cookie, "content-type": "application/json" },
       body: JSON.stringify({ name: "Test", action: "create" }),
     }).then((r) => r.json());
-    const sceneId = await fetch(host + "/api/rooms", { headers: { cookie } })
-      .then((r) => r.json())
-      .then((list) => list[0].active);
     const result = await testPlayers(
       gateway,
-      room.invite,
-      room.id,
-      sceneId,
+      probe.invite,
+      probe.id,
+      board,
       origin,
     );
+    assert.ok(result.reconnected);
+    assert.equal(result.players, 3);
     assert.ok(result.elapsed >= result.relay);
     const joined = await fetch(gateway + "/api/join", {
       method: "POST",

@@ -338,6 +338,7 @@ try {
   await other.close();
   await dm.getByTitle("Lock or unlock").click();
   await pl.waitForSelector(".piece svg");
+  const observers: (typeof dm)[] = [];
   // All device classes follow the same player link, without DM credentials.
   for (const [width, height] of [
     [1366, 768],
@@ -418,6 +419,23 @@ try {
         box.x + 2 * box.width,
       );
       await dm.locator(".piece[title=Ranger]").waitFor();
+      const position = await ranger.evaluate((el) => el.style.left);
+      assert.equal(observers.length, 2);
+      for (const watcher of observers) {
+        await watcher.waitForFunction(
+          (x) =>
+            document.querySelector<HTMLElement>(".piece[title=Ranger]")?.style
+              .left === x,
+          position,
+        );
+        await watcher.reload();
+        await watcher.waitForFunction(
+          (x) =>
+            document.querySelector<HTMLElement>(".piece[title=Ranger]")?.style
+              .left === x,
+          position,
+        );
+      }
       await device.setViewportSize({ width: 844, height: 390 });
       await device.waitForFunction(
         () =>
@@ -425,8 +443,10 @@ try {
       );
       await ranger.waitFor();
     }
-    await device.close();
+    if (width === 1366 || width === 768) observers.push(device);
+    else await device.close();
   }
+  for (const watcher of observers) await watcher.close();
   child.kill();
   await once(child, "exit");
   child = await start();

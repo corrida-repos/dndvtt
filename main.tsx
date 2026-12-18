@@ -222,7 +222,7 @@ function ConnectionCheck() {
           try {
             const r = await api("check", {});
             setStatus(
-              "Two test players joined and exchanged a ping in " +
+              "Three guests verified movement, fog and reconnection. Ping took " +
                 r.relay +
                 " ms.",
             );
