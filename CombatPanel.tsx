@@ -56,6 +56,32 @@ export function CombatPanel({
     a = entry?.stats;
   const token = v.scene.tokens.find((t) => t.id === entry?.id);
   const sheet = v.characters?.find((c) => c.asset === token?.asset);
+  const groups = new Map<string, string[]>();
+  for (const [section, rows] of Object.entries(sheet?.sections || {})) {
+    if (
+      ![
+        "Attacks",
+        "Bonus actions",
+        "Reactions",
+        "Spells",
+        "Skills",
+        "Saves",
+        "Features",
+      ].includes(section)
+    )
+      continue;
+    for (const row of rows) {
+      const key = sheet?.favorites?.includes(row)
+        ? "Pinned"
+        : /\bbonus action\b/i.test(row)
+          ? "Bonus actions"
+          : /^(?:reaction\b)|\b(?:as a|1) reaction\b/i.test(row)
+            ? "Reactions"
+            : section;
+      if (!groups.has(key)) groups.set(key, []);
+      if (!groups.get(key)!.includes(row)) groups.get(key)!.push(row);
+    }
+  }
   const act = (op: string, data = {}) =>
     send("combat", { op, id: entry?.id, ...data });
   const field = (key: keyof Stats, value: unknown) =>
@@ -211,19 +237,42 @@ export function CombatPanel({
                   </button>
                 ))}
               </div>
-              <Spellbook t={token} preview={preview} legacy={v.legacy} />
-              {Object.entries(sheet?.sections || {})
-                .filter(([k]) =>
-                  ["Attacks", "Spells", "Skills", "Saves", "Features"].includes(
-                    k,
-                  ),
+              <Spellbook
+                sheet={sheet}
+                t={token}
+                preview={preview}
+                legacy={v.legacy}
+              />
+              {Array.from(groups)
+                .sort(
+                  ([a], [b]) => Number(b === "Pinned") - Number(a === "Pinned"),
                 )
                 .map(([k, rows]) => (
-                  <details key={k} open={k === "Spells" || k === "Attacks"}>
+                  <details
+                    key={k}
+                    open={k === "Pinned" || k === "Spells" || k === "Attacks"}
+                  >
                     <summary>{k}</summary>
                     {rows.map((line, i) => (
                       <div className="actionRow" key={i}>
                         <span>{line}</span>
+                        {!["Skills", "Saves"].includes(k) && (
+                          <button
+                            aria-label={
+                              (k === "Pinned" ? "Unpin " : "Pin ") + line
+                            }
+                            aria-pressed={k === "Pinned"}
+                            onClick={() =>
+                              send("favorite", {
+                                character: sheet!.id,
+                                row: line,
+                                enabled: k !== "Pinned",
+                              })
+                            }
+                          >
+                            {k === "Pinned" ? "★ Unpin" : "☆ Pin"}
+                          </button>
+                        )}
                         <div className="cluster">
                           {!["Skills", "Saves"].includes(k) && (
                             <button

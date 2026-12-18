@@ -158,6 +158,10 @@
         '.ddbc-saving-throws-summary__ability,.ct-saving-throws-summary__ability,[class*="savingThrowItem" i]',
       Attacks: '.ct-combat-attack,.ddbc-combat-attack,[class*="attackRow" i]',
       Spells: '.ct-spells-spell,.ddbc-spells-spell,[class*="spellRow" i]',
+      "Bonus actions":
+        '.ct-actions-list__activatable--bonus-action,[data-action-type="bonus-action"],[class*="bonusActionRow" i]',
+      Reactions:
+        '.ct-actions-list__activatable--reaction,[data-action-type="reaction"],[class*="reactionRow" i]',
       Slots: '.ct-spells-level-casting,[class*="spellSlots" i]',
       Inventory:
         '.ct-equipment-item,.ddbc-equipment-item,[class*="equipmentRow" i]',

@@ -98,6 +98,7 @@ function Spell({
   );
 }
 export function Spellbook({
+  sheet,
   t,
   preview,
   legacy,
@@ -105,7 +106,17 @@ export function Spellbook({
   t: Token;
   preview: (a: Aim) => void;
   legacy?: boolean;
+  sheet?: import("./shared").Character;
 }) {
+  const [matched, match] = useState(false);
+  const known = sheet?.sections?.Spells || [];
+  const spells = known.map(
+    (row) => " " + row.toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ",
+  );
+  const onSheet = (name: string) =>
+    spells.some((row) =>
+      row.includes(" " + name.toLowerCase().replace(/[^a-z0-9]+/g, " ") + " "),
+    );
   const [rows, R] = useState<any[]>([]),
     [query, Q] = useState(""),
     [level, L] = useState(""),
@@ -146,6 +157,26 @@ export function Spellbook({
         Load spell books
       </button>
       <small>{status}</small>
+      {sheet && (
+        <>
+          <p>
+            Beyond slots ·{" "}
+            {sheet.sections?.Slots?.join(" · ") || "No slot rows captured"}
+          </p>
+          <label>
+            <input
+              type="checkbox"
+              checked={matched}
+              onChange={(e) => match(e.target.checked)}
+            />{" "}
+            Match names in {known.length} synced spell rows
+          </label>
+          <small>
+            Text matches only. Verify preparations and remaining slots on the
+            sheet.
+          </small>
+        </>
+      )}
       <input
         placeholder="Find spell"
         value={query}
@@ -176,6 +207,7 @@ export function Spellbook({
       {rows
         .filter(
           (s) =>
+            (!matched || !sheet || onSheet(s.name)) &&
             s.name.toLowerCase().includes(query.toLowerCase()) &&
             (!time || s.time?.some((x: any) => x.unit === time)) &&
             (!level || s.level === Number(level)),

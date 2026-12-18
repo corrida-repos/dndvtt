@@ -311,6 +311,8 @@ const sheet = z.object({
         "Skills",
         "Saves",
         "Attacks",
+        "Bonus actions",
+        "Reactions",
         "Spells",
         "Slots",
         "Inventory",
@@ -518,6 +520,9 @@ app.post("/api/bridge", async (req) => {
     asset,
     updated: Date.now(),
   };
+  c.favorites = c.favorites?.filter((row) =>
+    Object.values(c.sections).some((rows) => rows?.includes(row)),
+  );
   Object.assign(previous, c);
   pendingSync.delete(previous);
   save(r);
@@ -1011,6 +1016,23 @@ io.on("connection", (sock) => {
           ? snapshot(s)
           : null;
       const before = historyBefore?.tokens;
+      if (d.type === "favorite") {
+        const c = r.characters?.find((c) => c.id === d.character);
+        check(c && (dm || pcId(r, c.id) === u.id));
+        const row = z.string().min(1).max(320).parse(d.row);
+        check(
+          Object.values(c.sections || {}).some((rows) => rows.includes(row)),
+          "Refresh the action list",
+        );
+        const selected = new Set(c.favorites);
+        if (z.boolean().parse(d.enabled)) selected.add(row);
+        else selected.delete(row);
+        check(selected.size <= 12, "Unpin an action first (12 maximum)");
+        c.favorites = [...selected];
+        save(r);
+        broadcast(room);
+        return;
+      }
       if (d.type === "pin") {
         check(dm || r.permissions?.share !== false);
         const t = s.tokens.find((t) => t.id === d.id);

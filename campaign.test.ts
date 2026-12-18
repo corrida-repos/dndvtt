@@ -108,7 +108,7 @@ test(
           : `<h1 class="ddbc-character-name">${who}</h1>
  <img class="ddbc-character-avatar__portrait" src="data:image/png;base64,${art}"/>
  <div class="ct-quick-info__health"><div class="styles_innerContainer"><div class="styles_item">Current <button id="hp">21</button></div><div class="styles_item">Max 39</div></div></div>
- <div class="ct-spells-spell">Fireball 150 ft 20 ft radius 8d6</div><div class="ct-spells-spell">Ray +7 range 60 ft 2d8+4</div><div class="ct-skills__item">Arcana +4</div><div class="ddbc-character-summary__classes">Druid 5</div>
+ <div class="ct-spells-spell">Fireball 150 ft 20 ft radius 8d6</div><div class="ct-spells-spell">Ray +7 range 60 ft 2d8+4</div><div data-action-type="bonus-action">Quick step</div><div data-action-type="reaction">Shield</div><div class="ct-spells-level-casting">Level 3 · 1/2</div><div class="ct-skills__item">Arcana +4</div><div class="ddbc-character-summary__classes">Druid 5</div>
  <div class="ddbc-armor-class-box__value">17</div>
  <div class="ddbc-ability-summary">STR <span class="ddbc-ability-summary__secondary">12</span></div>`;
       return route.fulfill({
@@ -196,6 +196,16 @@ test(
     await player.getByText("Combat", { exact: true }).tap();
     await player.getByText("Roll initiative", { exact: true }).tap();
     await player.getByText("Reroll", { exact: true }).waitFor();
+    await player
+      .locator(".actions")
+      .getByText("Bonus actions", { exact: true })
+      .waitFor();
+    await player
+      .locator(".actions")
+      .getByText("Reactions", { exact: true })
+      .waitFor();
+    await player.getByRole("button", { name: /^Pin Fireball/ }).tap();
+    await player.getByRole("button", { name: /^Unpin Fireball/ }).waitFor();
     await player.getByText("Preview", { exact: true }).first().tap();
     for (const [width, height] of [
       [390, 844],
