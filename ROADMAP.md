@@ -27,25 +27,25 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 | Butler area | Exercised in Waystone | Missing behavior or next check |
 | --- | --- | --- |
 | F1–F2 · Stat blocks and cards | Bestiary conversion, skills, spells, rendered sheet updates, player card layout | Check complete action and trait coverage against more books. Show unsupported entries and their reasons. |
-| F3 · Rolls | Advantage, disadvantage, critical dice, public, DM + roller and private audiences | Offer the corresponding damage dice directly from an attack result. Test keyboard shortcuts and critical choices through the UI. |
-| F4–F5 · Initiative and turns | Initiative groups, ties, start, previous, next, round transition, active token, player end turn | Test visible-order notices with more than one owner and a hidden opponent. Consider an opt-in camera follow setting. |
+| F3 · Rolls | Shift, Ctrl and Cmd card rolls, critical dice, public, DM + roller and private audiences | Offer the corresponding damage dice directly from an attack result. |
+| F4–F5 · Initiative and turns | Initiative groups, ties, reset, round transitions, active token, player end turn, hidden opponent and controller reassignment during turn notices | Check turn notices with several human players. Consider an opt-in camera follow setting. |
 | F6 · Health | Manual HP, temporary HP, death saves and overrides survive a turn cycle | Add explicit manual Stable, Dead and Revive controls. Never infer these from HP or rolls. |
 | F7 · Identity | Character artwork refresh, token labels and movement control | Add a player-facing alias that keeps the original name out of player data until revealed. |
 | F8 · Collection | Save and deploy a hidden group, reveal one piece, use saved form stats | Add tags and portable collection import/export including stat blocks. Placed-creature files currently depend on an existing collection. |
 | F9 · Editions | XP budgets, 2014 group-size adjustment, both mob estimates | Check edition-specific core book filters, initiative modifiers and rules guidance. |
 | F10 · Token actions | Group edits, lock, controller assignment and undo | Add selection-wide initiative and condition controls to the token menu. |
 | F11 · Conditions | Manual effects and concentration persist without applying roll outcomes | Add duration reminders, optional concentration DC reference and exhaustion guidance. Let the user end effects. |
-| F12–F13 · Players and party | Guest permissions, limited tracker entries, roster membership and player refresh | Check all permission toggles while connected. Expand the party overview with controller, level, temporary HP, initiative and conditions. |
+| F12–F13 · Players and party | All six permission switches during play, limited tracker entries, roster membership and player refresh | Expand the party overview with controller, level, temporary HP, initiative and conditions. |
 | F14 · Movement | Dash, movement distance, rewind and touch drags | Compare movement feedback on actual phones. Preserve last-move undo. |
 | F15 · Character refresh | Players request refresh through the DM’s paired extension | Confirm against a signed-in campaign. The DM laptop remains the only extension install. |
-| F16 · Search | Imported variants, abilities and senses | Test combined search filters in the browser. Add CR ranges and remembered filters. |
+| F16 · Search | Imported variants, abilities and senses. Combined type, source, CR, habitat, size and spellcaster filters | Add CR ranges and remembered filters. |
 
 ### Additional play guide differences
 
 - **Action menu and targeting.** Check pinned actions and all template shapes on a layered map. Add a searchable reference for common actions, optional maneuvers, legendary actions and martial house rules, with roll choices and costs. Preserve the unobstructed map preview.
 - **Lighting and forms.** Walls, windows, personal sight and manual fog have tests. Compare separate sense ranges, bright and dim light boundaries, and a private vision overlay. Saved forms need eligibility guidance and a dedicated player-facing form preview.
 - **DM tools.** Browser tests exercise Trap, Treasure, Vehicle, Morale, Mob, Chase, Naval, Aerial and Mass combat. They check roll labels and formulas, rules switching, treasure division, chase allowance, capped fall dice and player privacy. These are manual trackers. Butler also has book-specific hazards, object materials, mob saves, chase roles, vehicle mishaps, ship stations, officers, formation rosters and commanders. Evaluate each as a reference or user-selected roll.
-- **Encounter preparation.** Exercise importing positions with missing collection entries, exporting placed creatures and switching scenes during combat. Keep prepared artwork, private notes and hidden participants out of guest responses.
+- **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Next, check duplicate names in the collection and recovery from malformed encounter files.
 
 ### Repeatable audit
 
@@ -79,6 +79,9 @@ Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 371
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 
 ## Development evidence
+
+- [Multiplayer regression tests](smoke.ts) use a disposable room and separate DM and guest sessions. After restarting the server, the test disables and restores each of upload, movement, drawing, template sharing, stat editing and ending a turn. It verifies the rejection and the effect of the allowed action in the same session. These are local browser and socket checks. The public tunnel and hardware checks remain open.
+
 
 The v0.3.0 audit passed 37 unit and host tests, the campaign browser scenario and the multiplayer smoke suite. The [release workflow](https://github.com/corrida-repos/dndvtt/actions/runs/50312323781) additionally tested the packaged Windows server and the [unpacked extension](https://github.com/corrida-repos/dndvtt/actions/runs/50312323781/job/155193524316). The extension used local sample pages for pairing, HP changes, a public initiative result and reconnecting with a sheet already open. The checkboxes above for the public tunnel, physical devices and the signed-in campaign require separate live evidence.
 

@@ -1,3 +1,5 @@
+import type { View } from "./shared.ts";
+import { readFile } from "node:fs/promises";
 import { executablePath, testEnv } from "./test-browser.ts";
 import { chromium } from "playwright";
 import sharp from "sharp";
@@ -470,6 +472,298 @@ try {
   await dm.reload();
   await dm.locator(".piece").nth(1).waitFor();
   await dm.waitForSelector(".piece svg");
+  // Keep the same two live sessions while the DM changes every permission.
+  const owner = await connect(dm);
+  const wizard = await connect(pl);
+  const unit = wizard.view.scene.tokens.find(
+    (t: { owner: string }) => t.owner === wizard.view.me,
+  );
+  assert.ok(unit);
+  const sendAndCheck = async (
+    actor: typeof owner,
+    command: Record<string, unknown>,
+    denied = false,
+  ) => {
+    const socket = actor.sock;
+    const reply = await new Promise<any>((ok, fail) => {
+      const timer = setTimeout(() => {
+        clear();
+        fail(Error("No result for " + JSON.stringify(command)));
+      }, 5000);
+      function clear() {
+        clearTimeout(timer);
+        socket.off("problem", error);
+        wizard.sock.off("view", view);
+      }
+      function error(reason: string) {
+        clear();
+        if (denied && reason === "Access denied") ok(undefined);
+        else fail(Error(reason));
+      }
+      function view(v: any) {
+        clear();
+        if (denied)
+          fail(Error("Accepted disabled action " + JSON.stringify(command)));
+        else ok(v);
+      }
+      socket.once("problem", error);
+      wizard.sock.once("view", view);
+      socket.emit("act", { scene: wizard.view.scene.id, ...command });
+    });
+    return reply;
+  };
+  const permit = async (key: string, value: boolean) => {
+    const seen = await sendAndCheck(owner, { type: "permission", key, value });
+    assert.equal(seen.permissions[key], value);
+  };
+  function nextView({ sock }: typeof owner) {
+    return new Promise<View>((resolve, reject) => {
+      function received(view: View) {
+        clearTimeout(timer);
+        resolve(view);
+      }
+      const timer = setTimeout(() => {
+        sock.off("view", received);
+        reject(Error("Timed out waiting for room view"));
+      }, 5000);
+      sock.once("view", received);
+    });
+  }
+  const requestUpload = () =>
+    pl.request.post(url + "/api/upload/" + r.id + "/token", {
+      multipart: { file: { name: "Test.png", mimeType: "image/png", buffer } },
+    });
+  await permit("upload", false);
+  assert.equal((await requestUpload()).status(), 403);
+  await permit("upload", true);
+  const uploaded = nextView(wizard);
+  assert.equal((await requestUpload()).status(), 200);
+  assert.ok((await uploaded).assets.some((a) => a.name === "Test"));
+  const point = { x: unit.x, y: unit.y };
+  const checkAction = async (key: string, command: Record<string, unknown>) => {
+    await permit(key, false);
+    await sendAndCheck(wizard, command, true);
+    await permit(key, true);
+    return sendAndCheck(wizard, command);
+  };
+  const drag = { type: "drop", id: unit.id, x: unit.x + 1, y: unit.y };
+  const afterMove = await checkAction("move", drag);
+  assert.ok(
+    afterMove.scene.tokens.some(
+      (t: { id: string; x: number }) => t.id === unit.id && t.x === unit.x + 1,
+    ),
+  );
+  const drawing = await checkAction("draw", {
+    type: "draw",
+    points: [point, { x: point.x + 1, y: point.y }],
+    width: 3,
+    color: "#123456",
+    shape: "Line",
+  });
+  assert.equal(drawing.scene.ink.at(-1).color, "#123456");
+  const shared = await checkAction("share", {
+    type: "pin",
+    shape: "Circle",
+    target: point,
+    size: 5,
+    id: unit.id,
+    name: "Visibility test",
+  });
+  assert.equal(shared.scene.effects.at(-1).name, "Visibility test");
+  const stats = await checkAction("stats", {
+    type: "combat",
+    op: "field",
+    id: unit.id,
+    key: "temp",
+    value: 7,
+  });
+  assert.equal(
+    stats.tracker.entries.find((e: { id: string }) => e.id === unit.id).stats
+      .temp,
+    7,
+  );
+  await sendAndCheck(owner, {
+    type: "combat",
+    op: "set",
+    id: unit.id,
+    value: 20,
+  });
+  const started = await sendAndCheck(owner, { type: "combat", op: "start" });
+  assert.equal(started.tracker.active, unit.id);
+  const ended = await checkAction("endTurn", {
+    type: "combat",
+    op: "endTurn",
+    id: unit.id,
+    round: started.tracker.round,
+  });
+  assert.equal(ended.tracker.round, started.tracker.round + 1);
+  // Changing the DM's preview must not switch players or reset the encounter.
+  const sceneSwitch = async (type: string, scene: string, id?: string) => {
+    const update = Promise.all([nextView(owner), nextView(wizard)]);
+    owner.sock.emit("act", { scene, type, id });
+    const [hostState, playerState] = await update;
+    return { hostState, playerState };
+  };
+  const blank = await sceneSwitch("new", scene);
+  const blankScene = blank.hostState.scene.id;
+  assert.notEqual(blankScene, scene);
+  assert.equal(blank.playerState.scene.id, scene);
+  assert.equal(blank.playerState.tracker.round, ended.tracker.round);
+  const published = await sceneSwitch("live", blankScene);
+  assert.equal(published.playerState.scene.id, blankScene);
+  assert.equal(published.playerState.tracker.round, 0);
+  assert.equal(published.playerState.scene.tokens.length, 0);
+  const restored = await sceneSwitch("preview", blankScene, scene);
+  assert.equal(restored.playerState.scene.id, blankScene);
+  const back = await sceneSwitch("live", scene);
+  assert.equal(back.playerState.tracker.active, unit.id);
+  assert.equal(back.playerState.tracker.round, ended.tracker.round);
+  await sendAndCheck(owner, { type: "combat", op: "end" });
+  console.log("Private preview and live combat scene switching passed");
+
+  await dm.getByText("Creatures", { exact: true }).click();
+  const base = {
+    name: "Marsh caller",
+    dex: 14,
+    type: "fey",
+    size: ["M"],
+    environment: ["swamp"],
+    cr: "2",
+    source: "TEST",
+    spellcasting: [{ name: "Magic" }],
+  };
+  const monster = [
+    base,
+    ...Object.entries({
+      type: "beast",
+      size: ["L"],
+      environment: ["forest"],
+      cr: "1",
+      source: "ALT",
+      spellcasting: [],
+    }).map(([key, value]) => ({ ...base, name: "Other " + key, [key]: value })),
+  ];
+  const file = (data: unknown) => ({
+    name: "fixture.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(data)),
+  });
+  await dm.getByLabel("Or load bestiary JSON").setInputFiles(file({ monster }));
+  const results = dm.locator("aside .order button");
+  await results.nth(6).waitFor();
+  for (const [key, value] of Object.entries({
+    kind: "fey",
+    source: "TEST",
+    cr: "2",
+    environment: "swamp",
+  })) {
+    await dm.locator('select[aria-label="' + key + '"]').selectOption(value);
+  }
+  await dm.getByLabel("Filter creatures").fill("size1");
+  await dm.getByRole("button", { name: "Spellcasters" }).click();
+  assert.equal(await results.count(), 1);
+  assert.match(await results.first().innerText(), /Marsh caller/);
+  const prepared = dm
+    .locator("details")
+    .filter({ hasText: "Prepared encounter" });
+  await prepared.locator("summary").click();
+  const importFile = prepared.locator('input[type="file"]');
+  const placeGroup = prepared.getByText("Place hidden group");
+  await importFile.setInputFiles(file([{ name: "Missing", x: 2, y: 3 }]));
+  await placeGroup.waitFor();
+  assert.ok(await placeGroup.isDisabled());
+  await dm.getByLabel("Unit name").fill("Watchman");
+  await dm.getByPlaceholder(/Bite/).fill("Strike [1d20+5] damage [1d6+3]");
+  await dm.getByText("Save creature", { exact: true }).click();
+  await dm.getByText("Place Watchman", { exact: true }).waitFor();
+  const positions = [
+    { name: "Watchman", x: 2, y: 3 },
+    { name: "Watchman", x: 5, y: 6 },
+  ];
+  await importFile.setInputFiles(file(positions));
+  await placeGroup.click();
+  await dm.locator(".piece.secret").nth(1).waitFor();
+  const checkGuest = await connect(pl);
+  assert.ok(!JSON.stringify(checkGuest.view).includes("Watchman"));
+  checkGuest.sock.close();
+  const getting = dm.waitForEvent("download");
+  await prepared.getByText("Export placed creatures (2)").click();
+  const downloaded = await getting;
+  assert.deepEqual(
+    JSON.parse(await readFile(await downloaded.path(), "utf8")),
+    positions,
+  );
+  console.log(
+    "Combined bestiary filters, missing entries, hidden deployment and encounter round trip passed",
+  );
+  await dm.getByText("Combat", { exact: true }).click();
+  await dm
+    .locator("aside .order button")
+    .filter({ hasText: "Watchman 1" })
+    .click();
+  const attack = dm.getByRole("button", { name: "1d20+5", exact: true });
+  for (const [key, mode] of [
+    ["Shift", "advantage"],
+    ["Control", "disadvantage"],
+    ["Meta", "disadvantage"],
+  ] as const) {
+    const count = await dm.locator(".result").count();
+    await attack.click({ modifiers: [key] });
+    await dm.locator(".result").nth(count).waitFor();
+    assert.match(
+      await dm.locator(".result small").first().innerText(),
+      new RegExp("1d20\\+5 " + mode + " "),
+    );
+  }
+  await dm.getByLabel("Dice formula").fill("1d6+3");
+  await dm.getByRole("button", { name: "Critical", exact: true }).click();
+  await dm
+    .locator(".result")
+    .first()
+    .filter({ hasText: "1d6+3 ×2 dice" })
+    .waitFor();
+  const freshHost = nextView(owner);
+  const reset = await sendAndCheck(owner, { type: "combat", op: "reset" });
+  assert.equal(reset.tracker.round, 0);
+  assert.ok(
+    reset.tracker.entries.every(
+      (e: { initiative?: number }) => e.initiative == null,
+    ),
+  );
+  const covert = (await freshHost).scene.tokens.find(
+    (t: { name: string }) => t.name === "Watchman 1",
+  );
+  assert.ok(covert);
+  const roundAction = (op: string, extra = {}) =>
+    sendAndCheck(owner, { type: "combat", op, ...extra });
+  await roundAction("set", { id: unit.id, value: 20 });
+  await roundAction("set", { id: covert.id, value: 30 });
+  await roundAction("set", { id: target.id, value: 25 });
+  const firstTurn = await roundAction("start");
+  assert.equal(firstTurn.tracker.active, "");
+  assert.ok(!JSON.stringify(firstTurn).includes("Watchman"));
+  assert.equal(await pl.locator(".turnNotice").count(), 0);
+  await roundAction("next");
+  // The dragon belongs to the wizard by assignment. Remove the assignment
+  // so its turn is now controlled by the DM.
+  await sendAndCheck(owner, {
+    type: "edit",
+    id: target.id,
+    name: target.name,
+    size: target.size,
+    angle: target.angle,
+    locked: false,
+    controller: "",
+  });
+  await pl.getByText("Up next", { exact: true }).waitFor();
+  assert.equal(await dm.locator(".turnNotice").count(), 0);
+  await roundAction("next");
+  await pl.getByText("Your turn", { exact: true }).waitFor();
+
+  console.log("Roll shortcuts, critical dice and visible turn notices passed");
+  owner.sock.close();
+  wizard.sock.close();
+  console.log("All six live player permission switches passed");
   const rotated = await dm.request.post(url + "/api/rooms", {
     data: { action: "rotate", id: r.id },
   });
