@@ -247,6 +247,17 @@
       busy = false;
     }
   }
+  chrome.runtime.onMessage?.addListener((msg, _sender, reply) => {
+    if (
+      msg.type !== "readSheet" ||
+      !location.pathname.replace(/\/$/, "").endsWith("/characters/" + msg.id)
+    )
+      return;
+    last = "";
+    sent = 0;
+    reply({ ready: true });
+    void sync();
+  });
   let timer;
   new MutationObserver(() => {
     clearTimeout(timer);

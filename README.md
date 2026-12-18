@@ -128,3 +128,9 @@ On the Windows dashboard, **Test connection** opens three guest sessions through
 - **Scenes** shows a thumbnail of each map composition. **Export private scene** downloads a tar archive containing one room, its scene, and referenced images. It includes DM secrets. Extract only a trusted archive into a fresh Windows release folder and launch **Start transferred.cmd**. The copy has a new invite and DM-owned tokens. It excludes the campaign link, character roster, sessions and roll history.
 - Players can enable explored outlines in **Party**. Each browser remembers only grid coordinates it has seen since enabling the switch. Previously seen squares get a dashed boundary when covered. Disabling the option, leaving the scene or refreshing clears the history.
 - **Start transferred.cmd** checks SQLite integrity and verifies WebP headers and file lengths. **Recover backup.cmd** copies the newest complete dated backup to a fresh Transferred folder. It skips unfinished snapshots and leaves the original library intact. For a transferred game put Transferred-backups in a fresh installation first. Keep both installations until recovery is verified.
+
+### Updating only Waystone Beyond
+
+For Windows v0.1.0, you can update the extension without replacing the host. Extract **Waystone-Beyond.zip** and copy the contents of its **Waystone Beyond** folder into the folder you originally loaded in Chrome. In `chrome://extensions`, click Reload on Waystone Beyond. Refresh the Waystone dashboard and the open Beyond campaign and character tabs in the same profile. Reconnect in **Party** if prompted.
+
+On connection, Waystone Beyond asks existing campaign sheet tabs to send a fresh snapshot. If an open tab has no active reader, the extension opens a new sheet in the background without reloading the old tab. If stats are still blank, bring the sheet forward and refresh it once.

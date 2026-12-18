@@ -21,11 +21,15 @@ jobs:
           node-version: '24'
       - run: npm ci --no-audit
       - run: bash package-windows.sh
+      - run: zip -qr Waystone-Beyond.zip "Waystone Beyond"
+      - run: sha256sum Waystone-Beyond.zip > Waystone-Beyond.zip.sha256
       - run: sha256sum Waystone-Windows-x64.zip > Waystone-Windows-x64.zip.sha256
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: Waystone-Windows-x64.zip*
+          path: |
+            Waystone-Windows-x64.zip*
+            Waystone-Beyond.zip*
           compression-level: 0
           retention-days: 1
   attach:
@@ -46,5 +50,7 @@ jobs:
           test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = true
           test "$(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
           sha256sum --check Waystone-Windows-x64.zip.sha256
+          sha256sum --check Waystone-Beyond.zip.sha256
+          unzip -tq Waystone-Beyond.zip
           unzip -tq Waystone-Windows-x64.zip
-          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" Waystone-Windows-x64.zip Waystone-Windows-x64.zip.sha256
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" Waystone-Windows-x64.zip Waystone-Windows-x64.zip.sha256 Waystone-Beyond.zip Waystone-Beyond.zip.sha256

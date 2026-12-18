@@ -59,7 +59,22 @@ test(
         },
       },
       tabs: {
-        query: async () => ctx.pages().map((p) => ({ url: p.url() })),
+        query: async () => [
+          ...ctx.pages().map((p, id) => ({ id, url: p.url() })),
+          { id: 999, url: "https://www.dndbeyond.com/characters/801" },
+        ],
+        sendMessage: async (id: number, msg: any) => {
+          if (id === 999) throw Error("Receiving end does not exist.");
+          return ctx
+            .pages()
+            [id].evaluate(
+              (m) =>
+                new Promise((resolve) =>
+                  (window as any).reader(m, {}, resolve),
+                ),
+              msg,
+            );
+        },
         create: async ({ url }: { url: string }) => {
           const page = await ctx.newPage();
           await page.goto(url);
@@ -81,7 +96,15 @@ test(
     await ctx.addInitScript(() => {
       const mock = window as any;
       mock.chrome = mock.chrome || {};
-      mock.chrome.runtime = { id: "test", sendMessage: mock.dispatchFixture };
+      mock.chrome.runtime = {
+        id: "test",
+        sendMessage: mock.dispatchFixture,
+        onMessage: {
+          addListener(fn: any) {
+            mock.reader = fn;
+          },
+        },
+      };
     });
     const localScript = readFileSync(extension + "/local.js", "utf8");
     await ctx.addInitScript({
@@ -92,6 +115,7 @@ test(
     });
     const reader = readFileSync(extension + "/reader.js", "utf8");
     ctx.setDefaultTimeout(9000);
+
     const art = (
       await sharp({
         create: { width: 50, height: 50, channels: 3, background: "#dc9754" },
@@ -116,6 +140,9 @@ test(
         body: "<body>" + content + "<script>" + reader + "</script></body>",
       });
     });
+    // A second tab already has a reader before Waystone knows the roster.
+    const existing = await ctx.newPage();
+    await existing.goto("https://www.dndbeyond.com/characters/802");
     const dm = await ctx.newPage();
     await dm.goto(url);
     await dm.locator("#value").fill(password);
@@ -131,6 +158,7 @@ test(
     await dm.getByText("Link campaign", { exact: true }).click();
     await dm.getByText("Roster connected").waitFor();
     await dm.getByText("21/39", { exact: true }).nth(1).waitFor();
+    assert.equal(ctx.pages().filter((p) => p.url().endsWith("/802")).length, 1);
     const players = await chromium.launch(opts);
     t.after(() => players.close());
     const player = await players.newPage({

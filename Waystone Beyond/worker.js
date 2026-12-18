@@ -94,15 +94,27 @@ async function handle(msg, sender) {
         url: "https://www.dndbeyond.com/*",
       });
       for (const id of added) {
-        if (
-          !tabs.some(
-            (t) =>
-              t.url &&
-              new URL(t.url).pathname
-                .replace(/\/$/, "")
-                .endsWith("/characters/" + id),
-          )
-        )
+        // A tab can predate installation or still belong to an old extension context.
+        // Leave it untouched and open one fresh sheet only if no reader responds.
+        let listening = false;
+        for (const tab of tabs) {
+          if (!tab.url || tab.id == null) continue;
+          const path = new URL(tab.url).pathname.replace(/\/$/, "");
+          if (!path.endsWith("/characters/" + id)) continue;
+          try {
+            const reply = await chrome.tabs.sendMessage(tab.id, {
+              type: "readSheet",
+              id,
+            });
+            if (reply?.ready) {
+              listening = true;
+              break;
+            }
+          } catch {
+            // Chrome reports no receiving end for tabs without a content script.
+          }
+        }
+        if (!listening)
           await chrome.tabs.create({
             url: "https://www.dndbeyond.com/characters/" + id,
             active: false,
@@ -125,7 +137,15 @@ async function handle(msg, sender) {
   const cached = (await chrome.storage.session.get(key))[key];
   if (msg.art && cached !== msg.art)
     character.portrait = await portrait(msg.art).catch(() => undefined);
-  const result = await post(pair, { character });
+  let result;
+  try {
+    result = await post(pair, { character });
+  } catch (error) {
+    if (!character.portrait) throw error;
+    // A bad portrait must not block a valid stat snapshot.
+    delete character.portrait;
+    result = await post(pair, { character });
+  }
   if (character.portrait && result.portrait)
     await chrome.storage.session.set({ [key]: msg.art });
   return { ok: true, art: result.portrait };
