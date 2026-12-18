@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.6.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.6.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.7.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.7.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## 1. Real-world multiplayer testing
 
@@ -44,7 +44,7 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 ### Additional play guide differences
 
 - **Action menu and targeting.** All seven local template shapes passed on a layered map. Repeat with pinned actions during live play. The searchable reference covers common actions, optional maneuvers, legendary timing and martial house rules with costs and checks. Check individual legendary costs on complex stat blocks and more Beyond skill formats. Preserve the unobstructed map preview.
-- **Lighting.** Tests cover bright and dim radii, darkvision, blindsight, truesight, Devil’s Sight, private outlines, walls, windows and manual fog. Tremorsense shows distance only. Check performance with multiple light sources on a large map and compare the DM preview against each physical player device.
+- **Lighting.** Tests cover bright and dim radii, darkvision, blindsight, truesight, Devil’s Sight, private outlines, walls, windows and manual fog. Tremorsense shows distance only. The five-viewer benchmark records host calculation time. Check rendering on a large map and compare the DM preview against each physical player device.
 - **Forms.** The DM can share individual saved forms with a token controller. Mobile browser tests cover preview, application, restoration and revocation. Check the advisory 2014 and 2024 guide against live multiclass sheets, including Moon druids. Keep temporary HP, uses, size and reversion manual. Check the need for sharing individual attack descriptions without exposing private notes.
 - **DM tools.** Browser tests exercise Trap, Treasure, Vehicle, Morale, Mob, Chase, Naval, Aerial and Mass combat. They check roll labels and formulas, rules switching, treasure division, chase allowance, capped fall dice and player privacy. These are manual trackers. Butler also has book-specific hazards, object materials, mob saves, chase roles, vehicle mishaps, ship stations, officers, formation rosters and commanders. Evaluate each as a reference or user-selected roll.
 - **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Duplicate names now block ambiguous placement. Invalid imports clear the old preview. Check large encounters near map edges.
@@ -85,6 +85,12 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 
 ## Development evidence
+
+The [v0.7.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50385106850) passed the Windows upgrade from v0.6.0, recovery and unpacked extension tests. All 50 unit and host tests, the synthetic campaign and the multiplayer browser suite passed. Tests sample masked map pixels and check guest access to token and form portraits before and after permissions change.
+
+Run `npx tsx lighting.bench.ts` to check the visibility calculation on a 200 × 200 map with 50 light sources, 20 walls and five viewers. Reusing the intersection helper reduced the median for all five views from about 1.6 seconds to 95 ms in a local comparison. The visible and dim cell lists matched exactly. The benchmark excludes rendering and network delay.
+
+A separate import check against the two core 5etools monster books accepted all 450 MM and 503 XMM records, including 191 beasts, through the saved-unit schema. Individual rules and descriptions still need review. Nine MM creatures describe Devil’s Sight as a trait without a separate range. Use Light and senses to set that range manually.
 
 The [v0.6.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50382136975) passed the Windows upgrade from v0.5.0, recovery and unpacked extension tests. All 45 unit and host tests, the synthetic campaign and the multiplayer browser suite passed. Tests compare portrait pixels and stats after collection transfer into a second room, verify invalid imports leave the collection unchanged, inspect guest data before and after revealing an alias, switch editions during a search and exercise group initiative and condition edits. In the action guide test, each of seven template shapes fit between the title and controls on a layered map. The player received no local targeting preview.
 
