@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.5.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.5.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.6.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.6.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## 1. Real-world multiplayer testing
 
@@ -43,8 +43,8 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 
 ### Additional play guide differences
 
-- **Action menu and targeting.** Check pinned actions and all template shapes on a layered map. The searchable reference covers common actions, optional maneuvers, legendary timing and martial house rules with costs and checks. Check individual legendary costs on complex stat blocks and more Beyond skill formats. Preserve the unobstructed map preview.
-- **Lighting and forms.** Walls, windows, personal sight and manual fog have tests. Compare separate sense ranges, bright and dim light boundaries, and a private vision overlay. Saved forms need eligibility guidance and a dedicated player-facing form preview.
+- **Action menu and targeting.** All seven local template shapes passed on a layered map. Repeat with pinned actions during live play. The searchable reference covers common actions, optional maneuvers, legendary timing and martial house rules with costs and checks. Check individual legendary costs on complex stat blocks and more Beyond skill formats. Preserve the unobstructed map preview.
+- **Lighting and forms.** Walls, windows, personal sight and manual fog have tests. Implement separate sense ranges, bright and dim light boundaries and a private vision overlay. Test each side of a wall with a fresh guest. Keep map masking on the host. Add an edition-specific eligibility guide and a controller preview of permitted forms without sharing the full collection. Leave temporary HP, resources and reversion manual.
 - **DM tools.** Browser tests exercise Trap, Treasure, Vehicle, Morale, Mob, Chase, Naval, Aerial and Mass combat. They check roll labels and formulas, rules switching, treasure division, chase allowance, capped fall dice and player privacy. These are manual trackers. Butler also has book-specific hazards, object materials, mob saves, chase roles, vehicle mishaps, ship stations, officers, formation rosters and commanders. Evaluate each as a reference or user-selected roll.
 - **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Duplicate names now block ambiguous placement. Invalid imports clear the old preview. Check large encounters near map edges.
 
@@ -84,6 +84,8 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 
 ## Development evidence
+
+The [v0.6.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50382136975) passed the Windows upgrade from v0.5.0, recovery and unpacked extension tests. All 45 unit and host tests, the synthetic campaign and the multiplayer browser suite passed. Tests compare portrait pixels and stats after collection transfer into a second room, verify invalid imports leave the collection unchanged, inspect guest data before and after revealing an alias, switch editions during a search and exercise group initiative and condition edits. In the action guide test, each of seven template shapes fit between the title and controls on a layered map. The player received no local targeting preview.
 
 The [v0.5.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50316275839) passed the Windows upgrade from v0.4.0, recovery and unpacked extension scenarios. All 40 unit and host tests passed. In the simulated campaign, the DM requested four temporary HP and the player manually entered four. The updated value appeared in Party. The multiplayer suite sent a Poisoned request, checked two unrelated guests, restarted the host, denied dismissal with player stat editing disabled, then allowed the controller to dismiss it. The condition stayed unset throughout.
 

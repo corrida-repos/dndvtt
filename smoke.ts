@@ -885,6 +885,14 @@ try {
     .locator("aside .order button")
     .filter({ hasText: "Watchman 1" })
     .click();
+  const layerUpdate = nextView(owner);
+  const maskedLayer = await sendAndCheck(owner, {
+    type: "stage",
+    update: { kind: "Map", asset: map.id, x: 1, y: 1, width: 5, hidden: false },
+  });
+  const mapLayer = (await layerUpdate).scene.stage!.at(-1)!;
+  assert.equal(mapLayer.kind, "Map");
+  assert.ok(!JSON.stringify(maskedLayer).includes(map.id));
   const ref = dm.getByRole("button", { name: "Action reference · 2024" });
   await ref.click();
   const searchGuide = dm.getByLabel("Search action reference");
@@ -895,8 +903,36 @@ try {
     .locator(".aimTitle")
     .filter({ hasText: "Advance grapple" })
     .waitFor();
-  assert.equal(await dm.locator("aside").isVisible(), false);
+  const shapeChoice = dm.getByLabel("Template shape");
+  for (const [shape, element] of Object.entries({
+    Range: "circle",
+    Cube: "rect",
+    Line: "rect",
+    Cone: "path",
+    Circle: "circle",
+    Cylinder: "circle",
+    Emanation: "circle",
+  })) {
+    await shapeChoice.selectOption(shape);
+    await dm.locator(".aimDock").getByText("Fit", { exact: true }).click();
+    const local = dm.locator(".template > line + g > " + element);
+    await local.waitFor();
+    assert.equal(await dm.locator("aside").isVisible(), false);
+    const box = (await local.boundingBox())!,
+      dock = (await dm.locator(".aimDock").boundingBox())!,
+      title = (await dm.locator(".aimTitle").boundingBox())!;
+    assert.ok(
+      box.width > 0 &&
+        box.height > 0 &&
+        box.y >= title.y + title.height - 1 &&
+        box.y + box.height <= dock.y + 1,
+      shape + " overlaps targeting controls",
+    );
+    assert.equal(await pl.locator(".template > line").count(), 0);
+  }
   await dm.getByText("Back", { exact: true }).click();
+  await sendAndCheck(owner, { type: "stage", op: "remove", key: mapLayer.key });
+  console.log("Seven local template shapes on a layered map passed");
   if ((await ref.getAttribute("aria-expanded")) === "false") await ref.click();
   await searchGuide.fill("stabilize");
   await dm.getByText("Stabilize · Action").click();
