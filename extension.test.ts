@@ -45,10 +45,23 @@ test(
     // Intercept the two Beyond pages only. Chrome supplies actual extension APIs,
     // tab messaging, isolated content scripts, storage and service-worker requests.
     const beyond = "https://www.dndbeyond.com";
-    await ctx.route("**/*", (route) => {
+    ctx.on("response", (response) => {
+      if (response.url().endsWith("/api/bridge"))
+        console.log("Bridge response", response.status());
+    });
+    ctx.on("requestfailed", (request) =>
+      console.log(
+        "Network failure",
+        new URL(request.url()).origin,
+        request.failure()?.errorText,
+      ),
+    );
+    ctx.on("weberror", (error) =>
+      console.log("Fixture error", error.error().message),
+    );
+    await ctx.route(beyond + "/**", (route) => {
       const u = new URL(route.request().url());
-      if (u.origin === url) return route.continue();
-      if (u.origin !== beyond) return route.abort();
+      console.log("Rendering synthetic page", u.pathname);
       const body =
         u.pathname === "/campaigns/300"
           ? '<main><article><a href="/characters/801">Mira</a></article><ol class="GameLogEntries"></ol></main>'
@@ -66,6 +79,7 @@ test(
     await dm.getByLabel("Campaign URL").fill(beyond + "/campaigns/300");
     await dm.getByText("Link campaign").click();
     const card = dm.locator(".characterCard");
+    await dm.getByText("Roster connected").waitFor();
     await card.getByText("19/25", { exact: true }).waitFor();
     const sheet = ctx.pages().find((p) => p.url().endsWith("/801"))!;
     assert.ok(sheet);
