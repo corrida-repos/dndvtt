@@ -11,7 +11,7 @@ import { spawn } from "node:child_process";
 
 test(
   "DM extension pairs a private campaign, syncs stats and admits only its characters",
-  { timeout: 90000 },
+  { timeout: 120000 },
   async (t) => {
     const dir = resolve("data/campaign-" + randomUUID()),
       password = randomUUID(),
@@ -123,12 +123,13 @@ test(
         .png()
         .toBuffer()
     ).toString("base64");
+    const longName = "Elowen, Santa Padroeira da Amnésia Seletiva";
     await ctx.route("https://www.dndbeyond.com/**", (route) => {
       const path = new URL(route.request().url()).pathname;
-      const who = path.endsWith("801") ? "Mira" : "Arin";
+      const who = path.endsWith("801") ? "Mira" : longName;
       const content =
         path === "/campaigns/300"
-          ? `<main><article><a href="/characters/801">Mira</a></article><article id="other"><a href="/profile/user/characters/802">Arin</a></article><div class="notes"><a href="/characters/999">Outsider</a></div></main>`
+          ? `<main><article><a href="/characters/801">Mira</a></article><article id="other"><a href="/profile/user/characters/802">${longName}</a></article><div class="notes"><a href="/characters/999">Outsider</a></div></main>`
           : `<h1 class="ddbc-character-name">${who}</h1>
  <img class="ddbc-character-avatar__portrait" src="data:image/png;base64,${art}"/>
  <div class="ct-quick-info__health"><div class="styles_innerContainer"><div class="styles_item">Current <button id="hp">21</button></div><div class="styles_item">Max 39</div></div></div>
@@ -136,7 +137,7 @@ test(
  <div class="ddbc-armor-class-box__value">17</div>
  <div class="ddbc-ability-summary">STR <span class="ddbc-ability-summary__secondary">12</span></div>`;
       return route.fulfill({
-        contentType: "text/html",
+        contentType: "text/html; charset=utf-8",
         body: "<body>" + content + "<script>" + reader + "</script></body>",
       });
     });
@@ -194,12 +195,16 @@ test(
     await player.getByText("Place token", { exact: true }).tap();
     await player.locator(".board").tap();
     await dm.locator(".piece[title=Mira]").waitFor();
-    const guest = await players.newPage();
+    const guest = await players.newPage({
+      isMobile: true,
+      hasTouch: true,
+      viewport: { width: 390, height: 844 },
+    });
     guest.setDefaultTimeout(8000);
     await guest.goto(url + "/join/" + room.invite);
     await guest.getByText("In play").waitFor();
     assert.ok(await guest.getByRole("button", { name: /Mira/ }).isDisabled());
-    await guest.getByRole("button", { name: /Arin/ }).click();
+    await guest.getByRole("button", { name: /Elowen/ }).click();
     await guest.getByText("Join room").click();
     await guest.locator(".board").waitFor();
     assert.equal(
@@ -211,6 +216,31 @@ test(
       ).status(),
       403,
     );
+    const checkCard = async (page: typeof dm, label: string) => {
+      const card = page.locator(".characterCard").filter({ hasText: longName });
+      await card.getByText("Refresh snapshot").waitFor();
+      const bounds = await card.evaluate((el) => {
+        const panel = el.closest("aside")!;
+        return {
+          card: el.scrollWidth - el.clientWidth,
+          panel: panel.scrollWidth - panel.clientWidth,
+        };
+      });
+      await card.screenshot({ path: dir + "/card-" + label + ".png" });
+      assert.deepEqual(bounds, { card: 0, panel: 0 }, label);
+    };
+    await checkCard(dm, "dm");
+    await guest.getByTitle("Library").click();
+    for (const [width, height] of [
+      [320, 640],
+      [412, 553],
+      [768, 1024],
+      [1366, 768],
+    ]) {
+      await guest.setViewportSize({ width, height });
+      await checkCard(guest, String(width));
+    }
+    await guest.getByLabel("Close library").click();
     const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
     await campaign.evaluate(() => {
       document

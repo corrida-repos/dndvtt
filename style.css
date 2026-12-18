@@ -816,6 +816,8 @@ label.upload.primary {
 .beyondPanel,
 .characterCard {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 10px;
   min-width: 0;
 }
@@ -829,12 +831,26 @@ label.upload.primary {
   border-radius: 10px;
   border: 1px solid var(--border);
 }
-.characterCard > .row > div {
-  flex: 1;
-  overflow-wrap: anywhere;
+.characterCard > .row:first-child {
+  flex-wrap: nowrap;
+  align-items: flex-start;
 }
-.characterCard strong {
-  font: 20px Georgia;
+.characterCard img {
+  flex: none;
+}
+.characterCard > .row > div {
+  min-width: 0;
+}
+.characterCard h3 {
+  font: 18px/1.2 Georgia, serif;
+  text-wrap: pretty;
+}
+.characterCard > button:not(.primary) {
+  border: 1px solid var(--border);
+}
+.characterCard summary {
+  cursor: pointer;
+  padding-block: 6px;
 }
 .characterCard .row {
   gap: 9px;
@@ -847,9 +863,10 @@ label.upload.primary {
   color: #99abb7;
   font-size: 11px;
 }
-.vitals,
-.abilities {
+.vitals {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   justify-content: space-between;
   align-items: center;
   font-size: 13px;
@@ -864,6 +881,8 @@ label.upload.primary {
   width: 15px;
 }
 .abilities {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-block: 1px solid var(--border);
   padding-block: 9px;
   text-align: center;

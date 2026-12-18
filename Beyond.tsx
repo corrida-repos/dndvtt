@@ -109,7 +109,7 @@ function CharacterCard({
       <div className="row">
         {c.asset && <img alt="" src={"/api/image/" + room + "/" + c.asset} />}
         <div>
-          <strong>{c.name}</strong>
+          <h3>{c.name}</h3>
           <p>{c.classes || (c.level ? "Level " + c.level : "")}</p>
         </div>
       </div>
