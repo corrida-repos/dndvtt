@@ -302,3 +302,83 @@ test("bestiary resolves plain copies and skips variants needing modifications", 
   assert.match(rows[0].base.notes!, /light/);
   assert.equal(rows[0].base.dex, 12);
 });
+test("mixed sources keep original attacks intact and apply variant overrides in order", () => {
+  const base = {
+    name: "Guard",
+    source: "Core",
+    dex: 14,
+    hp: { average: 17 },
+    action: [{ name: "Pike", entries: ["The guard lunges."] }, { name: "Bow" }],
+  };
+  const variant = {
+    name: "Captain",
+    source: "Adventure",
+    hp: { average: 33 },
+    _copy: {
+      name: "Guard",
+      source: "Core",
+      _mod: {
+        "*": {
+          mode: "replaceTxt",
+          replace: "the guard",
+          with: "Tess",
+          flags: "i",
+        },
+        action: [
+          { mode: "removeArr", names: "Bow" },
+          { mode: "appendArr", items: { name: "Cutlass" } },
+          {
+            mode: "replaceArr",
+            replace: "Cutlass",
+            items: { name: "Sabre", entries: ["{@damage 2d6}"] },
+          },
+        ],
+        trait: { mode: "prependArr", items: { name: "Command" } },
+      },
+    },
+  };
+  const [cap, guard] = catalog([variant, base]);
+  assert.equal(cap.base.hp, 33);
+  assert.equal(guard.base.hp, 17);
+  assert.match(cap.base.notes!, /Tess lunges/);
+  assert.match(cap.base.notes!, /Sabre · \[2d6\]/);
+  assert.match(cap.base.notes!, /Command/);
+  assert.doesNotMatch(cap.base.notes!, /Bow|Cutlass/);
+  assert.match(guard.base.notes!, /The guard lunges/);
+  assert.match(guard.base.notes!, /Bow/);
+});
+test("template senses and proficiencies retain stronger source values", () => {
+  const base = {
+    name: "Guard",
+    source: "Core",
+    dex: 14,
+    cr: "2",
+    wis: 14,
+    senses: ["darkvision 90 ft."],
+  };
+  const ref = { name: "Watcher", source: "Book" };
+  const variant = {
+    name: "Scout",
+    source: "Extra",
+    _copy: { name: "Guard", source: "Core", _templates: [ref] },
+  };
+  const rows = catalog(
+    [base, variant],
+    [
+      {
+        ...ref,
+        apply: {
+          _mod: {
+            _: [
+              { mode: "addSenses", senses: { type: "darkvision", range: 60 } },
+              { mode: "addSkills", skills: { perception: 1 } },
+            ],
+          },
+        },
+      },
+    ],
+  );
+  assert.match(rows[1].base.notes!, /darkvision 90 ft/);
+  assert.match(rows[1].base.notes!, /perception \[1d20\+4\]/);
+  assert.equal(catalog([base, variant]).length, 1);
+});

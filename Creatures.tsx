@@ -33,7 +33,7 @@ export function Creatures({
       v.characters?.map((c) => c.level || 1).join(",") || "1,1,1,1",
     );
   const load = (data: any) => {
-    const rows = catalog(data.monster);
+    const rows = catalog(data.monster, data.monsterTemplate);
     I(rows);
     F({});
     M(
@@ -59,7 +59,11 @@ export function Creatures({
         }),
       );
     }
-    indexed = catalog(all);
+    const templates = await book(root + "template.json").catch(() => {
+      skipped++;
+      return {};
+    });
+    indexed = catalog(all, templates.monsterTemplate);
     F({});
     I(indexed);
     M(

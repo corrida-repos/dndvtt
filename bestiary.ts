@@ -68,6 +68,7 @@ export function creature(m: any) {
   ]
     .filter(Boolean)
     .join("\n")
+    .replace(/<\$(?:title_)?(?:short_)?name\$>/g, () => m.name)
     .slice(0, 12000);
   const base: Stats = {
     dex,
@@ -158,23 +159,244 @@ export function difficulty(
   );
 }
 
-// Resolve direct copies and simple overrides. Do not silently use the base
+const sections = [
+  "miscTags",
+  "action",
+  "actionHeader",
+  "trait",
+  "bonus",
+  "reaction",
+  "legendary",
+  "mythic",
+  "spellcasting",
+  "variant",
+  "legendaryHeader",
+  "sense",
+  "senses",
+  "languages",
+  "resist",
+  "immune",
+  "conditionImmune",
+  "vulnerable",
+  "environment",
+  "ac",
+];
+function modify(record: any, changes: Record<string, any>) {
+  // Allow data operations only. Never compile expressions from imported files.
+  const list = (v: any) => (Array.isArray(v) ? v : [v]);
+  if (!Object.keys(changes).length) return;
+  let budget = 500000;
+  for (const [key, operations] of Object.entries(changes)) {
+    for (const op of list(operations)) {
+      if (key === "_" && op.mode === "setProp" && sections.includes(op.prop)) {
+        record[op.prop] = op.value;
+        continue;
+      }
+      if (key === "_" && op.mode === "addSkills") {
+        const skills = { ...record.skill };
+        for (const [name, rank] of Object.entries(op.skills)) {
+          const ability = (
+            {
+              intimidation: "cha",
+              perception: "wis",
+              stealth: "dex",
+              athletics: "str",
+              arcana: "int",
+              survival: "wis",
+            } as Record<string, string>
+          )[name];
+          const rating = String(record.cr?.cr ?? record.cr);
+          if (
+            !ability ||
+            !Number.isFinite(record[ability]) ||
+            !/^([0-9]+|1\/[248])$/.test(rating) ||
+            !(rank === 1 || rank === 2)
+          )
+            return;
+          const prof =
+            2 + Math.floor((Math.max(1, Number(rating) || 1) - 1) / 4);
+          const bonus = Math.floor((record[ability] - 10) / 2) + prof * rank;
+          if (skills[name] == null || Number(skills[name]) < bonus)
+            skills[name] = (bonus >= 0 ? "+" : "") + bonus;
+        }
+        record.skill = skills;
+        continue;
+      }
+      if (key === "_" && op.mode === "addSenses") {
+        const rows = [...(record.senses || [])];
+        for (const sense of list(op.senses)) {
+          if (!/^[a-z ]+$/.test(sense.type) || !Number.isFinite(sense.range))
+            return;
+          const i = rows.findIndex((s) => s.startsWith(sense.type + " "));
+          if (
+            i >= 0 &&
+            parseInt(rows[i].slice(sense.type.length)) >= sense.range
+          )
+            continue;
+          rows[i < 0 ? rows.length : i] =
+            sense.type + " " + sense.range + " ft.";
+        }
+        record.senses = rows;
+        continue;
+      }
+      if (key !== "*" && !sections.includes(key)) return;
+      if (op.mode === "replaceTxt") {
+        const word =
+          typeof op.replace === "string" &&
+          op.replace.startsWith("(^| )") &&
+          typeof op.with === "string" &&
+          op.with.startsWith("$1");
+        const search = word ? op.replace.slice(5) : op.replace;
+        const replacement = word ? op.with.slice(2) : op.with;
+        if (
+          typeof op.replace !== "string" ||
+          !search ||
+          typeof op.with !== "string" ||
+          !["i", "g", "gi", "ig", ""].includes(op.flags || "") ||
+          /[.*+?^$(){}|[\]\\]/.test(search) ||
+          op.props ||
+          replacement.includes("$")
+        )
+          return;
+        const find = new RegExp(
+          word ? "(^| )" + search : search,
+          op.flags?.includes("i") ? "gi" : "g",
+        );
+        function text(v: any): any {
+          if (typeof v === "string") {
+            budget -= v.length;
+            if (budget < 0) throw Error("Variant too large");
+            return v.replace(find, (_, prefix) => {
+              budget -= op.with.length;
+              if (budget < 0) throw Error("Variant too large");
+              return word ? prefix + replacement : replacement;
+            });
+          }
+          if (Array.isArray(v)) return v.map(text);
+          if (v && typeof v === "object")
+            return Object.fromEntries(
+              Object.entries(v).map(([field, x]) => [
+                field,
+                [
+                  "entries",
+                  "entry",
+                  "items",
+                  "headerEntries",
+                  "footerEntries",
+                ].includes(field)
+                  ? text(x)
+                  : x,
+              ]),
+            );
+          return v;
+        }
+        for (const field of key === "*" ? sections : [key])
+          if (record[field]) record[field] = text(record[field]);
+        continue;
+      }
+      if (key === "*") return;
+      if (op === "remove") {
+        delete record[key];
+        continue;
+      }
+      const rows = [...(record[key] || [])];
+      const index = (name: string) =>
+        rows.findIndex((row) => (row?.name ?? row) === name);
+      if (op.mode === "removeArr") {
+        if (!op.names && !op.items) return;
+        for (const name of list(op.names ?? op.items)) {
+          const at = index(name);
+          if (at < 0 && !op.force) return;
+          if (at >= 0) rows.splice(at, 1);
+        }
+      } else {
+        if (!op.items) return;
+        const items = list(op.items);
+        switch (op.mode) {
+          case "appendIfNotExistsArr":
+            for (const item of items)
+              if (!rows.some((r) => JSON.stringify(r) === JSON.stringify(item)))
+                rows.push(item);
+            break;
+          case "appendArr":
+            rows.push(...items);
+            break;
+          case "prependArr":
+            rows.unshift(...items);
+            break;
+          case "insertArr":
+            if (
+              !Number.isInteger(op.index) ||
+              op.index < 0 ||
+              op.index > rows.length
+            )
+              return;
+            rows.splice(op.index, 0, ...items);
+            break;
+          case "replaceArr": {
+            const at = index(op.replace);
+            if (typeof op.replace !== "string" || at < 0) return;
+            rows.splice(at, 1, ...items);
+            break;
+          }
+          default:
+            return;
+        }
+      }
+      record[key] = rows;
+    }
+  }
+  return record;
+}
+
+// Do not silently use the base
 // creature for a variant that needs unsupported instructions.
-export function catalog(monsters: any[]) {
+export function catalog(monsters: any[], templates: any[] = []) {
+  const rules = new Map(templates.map((t) => [t.source + "/" + t.name, t]));
+  function templateRule(ref: any) {
+    const t = rules.get(ref.source + "/" + ref.name);
+    if (!t?._copy) return t?.apply;
+    const c = t._copy,
+      base = rules.get(c.source + "/" + c.name)?.apply,
+      op = c._mod?._;
+    if (
+      base &&
+      Object.keys(c._mod || {}).length === 1 &&
+      op?.mode === "setProp" &&
+      op.prop === "apply._root.type"
+    )
+      return { ...base, _root: { ...base._root, type: op.value } };
+  }
   const byName = new Map(monsters.map((m) => [m.source + "/" + m.name, m]));
   function resolve(m: any, depth = 0): any {
     if (!m || depth > 8) return;
     const c = m._copy;
     if (!c) return m;
-    if (c._mod || c._templates) return;
+
     const parent = resolve(byName.get(c.source + "/" + c.name), depth + 1);
-    if (parent) return { ...parent, ...m, _copy: undefined };
+    if (!parent) return;
+    const record = { ...parent, ...m, _copy: undefined };
+    if (c._mod && !modify(record, c._mod)) return;
+    for (const ref of c._templates || []) {
+      const rule = templateRule(ref);
+      if (
+        !rule ||
+        Object.keys(rule).some((k) => !["_root", "_mod"].includes(k))
+      )
+        return;
+      for (const [field, value] of Object.entries(rule._root || {})) {
+        if (!["type", "size", "speed"].includes(field)) return;
+        if (!Object.hasOwn(m, field)) record[field] = value;
+      }
+      if (rule._mod && !modify(record, rule._mod)) return;
+    }
+    return record;
   }
   const rows: ReturnType<typeof creature>[] = [];
   for (const raw of monsters) {
-    const m = resolve(raw);
-    if (!m?.name || !Number.isFinite(m.dex)) continue;
     try {
+      const m = resolve(raw);
+      if (!m?.name || !Number.isFinite(m.dex)) continue;
       rows.push(creature(m));
     } catch {
       continue;
