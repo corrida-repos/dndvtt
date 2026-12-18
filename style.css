@@ -1420,3 +1420,44 @@ label.upload.primary {
   white-space: nowrap;
   box-shadow: 0 6px 20px #0005;
 }
+
+.followDice {
+  border-top: 1px solid var(--border);
+  margin-top: 8px;
+  padding-top: 6px;
+}
+.followDice .cluster {
+  margin-top: 5px;
+}
+.followDice button {
+  font-size: 12px;
+  padding: 6px;
+  color: var(--accent);
+}
+.actionGuide,
+.aliasEditor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  margin: 6px 0;
+}
+.actionGuide > button {
+  color: var(--accent);
+  border: 1px solid var(--border);
+}
+.actionGuide small,
+.aliasEditor small {
+  color: #acbec9;
+  line-height: 1.45;
+}
+.actionGuide details {
+  padding: 7px;
+  border-bottom: 1px solid var(--border);
+}
+.actionGuide p {
+  padding: 6px 0;
+  line-height: 1.5;
+}
+.actionGuide summary {
+  cursor: pointer;
+}

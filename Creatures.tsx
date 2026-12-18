@@ -1,10 +1,11 @@
 import React, { useState } from "react";
 import { book } from "./Library";
-import { creature, difficulty, catalog } from "./bestiary";
+import { creature, difficulty, catalog, matchesEdition } from "./bestiary";
 import type { View } from "./shared";
 import type { Template } from "./combat";
 import { api } from "./api";
 const root = "bestiary/";
+let indexIssues: string[] = [];
 let indexed: ReturnType<typeof catalog> = [];
 function rating(cr: string) {
   if (/^1\/[248]$/.test(cr)) return 1 / Number(cr.slice(2));
@@ -41,7 +42,8 @@ export function Creatures({
   const storageKey = "waystone:filters:" + room;
   const [initial] = useState(() => savedFilters(storageKey));
   const [books, B] = useState<Record<string, string>>({}),
-    [items, I] = useState(indexed),
+    [loaded, I] = useState(indexed),
+    [problems, setProblems] = useState(indexIssues),
     [filter, F] = useState(initial.filter),
     [caster, C] = useState(initial.caster),
     [preview, prepare] = useState<{ name: string; x: number; y: number }[]>([]),
@@ -65,8 +67,14 @@ export function Creatures({
       /* Filters still work without persistent browser storage. */
     }
   }, [storageKey, filter, query, caster]);
+  const items = React.useMemo(
+    () => loaded.filter((i) => matchesEdition(i.source, v.legacy)),
+    [loaded, v.legacy],
+  );
   const load = (data: any) => {
-    const rows = catalog(data.monster, data.monsterTemplate);
+    const problems: string[] = [];
+    const rows = catalog(data.monster, data.monsterTemplate, problems);
+    setProblems(problems);
     I(rows);
     M(
       rows.length +
@@ -95,7 +103,9 @@ export function Creatures({
       skipped++;
       return {};
     });
-    indexed = catalog(all, templates.monsterTemplate);
+    indexIssues = [];
+    indexed = catalog(all, templates.monsterTemplate, indexIssues);
+    setProblems(indexIssues);
     I(indexed);
     M(
       indexed.length +
@@ -195,6 +205,51 @@ export function Creatures({
   return (
     <section className="combat">
       <h3>Collection</h3>
+      <details>
+        <summary>Transfer collection</summary>
+        <p>
+          Include saved stats, tags and portraits. Imports add new names only.
+          Resolve duplicate names before importing. Maximum 200 units and 64 MB.
+        </p>
+        {!!v.collection?.length && (
+          <a href={"/api/collection/" + room} download>
+            Export collection
+          </a>
+        )}
+        <label>
+          Import collection
+          <input
+            type="file"
+            accept=".json"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = "";
+              if (file)
+                run(async () => {
+                  if (file.size > 64 * 1024 * 1024)
+                    throw Error("Collection exceeds 64 MB");
+                  const pack = JSON.parse(await file.text());
+                  if (
+                    pack?.format !== "waystone-collection-1" ||
+                    !Array.isArray(pack.units)
+                  )
+                    throw Error("Choose a Waystone collection");
+                  if (
+                    !confirm(
+                      "Add " + pack.units.length + " saved units to this room?",
+                    )
+                  ) {
+                    M("");
+                    return;
+                  }
+                  const result = await api("collection/" + room, pack);
+                  M("Imported " + result.count + " units");
+                });
+            }}
+          />
+        </label>
+        <small>{msg}</small>
+      </details>
       <div className="cluster">
         <label>
           Quantity
@@ -217,13 +272,22 @@ export function Creatures({
       )}
       {v.collection
         ?.filter((u) =>
-          [u.name, u.source, u.base.cr]
+          [u.name, u.source, u.base.cr, u.tags]
             .join(" ")
             .toLowerCase()
             .includes(collectionSearch.toLowerCase()),
         )
         .map((u) => (
           <div key={u.asset} className="cluster">
+            {u.tags
+              ?.split(",")
+              .map((t) => t.trim())
+              .filter(Boolean)
+              .map((tag, i) => (
+                <button key={i} onClick={() => search(tag)}>
+                  #{tag}
+                </button>
+              ))}
             <button onClick={() => place(u.asset!, count, hide)}>
               Place {u.name}
             </button>
@@ -265,6 +329,18 @@ export function Creatures({
               ))}
             </svg>
             <p>{preview.map((p) => p.name).join(", ")}</p>
+            {v.collection
+              ?.filter(
+                (u) =>
+                  preview.some((p) => p.name === u.name) &&
+                  !matchesEdition(u.source || "", v.legacy),
+              )
+              .map((u) => (
+                <p key={u.asset} role="status">
+                  {u.name} uses a different edition · {u.source}. You can still
+                  place it.
+                </p>
+              ))}
             <p>
               {difficulty(
                 levels.split(",").map(Number),
@@ -330,6 +406,24 @@ export function Creatures({
         />
       </details>
       <h3>5etools bestiary</h3>
+      <small>
+        Core books · {v.legacy ? "2014" : "2024"}
+        {loaded.length > items.length
+          ? " · " +
+            (loaded.length - items.length) +
+            " from the other edition hidden"
+          : ""}
+      </small>
+      {!!problems.length && (
+        <details>
+          <summary>Skipped records · {problems.length}</summary>
+          <div style={{ maxHeight: 190, overflow: "auto" }}>
+            {problems.map((msg, i) => (
+              <p key={i}>{msg}</p>
+            ))}
+          </div>
+        </details>
+      )}
       <button
         disabled={msg.startsWith("Indexing")}
         onClick={() => run(indexAll)}
@@ -361,6 +455,7 @@ export function Creatures({
             Choose a source
           </option>
           {Object.entries(books)
+            .filter(([k]) => matchesEdition(k, v.legacy))
             .sort()
             .map(([k, f]) => (
               <option key={k} value={f}>
@@ -538,6 +633,13 @@ export function Creatures({
           Hazard
         </button>
       </div>
+      <input
+        aria-label="Tags"
+        maxLength={160}
+        placeholder="Tags, separated by commas"
+        value={unit.tags ?? ""}
+        onChange={(e) => U({ ...unit, tags: e.target.value })}
+      />
       <input
         aria-label="Unit name"
         value={unit.name}

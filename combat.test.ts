@@ -136,7 +136,7 @@ test("published initiative includes proficiency and expertise", () => {
     5,
   );
 });
-import { formulas } from "./Aim.tsx";
+import { formulas, followUps } from "./Aim.tsx";
 test("action roll choices distinguish modifiers, combined dice and distances", () => {
   assert.deepEqual(formulas("Bolt +7 range 120 ft. 2d8 + 4 + 1d6"), [
     "1d20+7",
@@ -282,7 +282,7 @@ test("room fill stops at windows and fails closed at gaps", () => {
   s.stage[0].open = true;
   assert.throws(() => enclosed(s, corners[0]));
 });
-import { catalog } from "./bestiary.ts";
+import { catalog, matchesEdition } from "./bestiary.ts";
 test("bestiary resolves plain copies and skips variants needing modifications", () => {
   const base = {
     name: "Seer",
@@ -670,4 +670,147 @@ test("Zero HP, recovery and three saves flag decisions without assigning status"
   assert.match(reviews[1].message, /failures/);
   assert.match(reviews[2].message, /unconsciousness/);
   assert.deepEqual(s.battle!.units.pc.manual, { hp: 4, failure: 3 });
+});
+
+test("Selection initiative and manual condition edits respect ownership and excluded pieces", () => {
+  const s = scene(),
+    ids = ["dm", "pc"];
+  const apply = (d: object) => combat(s, [], dm, d);
+  const selected = { op: "initiative", group: "selection", ids };
+  const add = {
+    op: "groupCondition",
+    condition: "Poisoned",
+    ids,
+    remove: false,
+  };
+  for (const d of [selected, add]) {
+    assert.throws(() => combat(s, [], pc, d));
+    assert.throws(() => apply({ ...d, ids: ["pc", "gone"] }));
+  }
+  apply({ op: "exclude", id: "dm" });
+  apply(selected);
+  assert.equal(s.battle!.units.dm.initiative, undefined);
+  assert.ok(s.battle!.units.pc.initiative);
+  apply({ op: "field", id: "pc", key: "conditions", value: "Prone" });
+  apply(add);
+  apply(add);
+  assert.equal(s.battle!.units.pc.manual.conditions, "Prone, Poisoned");
+  assert.equal(s.battle!.units.dm.manual.conditions, "Poisoned");
+  apply({ ...add, remove: true });
+  assert.equal(s.battle!.units.pc.manual.conditions, "Prone");
+  assert.equal(s.battle!.units.dm.manual.conditions, undefined);
+});
+test("Follow-up rolls are choices for the roller only and never apply damage", () => {
+  const s = scene(),
+    dice = followUps("1d20+5", ["1d20+5", "1d6 + 3", "1d4", "1d20+3", "2d10"]);
+  assert.deepEqual(dice, ["1d6+3", "1d4"]);
+  assert.deepEqual(followUps("1d6", ["1d6", "2d6"]), []);
+  combat(s, [], pc, {
+    op: "roll",
+    id: "pc",
+    mode: "normal",
+    scope: "public",
+    formula: "1d20+5",
+    choices: dice,
+  });
+  assert.deepEqual(tracker(s, [], s.tokens, pc).log[0].choices, dice);
+  assert.equal(tracker(s, [], s.tokens, dm).log[0].choices, undefined);
+  assert.deepEqual(s.battle!.units, {});
+});
+test("Core editions, imported initiative and reasons for skipped records", () => {
+  for (const src of ["MM", "PHB", "DMG"]) {
+    assert.ok(matchesEdition(src, true) && !matchesEdition(src, false));
+    assert.ok(
+      !matchesEdition("X" + src, true) && matchesEdition("X" + src, false),
+    );
+  }
+  assert.ok(matchesEdition("VGM", true) && matchesEdition("VGM", false));
+  const reasons: string[] = [];
+  const rows = catalog(
+    [
+      { name: "Missing", _copy: { name: "Ghost", source: "MM" } },
+      { name: "No Dex" },
+      {
+        name: "Wolf",
+        dex: 14,
+        source: "XMM",
+        initiative: { proficiency: 1 },
+        cr: "1/4",
+      },
+      {
+        name: "Variant",
+        _copy: {
+          name: "Wolf",
+          source: "XMM",
+          _mod: { badKey: [{ mode: "unknown" }] },
+        },
+      },
+    ],
+    [],
+    reasons,
+  );
+  assert.equal(rows.length, 1);
+  assert.match(reasons[0], /Missing base MM\/Ghost/);
+  assert.match(reasons[1], /Dexterity/);
+  assert.match(reasons[2], /Unsupported changes/);
+  const s = scene();
+  combat(s, [], dm, { op: "field", id: "dm", key: "hp", value: 8 });
+  s.battle!.units.dm.base = rows[0].base;
+  const bonus = (legacy: boolean) =>
+    tracker(s, [], s.tokens, dm, legacy).entries.find((e) => e.id === "dm")!
+      .stats!.bonus;
+  assert.equal(bonus(false), 4);
+  assert.equal(bonus(true), 2);
+  combat(s, [], dm, { op: "field", id: "dm", key: "bonus", value: 9 });
+  assert.equal(bonus(true), 9);
+});
+test("NPC alias masks controller notes, form and old roll labels until DM reveal", () => {
+  const s = scene(),
+    t = s.tokens[0];
+  t.name = "Ancient Wyrm";
+  t.controller = pc.id;
+  const alias = { op: "alias", id: t.id, value: "Visitor" };
+  assert.throws(() => combat(s, [], pc, alias));
+  assert.throws(() => combat(s, [], dm, { ...alias, id: "pc" }));
+  combat(s, [], dm, { op: "field", id: t.id, key: "notes", value: t.name });
+  combat(s, [], dm, { op: "initiative", group: "one", id: t.id });
+  s.battle!.units.dm.form = { name: t.name, size: 1, base: { hp: 30 } };
+  combat(s, [], dm, alias);
+  const player = tracker(s, [], s.tokens, pc);
+  assert.equal(player.entries.find((e) => e.id === t.id)?.stats?.hp, 30);
+  assert.equal(player.log[0].label, "Visitor · Initiative");
+  assert.ok(!JSON.stringify(player).includes(t.name));
+  assert.match(JSON.stringify(tracker(s, [], s.tokens, dm)), /Ancient Wyrm/);
+  combat(s, [], dm, { ...alias, value: "" });
+  assert.equal(
+    tracker(s, [], s.tokens, pc).entries.find((e) => e.id === t.id)?.name,
+    t.name,
+  );
+});
+import { guide, skillDice } from "./ActionGuide.tsx";
+test("Action reference follows the edition and distinguishes missing skill data", () => {
+  const find = (legacy: boolean, name: string) =>
+    guide(legacy, 30).find((row) => row[0] === name)!;
+  assert.match(find(true, "Grapple")[2], /Athletics/);
+  assert.match(find(false, "Grapple")[2], /Dexterity save/);
+  assert.equal(
+    find(false, "Drink or administer a healing potion")[1],
+    "Bonus action",
+  );
+  assert.match(find(false, "Stand up")[2], /15 ft/);
+  const sheet = {
+    id: "1",
+    name: "Mage",
+    scores: {},
+    updated: 1,
+    asset: "test",
+    sections: { Skills: ["Arcana +4", "Stealth −1"] },
+  };
+  assert.equal(skillDice("Stealth", sheet), "1d20-1");
+  assert.equal(skillDice("Medicine", sheet), undefined);
+  assert.equal(skillDice("Arcana", sheet), "1d20+4");
+  assert.equal(
+    skillDice("Athletics", undefined, "perception [1d20+2] athletics [1d20+6]"),
+    "1d20+6",
+  );
 });

@@ -45,6 +45,24 @@ export function formulas(line: string) {
     ),
   ];
 }
+// Only offer dice between the chosen attack and the next attack in this row.
+export function followUps(attack: string, options: string[]) {
+  const clean = (x: string) => x.replace(/\s/g, "").toLowerCase();
+  const dice = options.map(clean),
+    index = dice.indexOf(clean(attack));
+  if (index < 0 || !/^1?d20\b/.test(dice[index])) return [];
+  const next: string[] = [];
+  for (const f of dice.slice(index + 1)) {
+    if (/d20\b/.test(f)) break;
+    if (
+      /^\d+d\d+(?:[+-]\d+(?:d\d+)?)*$/.test(f) &&
+      f.length <= 100 &&
+      !next.includes(f)
+    )
+      next.push(f);
+  }
+  return next.slice(0, 8);
+}
 export function action(
   id: string,
   t: Token,
@@ -317,6 +335,7 @@ export function AimDice({
       scope,
       mode: test ? mode : "normal",
       label: aim.name,
+      choices: followUps(formula, aim.formulas),
       request,
     });
   }

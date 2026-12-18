@@ -93,6 +93,14 @@ Stable, Dead, Recover and Revive change the label only. Use Reminders
 & rules to set a review round. Clear it manually when finished.
 Open Party as DM to check controllers, HP, initiative and conditions.
 
+Shift-click several tokens as DM to roll initiative or manually add or
+remove one condition. Set an alias in Combat before showing a hidden NPC.
+The image remains visible. Reveal name restores the original labels.
+
+Search Action reference for costs, skill checks and optional rules.
+Confirm a hit first, then choose Damage or Crit on the attack result
+when the same action row includes those dice. Edit HP manually.
+
 Choose a unit in Combat and open Actions. Tap Preview on a spell, or pick
 a shape. Tap or drag to aim, pinch or scroll to zoom, and use Pan or Fit
 to reposition the map. The gold area and teal outlines are local guides.
@@ -100,6 +108,10 @@ If dice are available, choose the formula and audience at the bottom,
 then tap Roll without leaving the map. The total appears beside Roll.
 Out-of-range targets are marked in coral. Back returns to the card.
 Open the roll history for dice details. Apply any effects by hand.
+
+Use Creatures > Transfer collection to back up tagged stat blocks and
+portraits or import them into another room. Import the collection before
+a prepared encounter. Check Skipped records for missing dependencies.
 
 Creatures lets the DM load a source book, open local 5etools JSON or make
 a unit. Search by exact CR or range. Clear filters resets the saved

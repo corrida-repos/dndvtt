@@ -52,6 +52,8 @@ export function creature(m: any) {
       m.bonus,
       m.reaction,
       m.legendary,
+      m.mythic,
+      m.variant,
       ...(m.spellcasting || []).flatMap((a: any) => [
         a.name,
         a.headerEntries,
@@ -385,7 +387,16 @@ function modify(record: any, changes: Record<string, any>) {
 
 // Do not silently use the base
 // creature for a variant that needs unsupported instructions.
-export function catalog(monsters: any[], templates: any[] = []) {
+export function matchesEdition(source: string, legacy = false) {
+  return !(legacy ? ["XMM", "XPHB", "XDMG"] : ["MM", "PHB", "DMG"]).includes(
+    source,
+  );
+}
+export function catalog(
+  monsters: any[],
+  templates: any[] = [],
+  skipped: string[] = [],
+) {
   const rules = new Map(templates.map((t) => [t.source + "/" + t.name, t]));
   function templateRule(ref: any) {
     const t = rules.get(ref.source + "/" + ref.name);
@@ -401,28 +412,35 @@ export function catalog(monsters: any[], templates: any[] = []) {
     )
       return { ...base, _root: { ...base._root, type: op.value } };
   }
-  const byName = new Map(monsters.map((m) => [m.source + "/" + m.name, m]));
+  const byName = new Map(monsters.map((m) => [m?.source + "/" + m?.name, m]));
   function resolve(m: any, depth = 0): any {
-    if (!m || depth > 8) return;
+    if (!m) throw Error("Invalid record");
+    if (depth > 8) throw Error("Circular or deeply nested copy");
     const c = m._copy;
     if (!c) return m;
 
-    const parent = resolve(byName.get(c.source + "/" + c.name), depth + 1);
-    if (!parent) return;
+    const key = c.source + "/" + c.name;
+    if (!byName.has(key)) throw Error("Missing base " + key);
+    const parent = resolve(byName.get(key), depth + 1);
     const record = { ...parent, ...m, _copy: undefined };
-    if (c._mod && !modify(record, c._mod)) return;
+    if (c._mod && !modify(record, c._mod))
+      throw Error("Unsupported changes to " + Object.keys(c._mod).join(", "));
     for (const ref of c._templates || []) {
       const rule = templateRule(ref);
       if (
         !rule ||
         Object.keys(rule).some((k) => !["_root", "_mod"].includes(k))
       )
-        return;
+        throw Error(
+          "Missing or unsupported template " + ref.source + "/" + ref.name,
+        );
       for (const [field, value] of Object.entries(rule._root || {})) {
-        if (!["type", "size", "speed"].includes(field)) return;
+        if (!["type", "size", "speed"].includes(field))
+          throw Error("Unsupported template field " + field);
         if (!Object.hasOwn(m, field)) record[field] = value;
       }
-      if (rule._mod && !modify(record, rule._mod)) return;
+      if (rule._mod && !modify(record, rule._mod))
+        throw Error("Unsupported template changes in " + ref.name);
     }
     return record;
   }
@@ -430,10 +448,19 @@ export function catalog(monsters: any[], templates: any[] = []) {
   for (const raw of monsters) {
     try {
       const m = resolve(raw);
-      if (!m?.name || !Number.isFinite(m.dex)) continue;
+      if (!m?.name) throw Error("Missing name");
+      if (!Number.isFinite(m.dex)) throw Error("Missing or invalid Dexterity");
       rows.push(creature(m));
-    } catch {
-      continue;
+    } catch (error) {
+      skipped.push(
+        String(raw?.name || "Unnamed") +
+          " · " +
+          String(raw?.source || "unknown source") +
+          " · " +
+          (error instanceof Error && !(error instanceof TypeError)
+            ? error.message
+            : "Invalid record format"),
+      );
     }
   }
   return rows.sort((a, b) => a.name.localeCompare(b.name));

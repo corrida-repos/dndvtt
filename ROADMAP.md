@@ -27,14 +27,14 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 
 | Butler area | Exercised in Waystone | Missing behavior or next check |
 | --- | --- | --- |
-| F1–F2 · Stat blocks and cards | Bestiary conversion, skills, spells, rendered sheet updates, player card layout | Check complete action and trait coverage against more books. Show unsupported entries and their reasons. |
-| F3 · Rolls | Shift, Ctrl and Cmd card rolls, critical dice, public, DM + roller and private audiences | Offer the corresponding damage dice directly from an attack result. |
+| F1–F2 · Stat blocks and cards | Bestiary conversion, skills, spells, rendered sheet updates, player card layout | Skipped records show their names, sources and reasons. Check action and trait coverage against additional books. |
+| F3 · Rolls | Shift, Ctrl and Cmd card rolls, critical dice, public, DM + roller and private audiences | Attack results offer damage and critical dice to the roller. Check multi-line and unusually formatted attacks. |
 | F4–F5 · Initiative and turns | Initiative groups, ties, reset, round transitions, active token, player end turn, hidden opponent and controller reassignment during turn notices | Opt-in Follow turns centers visible units. Check turn notices with several human players. |
 | F6 · Health | Manual HP, temporary HP, death saves and overrides survive a turn cycle. Zero HP, recovery and three successes or failures trigger reviews | Stable, Dead, Recover and Revive preserve HP and death saves. Check labels during a live session. |
-| F7 · Identity | Character artwork refresh, token labels and movement control | Add a player-facing alias that keeps the original name out of player data until revealed. |
-| F8 · Collection | Save and deploy a hidden group, reveal one piece, use saved form stats | Add tags and portable collection import/export including stat blocks. Placed-creature files currently depend on an existing collection. |
-| F9 · Editions | XP budgets, 2014 group-size adjustment, both mob estimates | Check edition-specific core book filters, initiative modifiers and rules guidance. |
-| F10 · Token actions | Group edits, lock, controller assignment and undo | Add selection-wide initiative and condition controls to the token menu. |
+| F7 · Identity | Character artwork refresh, token labels and movement control | Alias masking covers token and asset names, tracker, controller notes, form, area and roll labels. Separate public and private portraits remain open. |
+| F8 · Collection | Save and deploy a hidden group, reveal one piece, use saved form stats | Searchable tags and DM-only collection transfer include stats and portraits. Encounter files still require matching saved names. Check large collections near the size limit. |
+| F9 · Editions | XP budgets, 2014 group-size adjustment, both mob estimates | Edition filters and creature initiative modifiers have regression tests. Check other-edition warnings with published encounters. |
+| F10 · Token actions | Group edits, lock, controller assignment and undo | Selection-wide initiative and named condition edits are available. Confirm that large selections fit comfortably on smaller laptops. |
 | F11 · Conditions | Named condition requests, concentration reminders after HP reductions and manual effects | One round reminder per unit and edition-specific concentration and exhaustion references. Check whether overlapping effects need separate review rounds. |
 | F12–F13 · Players and party | All six permission switches, limited tracker entries, roster membership, player refresh and shared DM/controller requests | Party shows controller, level, temporary HP, initiative and conditions. Check readability with a full party on a laptop. |
 | F14 · Movement | Dash, movement distance, rewind and touch drags | Compare movement feedback on actual phones. Preserve last-move undo. |
@@ -43,7 +43,7 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 
 ### Additional play guide differences
 
-- **Action menu and targeting.** Check pinned actions and all template shapes on a layered map. Add a searchable reference for common actions, optional maneuvers, legendary actions and martial house rules, with roll choices and costs. Preserve the unobstructed map preview.
+- **Action menu and targeting.** Check pinned actions and all template shapes on a layered map. The searchable reference covers common actions, optional maneuvers, legendary timing and martial house rules with costs and checks. Check individual legendary costs on complex stat blocks and more Beyond skill formats. Preserve the unobstructed map preview.
 - **Lighting and forms.** Walls, windows, personal sight and manual fog have tests. Compare separate sense ranges, bright and dim light boundaries, and a private vision overlay. Saved forms need eligibility guidance and a dedicated player-facing form preview.
 - **DM tools.** Browser tests exercise Trap, Treasure, Vehicle, Morale, Mob, Chase, Naval, Aerial and Mass combat. They check roll labels and formulas, rules switching, treasure division, chase allowance, capped fall dice and player privacy. These are manual trackers. Butler also has book-specific hazards, object materials, mob saves, chase roles, vehicle mishaps, ship stations, officers, formation rosters and commanders. Evaluate each as a reference or user-selected roll.
 - **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Duplicate names now block ambiguous placement. Invalid imports clear the old preview. Check large encounters near map edges.

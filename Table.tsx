@@ -44,6 +44,7 @@ import {
   ClipboardPaste,
 } from "lucide-react";
 import {
+  conditionChoices,
   type Point,
   type View,
   type Grid,
@@ -121,6 +122,9 @@ function Board({
 }) {
   const s = v.scene,
     dm = v.dm;
+  const [groupCondition, chooseCondition] = useState<string>(
+    conditionChoices[1],
+  );
   const [details, expand] = useState(false);
   const [placing, stageAt] = useState<Draft>(),
     [anchor, mark] = useState<Point>();
@@ -1372,6 +1376,41 @@ function Board({
               {dm && selected.length > 1 && (
                 <div className="row">
                   {selected.length} selected
+                  <button
+                    onClick={() =>
+                      send("combat", {
+                        op: "initiative",
+                        group: "selection",
+                        ids: selected,
+                      })
+                    }
+                  >
+                    Roll selected initiative
+                  </button>
+                  <select
+                    aria-label="Selected condition"
+                    value={groupCondition}
+                    onChange={(e) => chooseCondition(e.target.value)}
+                  >
+                    {conditionChoices.slice(1).map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                  {[false, true].map((remove) => (
+                    <button
+                      key={String(remove)}
+                      onClick={() =>
+                        send("combat", {
+                          op: "groupCondition",
+                          condition: groupCondition,
+                          ids: selected,
+                          remove,
+                        })
+                      }
+                    >
+                      {remove ? "Remove condition" : "Add condition"}
+                    </button>
+                  ))}
                   <button onClick={() => copyIds(selected)}>Copy</button>
                   <button
                     onClick={() =>
@@ -2091,11 +2130,20 @@ export default function Table({ room }: { room: string }) {
                   dm: false,
                   active: v.scene.id,
                   assets: [],
+                  tracker: {
+                    ...v.tracker,
+                    entries: v.tracker.entries.map((e) => {
+                      const alias = v.scene.tokens.find(
+                        (t) => t.id === e.id,
+                      )?.alias;
+                      return alias ? { ...e, name: alias } : e;
+                    }),
+                  },
                   scene: {
                     ...v.scene,
                     dark: v.lens?.dark ?? v.scene.dark,
                     cells: v.lens?.cells ?? v.scene.cells,
-                    tokens: v.lens
+                    tokens: (v.lens
                       ? v.scene.tokens.filter((t) =>
                           v.lens!.tokens.includes(t.id),
                         )
@@ -2105,7 +2153,8 @@ export default function Table({ room }: { room: string }) {
                             !v.tracker.entries.some(
                               (e) => e.id === t.id && e.hidden,
                             ),
-                        ),
+                        )
+                    ).map((t) => (t.alias ? { ...t, name: t.alias } : t)),
                   },
                 }
               : v

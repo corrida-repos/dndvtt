@@ -47,6 +47,7 @@ export const template = z.object({
   size: z.number().min(0.5).max(4),
   asset: z.string().optional(),
   source: z.string().max(64).optional(),
+  tags: z.string().max(160).optional(),
 });
 export type Template = z.infer<typeof template>;
 export type Stats = z.infer<typeof fields>;
@@ -60,6 +61,7 @@ export type Unit = {
   form?: Template;
 };
 type Roll = {
+  choices?: string[];
   request?: string;
   id: string;
   who: string;
@@ -187,7 +189,7 @@ export function available(s: Scene, t: Token, cells?: Set<string>) {
 function controls(t: Token, u: Actor) {
   return u.dm || (t.controller || t.owner) === u.id;
 }
-function entries(s: Scene, chars: Character[]): Entry[] {
+function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
   const b = s.battle;
   return s.tokens
     .map((t) => {
@@ -210,6 +212,8 @@ function entries(s: Scene, chars: Character[]): Entry[] {
         ...a?.form?.base,
         ...a?.manual,
       };
+      if (legacy && !c && a?.base && a.manual.bonus == null)
+        stats.bonus = undefined;
       stats.bonus ??= Math.floor(((stats.dex ?? 10) - 10) / 2);
       return {
         id: t.id,
@@ -238,11 +242,25 @@ export function tracker(
   chars: Character[],
   tokens: Token[],
   u: Actor,
+  legacy = false,
 ): Tracker {
   const b = s.battle || fresh(),
     allowed = new Map(tokens.map((t) => [t.id, t]));
-  const list = entries(s, chars)
+  const aliases = new Map(
+    s.tokens.filter((t) => !u.dm && t.alias).map((t) => [t.id, t.alias!]),
+  );
+  const list = entries(s, chars, legacy)
     .filter((e) => allowed.has(e.id) && (u.dm || !e.excluded))
+    .map((e) => {
+      const alias = aliases.get(e.id);
+      if (!alias) return e;
+      return {
+        ...e,
+        name: alias,
+        form: undefined,
+        stats: { ...e.stats, notes: undefined, inventory: undefined },
+      };
+    })
     .map((e) =>
       controls(allowed.get(e.id)!, u)
         ? u.dm
@@ -273,21 +291,44 @@ export function tracker(
     movement: active?.stats
       ? { spent, speed: active.stats.speed, dash: !!travel?.dash }
       : undefined,
-    reviews: b.reviews?.filter(
-      (r) =>
-        u.dm ||
-        (r.direct && r.token && list.some((e) => e.id === r.token && e.stats)),
-    ),
+    reviews: b.reviews
+      ?.filter(
+        (r) =>
+          u.dm ||
+          (r.direct &&
+            r.token &&
+            list.some((e) => e.id === r.token && e.stats)),
+      )
+      .map((r) =>
+        r.token && aliases.has(r.token) && r.message.startsWith("Beyond · ")
+          ? { ...r, message: "Review status" }
+          : r,
+      ),
     entries: list,
     round: b.round,
     active: allowed.has(b.active) ? b.active : "",
-    log: b.log.filter(
-      (l) =>
-        (!l.token || allowed.has(l.token)) &&
-        (l.scope === "public" ||
-          l.author === u.id ||
-          (l.scope === "dm" && u.dm)),
-    ),
+    log: b.log
+      .filter(
+        (l) =>
+          (!l.token || allowed.has(l.token)) &&
+          (l.scope === "public" ||
+            l.author === u.id ||
+            (l.scope === "dm" && u.dm)),
+      )
+      .map((l) => {
+        const row = l.author === u.id ? l : { ...l, choices: undefined };
+        const alias = l.token && aliases.get(l.token);
+        return alias
+          ? {
+              ...row,
+              label:
+                alias +
+                (l.label.endsWith(" · Initiative")
+                  ? " · Initiative"
+                  : " · Roll"),
+            }
+          : row;
+      }),
   };
 }
 function requireAccess(ok: unknown): asserts ok {
@@ -297,9 +338,15 @@ function requireAccess(ok: unknown): asserts ok {
     });
 }
 const mode = z.enum(["normal", "advantage", "disadvantage"]);
-export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
+export function combat(
+  s: Scene,
+  chars: Character[],
+  u: Actor,
+  d: any,
+  legacy = false,
+) {
   const b = (s.battle ??= fresh()),
-    all = entries(s, chars),
+    all = entries(s, chars, legacy),
     order = all.filter((e) => !e.excluded && e.initiative !== undefined);
   const unit = (id: string) => (b.units[id] ??= { manual: {} });
   const t = s.tokens.find((t) => t.id === d.id);
@@ -313,6 +360,18 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
   ) => {
     const result = {
       ...roll(formula, m, crit),
+      choices:
+        d.op === "roll" && id && /^1?d20\b/i.test(formula) && d.choices?.length
+          ? z
+              .array(
+                z
+                  .string()
+                  .max(100)
+                  .regex(/^\d+d\d+(?:[+-]\d+(?:d\d+)?)*$/),
+              )
+              .max(8)
+              .parse(d.choices)
+          : undefined,
       request:
         d.op === "roll"
           ? z.string().uuid().optional().parse(d.request)
@@ -329,6 +388,48 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
   };
   const authorized =
     t && (u.dm || available(illuminated(s, u.id), t)) && controls(t, u);
+  function selection() {
+    requireAccess(u.dm);
+    const ids = new Set(z.array(z.string()).min(1).parse(d.ids));
+    requireAccess(all.filter((e) => ids.has(e.id)).length === ids.size);
+    return ids;
+  }
+  if (d.op === "groupCondition") {
+    const ids = selection();
+    const condition = z.enum(conditionChoices).parse(d.condition);
+    requireAccess(condition !== conditionChoices[0]);
+    const remove = z.boolean().parse(d.remove);
+    const changes = all
+      .filter((e) => ids.has(e.id))
+      .map((e) => {
+        const current = e.stats?.conditions || "";
+        const other = current
+          .split(",")
+          .map((x) => x.trim())
+          .filter(Boolean);
+        const kept = other.filter(
+          (x) => x.toLowerCase() !== condition.toLowerCase(),
+        );
+        if (
+          remove ? other.length === kept.length : other.length !== kept.length
+        )
+          return;
+        if (!remove) kept.push(condition);
+        return {
+          id: e.id,
+          value: fields.shape.conditions.parse(kept.join(", ")),
+        };
+      });
+    for (const change of changes)
+      if (change) {
+        const actor = unit(change.id);
+        const base =
+          actor.form?.base.conditions ?? actor.base?.conditions ?? "";
+        if (change.value === base) delete actor.manual.conditions;
+        else actor.manual.conditions = change.value;
+      }
+    return;
+  }
   if (d.op === "requestReview") {
     requireAccess(
       t &&
@@ -363,7 +464,7 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
   }
   if (d.op === "endTurn") {
     requireAccess(authorized && t && t.id === b.active && b.round === d.round);
-    combat(s, chars, { ...u, dm: true }, { op: "next" });
+    combat(s, chars, { ...u, dm: true }, { op: "next" }, legacy);
     return;
   }
   if (d.op === "dash" || d.op === "rewind") {
@@ -412,11 +513,15 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
       );
     }
   } else if (d.op === "initiative") {
-    const group = z.enum(["all", "creatures", "missing", "one"]).parse(d.group);
+    const group = z
+      .enum(["all", "creatures", "missing", "one", "selection"])
+      .parse(d.group);
     requireAccess(group === "one" ? authorized : u.dm);
+    const ids = group === "selection" ? selection() : undefined;
     for (const e of all) {
       if (
         e.excluded ||
+        (ids && !ids.has(e.id)) ||
         (group === "one" && e.id !== d.id) ||
         (group === "creatures" && e.stats?.party) ||
         (group === "missing" && e.initiative !== undefined)
@@ -445,7 +550,7 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
     if (d.value === null) delete unit(t.id).manual[k as keyof Stats];
     else Object.assign(unit(t.id).manual, fields.parse({ [k]: d.value }));
     if (k === "hp" || k === "temp") {
-      const next = entries(s, chars).find((e) => e.id === t.id)?.stats;
+      const next = entries(s, chars, legacy).find((e) => e.id === t.id)?.stats;
       reviewHealth(
         b,
         t.id,
@@ -471,6 +576,15 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
   } else {
     requireAccess(u.dm);
     switch (d.op) {
+      case "alias": {
+        requireAccess(
+          t && t.owner === "dm" && !chars.some((c) => c.asset === t.asset),
+        );
+        const alias = z.string().trim().max(64).parse(d.value);
+        if (alias) t.alias = alias;
+        else delete t.alias;
+        break;
+      }
       case "track":
       case "journal": {
         requireAccess(t);
@@ -534,12 +648,12 @@ export function combat(s: Scene, chars: Character[], u: Actor, d: any) {
     }
   }
 }
-export function reconcile(s: Scene, chars: Character[]) {
+export function reconcile(s: Scene, chars: Character[], legacy = false) {
   const b = s.battle;
   if (!b) return;
   if (b.travel?.key !== b.active + "/" + b.round) delete b.travel;
   if (!b.active) return;
-  const order = entries(s, chars).filter(
+  const order = entries(s, chars, legacy).filter(
     (e) => !e.excluded && e.initiative !== undefined,
   );
   if (!order.some((e) => e.id === b.active)) b.active = order[0]?.id || "";

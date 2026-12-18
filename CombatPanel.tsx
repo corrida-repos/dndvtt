@@ -1,6 +1,7 @@
+import { ActionGuide } from "./ActionGuide";
 import { Spellbook } from "./Library";
 import { Inventory } from "./Tools";
-import { shapes, action, formulas, type Aim } from "./Aim";
+import { shapes, action, formulas, followUps, type Aim } from "./Aim";
 import React, { useState } from "react";
 import { conditionChoices, reviewKinds, type View } from "./shared";
 import type { Stats } from "./combat";
@@ -117,12 +118,14 @@ export function CombatPanel({
     label = "Dice",
     critical = false,
     event?: React.MouseEvent,
+    options: string[] = [],
   ) =>
     act("roll", {
       id: label === "Dice" ? undefined : entry?.id,
       formula,
       label,
       critical,
+      choices: followUps(formula, options),
       scope,
       mode:
         event && /^1?d20\b/i.test(formula)
@@ -385,6 +388,46 @@ export function CombatPanel({
             {entry.name}
             {entry.form && " · " + entry.form}
           </h3>
+          {v.dm && token?.owner === "dm" && !sheet && (
+            <form
+              className="aliasEditor"
+              key={token.alias || ""}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const value = String(
+                  new FormData(e.currentTarget).get("alias") || "",
+                ).trim();
+                if (value) act("alias", { value });
+              }}
+            >
+              <label>
+                Player-facing alias
+                <input
+                  maxLength={64}
+                  name="alias"
+                  placeholder="Hooded figure"
+                  defaultValue={token.alias}
+                />
+              </label>
+              <div className="cluster">
+                <button type="submit">
+                  {token.alias ? "Change alias" : "Set alias"}
+                </button>
+                {token.alias && (
+                  <button
+                    type="button"
+                    onClick={() => act("alias", { value: "" })}
+                  >
+                    Reveal name
+                  </button>
+                )}
+              </div>
+              <small>
+                {token.alias ? "Players see " + token.alias + ". " : ""}Set
+                before revealing the token. Artwork stays visible.
+              </small>
+            </form>
+          )}
           {v.dm && (
             <details>
               <summary>Light, darkvision &amp; Wild Shape</summary>
@@ -429,6 +472,22 @@ export function CombatPanel({
           {token && (
             <details className="actions" open>
               <summary>Actions</summary>
+              <ActionGuide
+                legacy={!!v.legacy}
+                sheet={sheet}
+                stats={a}
+                roll={(f, label, e) => dice(f, label, false, e)}
+                reach={(name, feet) =>
+                  preview(
+                    action(
+                      token.id,
+                      token,
+                      name + " · " + feet + " ft",
+                      "Range",
+                    ),
+                  )
+                }
+              />
               <div className="cluster">
                 {shapes.map((shape) => (
                   <button
@@ -493,7 +552,13 @@ export function CombatPanel({
                                 key={j}
                                 title="D20 shortcuts · Shift for advantage, Ctrl or Cmd for disadvantage"
                                 onClick={(e) =>
-                                  dice(formula, line.slice(0, 65), false, e)
+                                  dice(
+                                    formula,
+                                    line.slice(0, 65),
+                                    false,
+                                    e,
+                                    formulas(line),
+                                  )
                                 }
                               >
                                 {formula}
@@ -526,21 +591,34 @@ export function CombatPanel({
             <details open>
               <summary>Actions &amp; statistics</summary>
               <div style={{ whiteSpace: "pre-wrap" }}>
-                {a.notes.split(/(\[[0-9d+ \-]+\])/gi).map((part, i) =>
-                  i % 2 ? (
-                    <button
-                      key={i}
-                      title="D20 shortcuts · Shift for advantage, Ctrl or Cmd for disadvantage"
-                      onClick={(e) =>
-                        dice(part.slice(1, -1), entry.name, false, e)
-                      }
-                    >
-                      {part.slice(1, -1)}
-                    </button>
-                  ) : (
-                    part
-                  ),
-                )}
+                {a.notes.split("\n").map((line, n) => (
+                  <div key={n}>
+                    {line.split(/(\[[0-9d+ \-]+\])/gi).map((part, i) =>
+                      i % 2 ? (
+                        <button
+                          key={i}
+                          title="D20 shortcuts · Shift for advantage, Ctrl or Cmd for disadvantage"
+                          onClick={(e) =>
+                            dice(
+                              part.slice(1, -1),
+                              entry.name,
+                              false,
+                              e,
+                              Array.from(
+                                line.matchAll(/\[([0-9d+ \-]+)\]/gi),
+                                (m) => m[1],
+                              ),
+                            )
+                          }
+                        >
+                          {part.slice(1, -1)}
+                        </button>
+                      ) : (
+                        part
+                      ),
+                    )}
+                  </div>
+                ))}
               </div>
             </details>
           )}
@@ -745,6 +823,33 @@ export function CombatPanel({
           <small>
             {l.scope} · {l.formula} {l.detail}
           </small>
+          {l.choices?.length &&
+          entries.some((e) => e.id === l.token && e.stats) ? (
+            <div className="followDice">
+              <small>Damage options · confirm the hit first</small>
+              {l.choices.map((f) => (
+                <div className="cluster" key={f}>
+                  {[false, true].map((crit) => (
+                    <button
+                      key={String(crit)}
+                      onClick={() =>
+                        act("roll", {
+                          id: l.token,
+                          formula: f,
+                          label: (l.label + " · Damage").slice(0, 100),
+                          critical: crit,
+                          scope: l.scope,
+                          mode: "normal",
+                        })
+                      }
+                    >
+                      {crit ? "Crit" : "Damage"} {f}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : null}
         </div>
       ))}
     </section>

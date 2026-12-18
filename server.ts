@@ -34,6 +34,7 @@ import {
   mkdirSync,
   existsSync,
   readFileSync,
+  rmSync,
   writeFileSync,
   readdirSync,
   statSync,
@@ -720,6 +721,121 @@ function access(req: any) {
   check(u && r && (u.dm || u.room === r.id));
   return { r, u };
 }
+const archiveLimit = 64 * 1024 * 1024;
+app.get("/api/collection/:id", async (req, reply) => {
+  const { r, u } = access(req);
+  check(u.dm);
+  const units = (r.collection ?? []).map((unit) => {
+    const { asset, ...spec } = unit;
+    check(
+      asset &&
+        r.assets.some((a) => a.id === asset && !a.map && a.owner === "dm"),
+      "Missing collection artwork",
+    );
+    return { ...spec, webp: readFileSync(dir + "/" + asset, "base64") };
+  });
+  const body = JSON.stringify({ format: "waystone-collection-1", units });
+  check(Buffer.byteLength(body) <= archiveLimit, "Collection exceeds 64 MB");
+  return reply
+    .type("application/json")
+    .header("Cache-Control", "no-store")
+    .header(
+      "Content-Disposition",
+      'attachment; filename="Waystone collection.json"',
+    )
+    .send(body);
+});
+app.post(
+  "/api/collection/:id",
+  {
+    ...restricted,
+    bodyLimit: archiveLimit,
+    onRequest: async (req) => {
+      check(access(req).u.dm);
+    },
+  },
+  async (req) => {
+    const { r, u } = access(req);
+    check(u.dm);
+    const { units } = z
+      .object({
+        format: z.literal("waystone-collection-1"),
+        units: z
+          .array(
+            template
+              .omit({ asset: true })
+              .extend({ webp: z.string().max(2 * 1024 * 1024) }),
+          )
+          .min(1)
+          .max(200),
+      })
+      .parse(req.body);
+    const valid = () => {
+      check(rooms.get(r.id) === r && session(req.cookies.sid)?.dm);
+      check(
+        (r.collection?.length ?? 0) + units.length <= 200,
+        "Collection limit is 200 units",
+      );
+      const names = new Set(r.collection?.map((c) => c.name));
+      for (const unit of units) {
+        check(!names.has(unit.name), "Duplicate name · " + unit.name);
+      }
+    };
+    valid();
+    const staged = [];
+    for (const { webp, ...spec } of units) {
+      const image = sharp(Buffer.from(webp, "base64"), {
+        limitInputPixels: 512 * 512,
+      });
+      const meta = await image.metadata().catch(() => null);
+      check(
+        meta?.format === "webp" && meta.width <= 512 && meta.height <= 512,
+        "Invalid token artwork",
+      );
+      const { data, info } = await image
+        .webp({ lossless: true })
+        .toBuffer({ resolveWithObject: true });
+      const id = uid();
+      staged.push({
+        unit: { ...spec, asset: id },
+        art: {
+          id,
+          w: info.width,
+          h: info.height,
+          map: false,
+          owner: u.id,
+          name: spec.name,
+        },
+        data,
+      });
+    }
+    valid();
+    check(
+      readdirSync(dir).reduce((n, f) => n + statSync(dir + "/" + f).size, 0) +
+        staged.reduce((n, x) => n + x.data.length, 0) <
+        Number(env.STORAGE_MB || 2048) * 1048576,
+      "Storage full",
+    );
+    const count = r.assets.length;
+    const list = (r.collection ??= []);
+    const before = list.length;
+    try {
+      for (const { unit, art, data } of staged) {
+        writeFileSync(dir + "/" + art.id, data, { flag: "wx" });
+        r.assets.push(art);
+        list.push(unit);
+      }
+      save(r);
+    } catch (e) {
+      for (const a of r.assets.splice(count))
+        rmSync(dir + "/" + a.id, { force: true });
+      list.length = before;
+      throw e;
+    }
+    broadcast(r.id);
+    return { count: units.length };
+  },
+);
 app.post("/api/upload/:id/:kind", restricted, async (req) => {
   const { u, r } = access(req),
     map = (req.params as any).kind === "map";
@@ -935,6 +1051,8 @@ function broadcast(id: string) {
       u.dm ? s.tokens : s.tokens.filter((t) => available(s, t, cells))
     ).map((t) => {
       const form = s.battle?.units[t.id]?.form;
+      if (!u.dm && t.alias)
+        return { ...t, name: t.alias, asset: form?.asset || t.asset };
       return form?.asset
         ? { ...t, asset: form.asset, name: t.name + " · " + form.name }
         : t;
@@ -945,11 +1063,16 @@ function broadcast(id: string) {
             [...rooms.values()].flatMap((r) => r.assets).map((a) => [a.id, a]),
           ).values(),
         ]
-      : r.assets.filter(
-          (a) =>
-            !a.map &&
-            (a.owner === u.id || tokens.some((t) => t.asset === a.id)),
-        );
+      : r.assets
+          .filter(
+            (a) =>
+              !a.map &&
+              (a.owner === u.id || tokens.some((t) => t.asset === a.id)),
+          )
+          .map((a) => {
+            const masked = tokens.find((t) => t.asset === a.id && t.alias);
+            return masked ? { ...a, name: masked.name, folder: undefined } : a;
+          });
     const lens = u.dm && sock.data.lens ? illuminated(s, sock.data.lens) : null;
     sock.emit("view", {
       lens: lens
@@ -997,7 +1120,7 @@ function broadcast(id: string) {
         : [],
       collection: u.dm ? r.collection : undefined,
       legacy: r.legacy,
-      tracker: tracker(s, r.characters || [], tokens, u),
+      tracker: tracker(s, r.characters || [], tokens, u, r.legacy),
       scene: {
         ...s,
         effects: s.effects?.flatMap((e) => {
@@ -1018,7 +1141,14 @@ function broadcast(id: string) {
               !visible(s, { ...target, size: 0.01 }, cells))
           )
             return [];
-          return [{ ...e, origin, target }];
+          return [
+            {
+              ...e,
+              name: !u.dm && t.alias ? t.alias + " · Area" : e.name,
+              origin,
+              target,
+            },
+          ];
         }),
         stage: u.dm
           ? s.stage
@@ -1203,7 +1333,7 @@ io.on("connection", (sock) => {
           (e) => e.key !== d.key || (!dm && e.owner !== u.id),
         );
       } else if (d.type === "combat") {
-        combat(s, r.characters || [], u, d);
+        combat(s, r.characters || [], u, d, r.legacy);
       } else if (d.type === "undo" || d.type === "redo") {
         check(dm);
         const undo = d.type === "undo";
@@ -1688,7 +1818,7 @@ io.on("connection", (sock) => {
         s.effects = s.effects?.filter((e) =>
           s.tokens.some((t) => t.id === e.id),
         );
-      reconcile(s, r.characters || []);
+      reconcile(s, r.characters || [], r.legacy);
       save(r);
       broadcast(room);
     } catch (e: any) {

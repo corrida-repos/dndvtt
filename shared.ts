@@ -10,6 +10,7 @@ export type Asset = {
   owner: string;
 };
 export type Token = Point & {
+  alias?: string;
   id: string;
   asset: string;
   name: string;

@@ -302,6 +302,25 @@ try {
   // Verify a group edit as observed by a separate player.
   await dm.locator(".piece[title=Fighter]").click({ modifiers: ["Shift"] });
   await dm.getByText("2 selected", { exact: false }).first().waitFor();
+  await dm.getByLabel("Selected condition").selectOption("Prone");
+  await dm.getByText("Add condition", { exact: true }).click();
+  await pl
+    .locator(".conditionBadge")
+    .filter({ hasText: "Prone" })
+    .nth(1)
+    .waitFor();
+  await dm.getByText("Remove condition", { exact: true }).click();
+  await pl
+    .locator(".conditionBadge")
+    .filter({ hasText: "Prone" })
+    .first()
+    .waitFor({ state: "detached" });
+  await dm.getByText("Roll selected initiative").click();
+  const groupView = await connect(dm);
+  assert.ok(
+    groupView.view.tracker.entries.every((e: any) => e.initiative != null),
+  );
+  groupView.sock.close();
   await dm.keyboard.press("Control+c");
   await dm.keyboard.press("Control+v");
   await pl.locator(".piece").nth(3).waitFor();
@@ -616,6 +635,7 @@ try {
     name: "Visibility test",
   });
   assert.equal(shared.scene.effects.at(-1).name, "Visibility test");
+  await sendAndCheck(owner, { type: "combat", op: "reset" });
   const stats = await checkAction("stats", {
     type: "combat",
     op: "field",
@@ -723,6 +743,29 @@ try {
   assert.equal(await dm.getByLabel("Minimum CR").inputValue(), "1/2");
   await dm.getByText("Clear filters").click();
   assert.equal(await results.count(), 7);
+  const editionSample = {
+    monster: [
+      { ...base, name: "Wolf 2014", source: "MM" },
+      { ...base, name: "Wolf 2024", source: "XMM" },
+      {
+        name: "Lost wolf",
+        source: "Test",
+        _copy: { name: "Ghost", source: "MM" },
+      },
+    ],
+  };
+  await dm
+    .getByLabel("Or load bestiary JSON")
+    .setInputFiles(file(editionSample));
+  await dm.getByText("Skipped records · 1").click();
+  await dm.getByText(/Missing base MM\/Ghost/).waitFor();
+  assert.equal(await results.count(), 1);
+  assert.match(await results.first().innerText(), /Wolf 2024/);
+  await sendAndCheck(owner, { type: "edition", legacy: true });
+  await results.filter({ hasText: "Wolf 2014" }).waitFor();
+  assert.equal(await results.count(), 1);
+  await sendAndCheck(owner, { type: "edition", legacy: false });
+  await results.filter({ hasText: "Wolf 2024" }).waitFor();
   const prepared = dm
     .locator("details")
     .filter({ hasText: "Prepared encounter" });
@@ -733,9 +776,78 @@ try {
   await placeGroup.waitFor();
   assert.ok(await placeGroup.isDisabled());
   await dm.getByLabel("Unit name").fill("Watchman");
+  await dm.getByLabel("Tags", { exact: true }).fill("Town, Guard");
   await dm.getByPlaceholder(/Bite/).fill("Strike [1d20+5] damage [1d6+3]");
   await dm.getByText("Save creature", { exact: true }).click();
   await dm.getByText("Place Watchman", { exact: true }).waitFor();
+  await dm.getByRole("button", { name: "#Town" }).click();
+  assert.equal(
+    await dm.getByPlaceholder("Search collection").inputValue(),
+    "Town",
+  );
+  await dm.getByPlaceholder("Search collection").fill("");
+  await dm.getByText("Transfer collection").click();
+  const archiveURL = url + "/api/collection/" + r.id;
+  assert.equal((await pl.request.get(archiveURL)).status(), 403);
+  const downloading = dm.waitForEvent("download");
+  await dm.getByText("Export collection").click();
+  const archive = JSON.parse(
+    await readFile(await (await downloading).path(), "utf8"),
+  );
+  assert.equal(archive.units.length, 1);
+  assert.equal(archive.units[0].tags, "Town, Guard");
+  assert.match(archive.units[0].base.notes, /Strike/);
+  assert.ok(archive.units[0].webp);
+  const destination = await (
+    await dm.request.post(url + "/api/rooms", {
+      data: { action: "create", name: "Second room" },
+    })
+  ).json();
+  const destinationUrl = url + "/api/collection/" + destination.id;
+  assert.ok((await dm.request.post(destinationUrl, { data: archive })).ok());
+  const copiedUnit = (await (await dm.request.get(destinationUrl)).json())
+    .units[0];
+  assert.deepEqual(copiedUnit.base, archive.units[0].base);
+  assert.deepEqual(
+    await sharp(Buffer.from(copiedUnit.webp, "base64")).raw().toBuffer(),
+    await sharp(Buffer.from(archive.units[0].webp, "base64")).raw().toBuffer(),
+  );
+  assert.equal(
+    (await pl.request.post(archiveURL, { data: archive })).status(),
+    403,
+  );
+  assert.equal(
+    (await dm.request.post(archiveURL, { data: archive })).status(),
+    403,
+  );
+  await dm.getByLabel("Forget Watchman").click();
+  await dm
+    .getByText("Place Watchman", { exact: true })
+    .waitFor({ state: "detached" });
+  const broken = {
+    ...archive,
+    units: [
+      ...archive.units,
+      { ...archive.units[0], name: "Broken", webp: "bad" },
+    ],
+  };
+  assert.equal(
+    (await dm.request.post(archiveURL, { data: broken })).status(),
+    403,
+  );
+  assert.deepEqual((await (await dm.request.get(archiveURL)).json()).units, []);
+  await dm.getByLabel("Import collection").setInputFiles(file(archive));
+  await dm.getByText("Place Watchman", { exact: true }).waitFor();
+  const importedUnit = (await (await dm.request.get(archiveURL)).json())
+    .units[0];
+  assert.deepEqual(importedUnit.base, archive.units[0].base);
+  assert.equal(importedUnit.tags, archive.units[0].tags);
+  for (const image of [archive.units[0].webp, importedUnit.webp])
+    assert.equal(
+      (await sharp(Buffer.from(image, "base64")).metadata()).width,
+      256,
+    );
+  await dm.getByText("Transfer collection").click();
   const positions = [
     { name: "Watchman", x: 2, y: 3 },
     { name: "Watchman", x: 5, y: 6 },
@@ -773,6 +885,28 @@ try {
     .locator("aside .order button")
     .filter({ hasText: "Watchman 1" })
     .click();
+  const ref = dm.getByRole("button", { name: "Action reference · 2024" });
+  await ref.click();
+  const searchGuide = dm.getByLabel("Search action reference");
+  await searchGuide.fill("advance grapple");
+  await dm.getByText("Advance grapple · House rule · action").click();
+  await dm.getByText("Show 5 ft reach").click();
+  await dm
+    .locator(".aimTitle")
+    .filter({ hasText: "Advance grapple" })
+    .waitFor();
+  assert.equal(await dm.locator("aside").isVisible(), false);
+  await dm.getByText("Back", { exact: true }).click();
+  if ((await ref.getAttribute("aria-expanded")) === "false") await ref.click();
+  await searchGuide.fill("stabilize");
+  await dm.getByText("Stabilize · Action").click();
+  await dm.getByText("Medicine · 1d20 unmodified").click();
+  await dm
+    .locator(".result")
+    .filter({ hasText: "Stabilize · Medicine" })
+    .first()
+    .waitFor();
+  await ref.click();
   const attack = dm.getByRole("button", { name: "1d20+5", exact: true });
   for (const [key, mode] of [
     ["Shift", "advantage"],
@@ -787,6 +921,17 @@ try {
       new RegExp("1d20\\+5 " + mode + " "),
     );
   }
+  await dm.locator(".result").first().getByText("Crit 1d6+3").click();
+  await dm
+    .locator(".result")
+    .first()
+    .filter({ hasText: "Watchman 1 · Damage" })
+    .waitFor();
+  assert.match(
+    await dm.locator(".result small").first().innerText(),
+    /1d6\+3 ×2 dice/,
+  );
+  assert.equal(await pl.getByText(/Watchman 1/).count(), 0);
   await dm.getByLabel("Dice formula").fill("1d6+3");
   await dm.getByRole("button", { name: "Critical", exact: true }).click();
   await dm
@@ -806,6 +951,26 @@ try {
     (t: { name: string }) => t.name === "Watchman 1",
   );
   assert.ok(covert);
+  const mask = async (value: string) =>
+    sendAndCheck(owner, { type: "combat", op: "alias", id: covert.id, value });
+  await mask("Hooded figure");
+  const mystery = await sendAndCheck(owner, {
+    type: "combat",
+    op: "hide",
+    id: covert.id,
+  });
+  assert.ok(
+    mystery.scene.tokens.some(
+      (t: any) => t.id === covert.id && t.name === "Hooded figure",
+    ),
+  );
+  assert.ok(!JSON.stringify(mystery).includes("Watchman"));
+  assert.ok(
+    mystery.tracker.log.some((l: any) => l.label === "Hooded figure · Roll"),
+  );
+  const revealed = await mask("");
+  assert.ok(revealed.tracker.entries.some((e: any) => e.name === "Watchman 1"));
+  await sendAndCheck(owner, { type: "combat", op: "hide", id: covert.id });
   const roundAction = (op: string, extra = {}) =>
     sendAndCheck(owner, { type: "combat", op, ...extra });
   await roundAction("set", { id: unit.id, value: 20 });
