@@ -8,7 +8,7 @@ stage=$(mktemp -d data/portable-XXXXXX)
 dest="$PWD/Waystone-Windows-x64.zip"
 cp package.json package-lock.json "$stage/"
 npm ci --prefix "$stage" --os=win32 --cpu=x64 --omit=dev --ignore-scripts --no-audit
-cp -r transfer.ts "Export campaigns.cmd" "Start transferred.cmd" "Check storage.cmd" "Waystone Beyond" dist scenery.ts combat.ts server.ts host.ts probe.ts shared.ts backups.ts "Start Waystone.cmd" "Read me.txt" "$stage/"
+cp -r scene-export.ts transfer.ts "Export campaigns.cmd" "Start transferred.cmd" "Check storage.cmd" "Waystone Beyond" dist scenery.ts combat.ts server.ts host.ts probe.ts shared.ts backups.ts "Start Waystone.cmd" "Read me.txt" "$stage/"
 cd "$stage"
 curl -fsSL https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip -o node.zip
 curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.1/cloudflared-windows-amd64.exe -o cloudflared.exe

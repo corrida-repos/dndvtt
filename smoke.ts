@@ -188,6 +188,18 @@ try {
     guest = await connect(pl);
   const scene = guest.view.scene.id,
     target = guest.view.scene.tokens[0];
+  const privateScene = url + "/api/scene/" + r.id + "/" + scene + "/";
+  for (const kind of ["export", "thumb"])
+    assert.equal((await pl.request.get(privateScene + kind)).status(), 403);
+  const thumb = await dm.request.get(privateScene + "thumb");
+  assert.equal(thumb.status(), 200);
+  assert.equal((await sharp(await thumb.body()).metadata()).format, "webp");
+  const download = await dm.request.get(privateScene + "export");
+  assert.equal(download.status(), 200);
+  assert.equal(
+    (await download.body()).subarray(0, 20).toString(),
+    "Transferred/table.db",
+  );
   const reject = async (data: any, reason: RegExp) => {
     const error = new Promise<string>((ok) => guest.sock.once("problem", ok));
     guest.sock.emit("act", { scene, ...data });

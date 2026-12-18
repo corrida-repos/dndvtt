@@ -1,3 +1,4 @@
+import { explored } from "./explored";
 import { Stage, Scenery, type Draft } from "./Stage";
 import { Ribbon, Badges, Permissions } from "./Live";
 import { Tools } from "./Tools";
@@ -655,6 +656,17 @@ function Board({
     if (turn && !watch)
       notify(turn.name + "’s turn · Round " + v.tracker.round);
   }, [turn?.id, v.tracker.round]);
+  const [memory, enableMemory] = useState(false),
+    [outline, setOutline] = useState("");
+  const exploredCells = useRef(new Set<string>());
+  useEffect(() => {
+    exploredCells.current.clear();
+  }, [memory, s.id, g.x, g.y, g.size, v.me]);
+  useEffect(() => {
+    setOutline(
+      memory && !dm && !watch ? explored(s, exploredCells.current) : "",
+    );
+  }, [memory, s.id, s.revision, g.x, g.y, g.size, v.me, dm, watch]);
   const fogPath = React.useMemo(
     () =>
       s.cells
@@ -869,6 +881,17 @@ function Board({
                       opacity={dm ? 0.64 : 1}
                       fillRule="evenodd"
                       d={(s.dark ? "M-2 -2H300V300H-2Z" : "") + fogPath}
+                    />
+                  )}
+                  {memory && outline && (
+                    <path
+                      d={outline}
+                      pointerEvents="none"
+                      fill="none"
+                      stroke="#90a6c1"
+                      opacity=".8"
+                      strokeWidth={0.045}
+                      strokeDasharray=".16 .12"
                     />
                   )}
                   {s.ink.map((i) => (
@@ -1673,6 +1696,16 @@ function Board({
             />
           ) : tab === "Party" ? (
             <>
+              {!dm && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={memory}
+                    onChange={(e) => enableMemory(e.target.checked)}
+                  />{" "}
+                  Outline previously seen squares until leaving this scene
+                </label>
+              )}
               {dm && <Permissions v={v} send={send} />}
               {v.people.map((p, i) => (
                 <div className="row" key={i}>
@@ -1713,6 +1746,21 @@ function Board({
                   onClick={() => send("preview", { id: a.id })}
                   className={a.id === s.id ? "on" : ""}
                 >
+                  <img
+                    width={72}
+                    height={48}
+                    style={{ objectFit: "contain" }}
+                    loading="lazy"
+                    alt=""
+                    src={
+                      "/api/scene/" +
+                      room +
+                      "/" +
+                      a.id +
+                      "/thumb?v=" +
+                      a.revision
+                    }
+                  />
                   {a.name} {a.id === v.active ? "• Live" : ""}
                 </button>
               ))}
@@ -1724,13 +1772,13 @@ function Board({
               >
                 Rename scene
               </button>
-              {s.map && (
-                <img
-                  alt="Scene thumbnail"
-                  src={img(s.map)}
-                  style={{ maxHeight: 130, objectFit: "contain" }}
-                />
-              )}
+              <a download href={"/api/scene/" + room + "/" + s.id + "/export"}>
+                Export private scene (.tar)
+              </a>
+              <small>
+                Includes hidden artwork and units. Extract into a fresh Windows
+                build and use Start transferred.cmd.
+              </small>
               <button onClick={() => send("duplicateScene")}>
                 Duplicate scene
               </button>

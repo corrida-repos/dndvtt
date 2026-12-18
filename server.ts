@@ -1,3 +1,4 @@
+import { archiveScene } from "./scene-export.ts";
 import { renderTile, enclosed } from "./scenery.ts";
 import {
   recordMove,
@@ -717,6 +718,42 @@ app.get("/api/image/:id/:asset", async (req, reply) => {
 function appReplyImage(id: string) {
   return createReadStream(dir + "/" + id);
 }
+app.get("/api/scene/:id/:scene/:kind", async (req, reply) => {
+  const { u, r } = access(req);
+  check(u.dm);
+  const { scene, kind } = req.params as any;
+  const s = r.scenes.find((s) => s.id === scene);
+  check(s);
+  if (kind === "export") {
+    const archive = archiveScene(dir, s, r.assets, r.legacy);
+    return reply
+      .header(
+        "Content-Disposition",
+        'attachment; filename="Waystone-' + s.id + '.tar"',
+      )
+      .type("application/x-tar")
+      .send(archive);
+  }
+  check(kind === "thumb");
+  const scale = 200 / Math.max(s.w, s.h);
+  const grid = {
+    ...s.grid,
+    x: s.grid.x * scale,
+    y: s.grid.y * scale,
+    size: s.grid.size * scale,
+  };
+  const img = await renderTile(
+    { ...s, grid },
+    dir,
+    0,
+    0,
+    Math.max(1, Math.round(s.w * scale)),
+    Math.max(1, Math.round(s.h * scale)),
+    true,
+    true,
+  );
+  return reply.type("image/webp").send(await img.webp().toBuffer());
+});
 app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
   const { u, r } = access(req),
     p = req.params as any,
@@ -871,7 +908,9 @@ function broadcast(id: string) {
       active: r.active,
       invite: u.dm ? r.invite : "",
       assets,
-      scenes: u.dm ? r.scenes.map(({ name, id }) => ({ name, id })) : [],
+      scenes: u.dm
+        ? r.scenes.map(({ name, id, revision }) => ({ name, id, revision }))
+        : [],
       collection: u.dm ? r.collection : undefined,
       legacy: r.legacy,
       tracker: tracker(s, r.characters || [], tokens, u),

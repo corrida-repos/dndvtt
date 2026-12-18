@@ -79,7 +79,7 @@ export type View = {
   name: string;
   active: string;
   scene: Scene;
-  scenes: { id: string; name: string }[];
+  scenes: { id: string; name: string; revision: string }[];
   assets: Asset[];
   invite: string;
   me: string;

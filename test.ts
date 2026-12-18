@@ -105,3 +105,53 @@ test("campaign transfer rotates invites, skips sessions and protects existing ga
   await assert.rejects(readFile(dir + "/" + orphan));
   assert.equal(await readFile(dir + "/" + id, "utf8"), "art");
 });
+import { explored } from "./explored";
+import { archiveScene } from "./scene-export";
+import { execFileSync } from "node:child_process";
+test("outlines only previously seen cells, never unrevealed cells", () => {
+  const seen = new Set<string>();
+  const scene = { ...s, dark: true, cells: ["2,3", "2,4"] };
+  assert.equal(explored(scene, seen), "");
+  const path = explored({ ...scene, cells: ["2,4"] }, seen);
+  assert.equal(path, "M2 3h1M2 4h1M2 3v1M3 3v1");
+  assert.equal(explored({ ...scene, cells: [], dark: false }, seen), "");
+});
+test("standalone scene opens as a single fresh room with only its artwork", async () => {
+  const root = "data/archive-" + randomUUID(),
+    id = randomUUID(),
+    other = randomUUID();
+  await mkdir(root, { recursive: true });
+  await writeFile(root + "/" + id, "art");
+  const scene = {
+    ...s,
+    name: "Gate",
+    id: "gate",
+    map: id,
+    tokens: [],
+    ink: [],
+  } as Scene;
+  const assets = [id, other].map((id) => ({
+    id,
+    name: "Map",
+    owner: "dm",
+    map: true,
+    w: 100,
+    h: 100,
+  }));
+  const archive = archiveScene(root, scene, assets);
+  const parts = [];
+  for await (const part of archive) parts.push(part);
+  execFileSync("tar", ["-xf", "-", "-C", root], {
+    input: Buffer.concat(parts),
+  });
+  const db = new Database(root + "/Transferred/table.db", { readonly: true });
+  const rows = db.prepare("select body from rooms").pluck().all() as string[];
+  assert.equal(rows.length, 1);
+  const room = JSON.parse(rows[0]);
+  assert.equal(room.active, "gate");
+  assert.equal(room.assets.length, 1);
+  assert.equal(room.scenes[0].map, id);
+  assert.equal(await readFile(root + "/Transferred/" + id, "utf8"), "art");
+  assert.ok(!room.characters);
+  db.close();
+});

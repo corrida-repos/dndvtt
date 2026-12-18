@@ -46,11 +46,16 @@ export async function renderTile(
   width: number,
   height: number,
   privateView: boolean,
+  thumbnail = false,
 ) {
   const base = s.map
-    ? sharp(dir + "/" + s.map)
-        .extract({ left, top, width, height })
-        .ensureAlpha()
+    ? thumbnail
+      ? sharp(dir + "/" + s.map)
+          .resize(width, height, { fit: "fill" })
+          .ensureAlpha()
+      : sharp(dir + "/" + s.map)
+          .extract({ left, top, width, height })
+          .ensureAlpha()
     : sharp({ create: { width, height, channels: 4, background: "#283944" } });
   const overlays: OverlayOptions[] = [];
   for (const item of s.stage || []) {
