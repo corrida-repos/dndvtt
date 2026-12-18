@@ -1,6 +1,11 @@
+import { X509Certificate, createHash } from "node:crypto";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { createServer } from "node:https";
+import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { spawn, execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
@@ -28,6 +33,63 @@ test(
       });
       server.once("exit", () => fail(Error("Extension check needs port 3377")));
     });
+    // Chrome-created tabs can navigate before Playwright installs page routes.
+    // Serve those first requests locally as well, with no external DNS fallback.
+    const beyond = "https://www.dndbeyond.com";
+    const dir = mkdtempSync(resolve(tmpdir(), "waystone-fixture-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    execFileSync(
+      "openssl",
+      [
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-subj",
+        "/CN=www.dndbeyond.com",
+        "-days",
+        "1",
+        "-keyout",
+        "key.pem",
+        "-out",
+        "cert.pem",
+      ],
+      { cwd: dir, stdio: "ignore" },
+    );
+    const fixture = createServer(
+      {
+        key: readFileSync(resolve(dir, "key.pem")),
+        cert: readFileSync(resolve(dir, "cert.pem")),
+      },
+      (req, res) => {
+        const body =
+          req.url === "/campaigns/300"
+            ? '<main><article><a href="/characters/801">Mira</a></article><ol class="GameLogEntries"></ol></main>'
+            : req.url === "/characters/801"
+              ? '<h1 class="ddbc-character-name">Mira</h1><div class="ct-health-summary">19/25</div><div class="ddbc-armor-class-box__value">15</div>'
+              : "";
+        res.writeHead(body ? 200 : 404, {
+          "Content-Type": "text/html; charset=utf-8",
+        });
+        res.end(body);
+      },
+    );
+    fixture.listen(0, "127.0.0.1");
+    await once(fixture, "listening");
+    t.after(() => {
+      fixture.closeAllConnections();
+      fixture.close();
+    });
+    const addr = fixture.address();
+    assert.ok(addr && typeof addr === "object");
+    const spki = createHash("sha256")
+      .update(
+        new X509Certificate(
+          readFileSync(resolve(dir, "cert.pem")),
+        ).publicKey.export({ format: "der", type: "spki" }),
+      )
+      .digest("base64");
     const path = resolve("Waystone Beyond");
     const ctx = await chromium.launchPersistentContext("", {
       executablePath: chromium.executablePath(),
@@ -36,38 +98,16 @@ test(
       args: [
         "--no-sandbox",
         "--enable-unsafe-swiftshader",
+        "--ignore-certificate-errors-spki-list=" + spki,
         "--disable-extensions-except=" + path,
         "--load-extension=" + path,
+        "--host-resolver-rules=MAP www.dndbeyond.com 127.0.0.1:" +
+          addr.port +
+          ", MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
       ],
     });
     t.after(() => ctx.close());
-    ctx.setDefaultTimeout(15000);
-    // Intercept the two Beyond pages only. Chrome supplies actual extension APIs,
-    // tab messaging, isolated content scripts, storage and service-worker requests.
-    const beyond = "https://www.dndbeyond.com";
-    ctx.on("response", (response) => {
-      if (response.url().endsWith("/api/bridge"))
-        console.log("Bridge response", response.status());
-    });
-    ctx.on("requestfailed", (request) =>
-      console.log(
-        "Network failure",
-        new URL(request.url()).origin,
-        request.failure()?.errorText,
-      ),
-    );
-    ctx.on("weberror", (error) =>
-      console.log("Fixture error", error.error().message),
-    );
-    await ctx.route(beyond + "/**", (route) => {
-      const u = new URL(route.request().url());
-      console.log("Rendering synthetic page", u.pathname);
-      const body =
-        u.pathname === "/campaigns/300"
-          ? '<main><article><a href="/characters/801">Mira</a></article><ol class="GameLogEntries"></ol></main>'
-          : '<h1 class="ddbc-character-name">Mira</h1><div class="ct-health-summary">19/25</div><div class="ddbc-armor-class-box__value">15</div>';
-      return route.fulfill({ contentType: "text/html; charset=utf-8", body });
-    });
+    ctx.setDefaultTimeout(20000);
     const dm = await ctx.newPage();
     await dm.goto(url);
     await dm.locator("#value").fill(password);
