@@ -2,6 +2,8 @@ import { crosses } from "./scenery.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
+  druidLevel,
+  rangeKeys,
   conditionChoices,
   reviewKinds,
   feet,
@@ -15,8 +17,9 @@ import {
 const value = z.number().int().min(-100).max(100000);
 const fields = z
   .object({
-    sight: z.number().int().min(0).max(300),
-    light: z.number().int().min(0).max(300),
+    ...(Object.fromEntries(
+      rangeKeys.map((k) => [k, z.number().int().min(0).max(300)]),
+    ) as Record<(typeof rangeKeys)[number], z.ZodNumber>),
     inventory: z.string().max(4000),
     gold: value,
     tools: z.record(z.string().max(32), value),
@@ -47,6 +50,9 @@ export const template = z.object({
   size: z.number().min(0.5).max(4),
   asset: z.string().optional(),
   source: z.string().max(64).optional(),
+  kind: z.string().max(80).optional(),
+  fly: z.number().min(0).max(2000).optional(),
+  swim: z.number().min(0).max(2000).optional(),
   tags: z.string().max(160).optional(),
 });
 export type Template = z.infer<typeof template>;
@@ -59,6 +65,8 @@ export type Unit = {
   hidden?: boolean;
   base?: Stats;
   form?: Template;
+  permittedForms?: string[];
+  playerForm?: boolean;
 };
 type Roll = {
   choices?: string[];
@@ -119,6 +127,9 @@ export type Entry = {
   stats?: Stats;
   overrides?: string[];
   form?: string;
+  characterId?: string;
+  permittedForms?: string[];
+  playerForm?: boolean;
   excluded?: boolean;
   hidden?: boolean;
 };
@@ -210,6 +221,9 @@ function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
           : {}),
         ...a?.base,
         ...a?.form?.base,
+        ...(a?.form && !legacy && c && druidLevel(c.classes)
+          ? { hp: c.hp, maxHp: c.maxHp }
+          : {}),
         ...a?.manual,
       };
       if (legacy && !c && a?.base && a.manual.bonus == null)
@@ -222,6 +236,8 @@ function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
         stats,
         hidden: a?.hidden,
         form: a?.form?.name,
+        characterId: c?.id,
+        playerForm: a?.playerForm,
         overrides: Object.keys(a?.manual || {}),
         excluded: a?.excluded,
       };
@@ -249,7 +265,7 @@ export function tracker(
   const aliases = new Map(
     s.tokens.filter((t) => !u.dm && t.alias).map((t) => [t.id, t.alias!]),
   );
-  const list = entries(s, chars, legacy)
+  const list: Entry[] = entries(s, chars, legacy)
     .filter((e) => allowed.has(e.id) && (u.dm || !e.excluded))
     .map((e) => {
       const alias = aliases.get(e.id);
@@ -264,20 +280,15 @@ export function tracker(
     .map((e) =>
       controls(allowed.get(e.id)!, u)
         ? u.dm
-          ? e
+          ? { ...e, permittedForms: b.units[e.id]?.permittedForms }
           : {
               ...e,
               stats: { ...e.stats, tools: undefined, journal: undefined },
               overrides: e.overrides?.filter(
                 (k) =>
-                  ![
-                    "journal",
-                    "tools",
-                    "sight",
-                    "light",
-                    "tie",
-                    "party",
-                  ].includes(k),
+                  !["journal", "tools", ...rangeKeys, "tie", "party"].includes(
+                    k,
+                  ),
               ),
             }
         : { id: e.id, name: e.name, initiative: e.initiative },
@@ -543,8 +554,7 @@ export function combat(
       .enum(Object.keys(fields.shape) as [string, ...string[]])
       .parse(d.key);
     requireAccess(
-      u.dm ||
-        !["tie", "party", "sight", "light", "tools", "journal"].includes(k),
+      u.dm || !["tie", "party", ...rangeKeys, "tools", "journal"].includes(k),
     );
     const old = all.find((e) => e.id === t.id)?.stats;
     if (d.value === null) delete unit(t.id).manual[k as keyof Stats];
@@ -663,47 +673,73 @@ export function reconcile(s: Scene, chars: Character[], legacy = false) {
 
 // Restrict a player's scene further than manual fog, never reveal a covered cell.
 export function illuminated(s: Scene, viewer: string): Scene {
-  if (s.lighting !== "Dark") return s;
-  const cells = new Set<string>(),
+  if (s.lighting !== "Dark" && s.lighting !== "Dim") return s;
+  const dim = s.lighting === "Dim",
     fog = new Set(s.cells);
   const walls =
-    s.stage?.filter((w) => w.end && !w.open && w.kind !== "Window") || [];
-  const eyes = walls.length
-    ? s.tokens
-        .filter(
-          (t) => (t.controller || t.owner) === viewer && available(s, t, fog),
-        )
-        .map((t) => ({ x: t.x + t.size / 2, y: t.y + t.size / 2 }))
-    : [];
-  for (const t of s.tokens) {
+    s.stage?.filter((w) => w.end && !w.open && w.kind !== "Window") ?? [];
+  const sources = s.tokens.filter((t) => available(s, t, fog));
+  const center = (t: Token) => ({ x: t.x + t.size / 2, y: t.y + t.size / 2 });
+  const eyes = sources
+    .filter((t) => (t.controller || t.owner) === viewer)
+    .map(center);
+  const clear = (a: Point, b: Point) => !walls.some((w) => crosses(a, b, w));
+  const bright = new Set<string>(),
+    low = new Set<string>(),
+    night = new Set<string>();
+  for (const t of sources) {
     const unit = s.battle?.units[t.id];
-    if (!available(s, t, fog)) continue;
+    const a = { ...unit?.base, ...unit?.form?.base, ...unit?.manual };
     const own = (t.controller || t.owner) === viewer;
-    const radius =
-      Math.max(unit?.manual.light || 0, own ? unit?.manual.sight || 0 : 0) / 5;
-    if (!radius && !own) continue;
-    const x = t.x + t.size / 2,
-      y = t.y + t.size / 2,
+    const light = a.light ?? 0,
+      outer = dim ? 0 : (a.dimLight ?? 0);
+    const sight = own ? (a.sight ?? 0) : 0;
+    // Vibration alone never grants access to the artwork.
+    const special = own
+      ? Math.max(a.devilSight ?? 0, a.trueSight ?? 0, a.blindSight ?? 0)
+      : 0;
+    const radius = Math.max(light, outer, sight, special) / 5;
+    if (!radius && (!own || dim)) continue;
+    const origin = center(t),
       reach = radius + t.size / 2;
-    for (let i = Math.floor(x - reach); i < Math.ceil(x + reach); i++)
-      for (let j = Math.floor(y - reach); j < Math.ceil(y + reach); j++) {
+    const left = s.grid ? Math.floor(-s.grid.x / s.grid.size) : -Infinity,
+      top = s.grid ? Math.floor(-s.grid.y / s.grid.size) : -Infinity;
+    const right = s.grid ? (s.w - s.grid.x) / s.grid.size : Infinity,
+      bottom = s.grid ? (s.h - s.grid.y) / s.grid.size : Infinity;
+    for (
+      let i = Math.max(left, Math.floor(origin.x - reach));
+      i < Math.min(right, Math.ceil(origin.x + reach));
+      i++
+    )
+      for (
+        let j = Math.max(top, Math.floor(origin.y - reach));
+        j < Math.min(bottom, Math.ceil(origin.y + reach));
+        j++
+      ) {
         const key = i + "," + j;
+        if (bright.has(key) || s.dark !== fog.has(key)) continue;
+        const point = { x: i + 0.5, y: j + 0.5 };
+        const distance = Math.max(0, feet(origin, point) - t.size * 2.5);
+        if (distance > radius * 5 || !clear(origin, point)) continue;
+        if (!own && walls.length && !eyes.some((eye) => clear(eye, point)))
+          continue;
         if (
-          Math.max(Math.abs(i + 0.5 - x), Math.abs(j + 0.5 - y)) <= reach &&
-          s.dark === fog.has(key) &&
-          (!walls.length ||
-            own ||
-            !eyes.length ||
-            eyes.some(
-              (eye) =>
-                !walls.some((w) => crosses(eye, { x: i + 0.5, y: j + 0.5 }, w)),
-            )) &&
-          !walls.some((w) => crosses({ x, y }, { x: i + 0.5, y: j + 0.5 }, w))
-        )
-          cells.add(key);
+          (light > 0 && distance <= light) ||
+          (special > 0 && distance <= special) ||
+          (dim && sight > 0 && distance <= sight)
+        ) {
+          bright.add(key);
+          continue;
+        }
+        if (outer > 0 && distance <= outer) low.add(key);
+        if (own && distance <= sight) night.add(key);
       }
   }
-  return { ...s, dark: true, cells: [...cells] };
+  if (dim) return { ...s, shade: [...bright] };
+  const shade = new Set([...low, ...night]);
+  for (const key of low) if (night.has(key)) bright.add(key);
+  for (const key of bright) shade.delete(key);
+  return { ...s, dark: true, cells: [...bright, ...shade], shade: [...shade] };
 }
 
 function travelFor(s: Scene, t: Token) {

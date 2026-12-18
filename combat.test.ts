@@ -814,3 +814,141 @@ test("Action reference follows the edition and distinguishes missing skill data"
     "1d20+6",
   );
 });
+test("Bright and dim radii combine with personal senses without granting tremorsense vision", () => {
+  const s = scene();
+  s.lighting = "Dark";
+  const set = (key: string, value: number, id = "pc") =>
+    combat(s, [], dm, { op: "field", id, key, value });
+  const view = (id = "pc") => illuminated(s, id);
+  set("light", 5);
+  set("dimLight", 10);
+  set("tremor", 60);
+  assert.ok(view().cells.includes("2,0") && !view().shade!.includes("2,0"));
+  assert.ok(view().shade!.includes("3,0"));
+  assert.ok(!view().cells.includes("4,0"));
+  set("sight", 15);
+  assert.ok(!view().shade!.includes("3,0") && view().shade!.includes("4,0"));
+  assert.ok(
+    view("guest").shade!.includes("3,0") &&
+      !view("guest").cells.includes("4,0"),
+  );
+  for (const key of ["trueSight", "blindSight", "devilSight"]) {
+    set(key, 20);
+    assert.ok(view().cells.includes("5,0") && !view().shade!.includes("5,0"));
+    assert.ok(!view("guest").cells.includes("5,0"));
+    assert.throws(() =>
+      combat(s, [], pc, { op: "field", id: "pc", key, value: 300 }),
+    );
+    set(key, 0);
+  }
+  s.lighting = "Dim";
+  assert.equal(view().dark, false);
+  assert.ok(
+    view().shade!.includes("4,0") && !view("guest").shade!.includes("4,0"),
+  );
+  s.cells = ["4,0"];
+  assert.ok(!view().shade!.includes("4,0"));
+});
+test("A lit room behind a wall stays dark even to a viewer with truesight", () => {
+  const s = scene();
+  s.lighting = "Dark";
+  s.stage = [
+    {
+      kind: "Wall",
+      key: "stone",
+      x: 1,
+      y: -30,
+      end: { x: 1, y: 30 },
+      angle: 0,
+      width: 1,
+      opacity: 1,
+    },
+  ];
+  combat(s, [], dm, { op: "field", id: "dm", key: "light", value: 20 });
+  combat(s, [], dm, { op: "field", id: "pc", key: "trueSight", value: 20 });
+  for (const id of ["guest", "pc"])
+    assert.ok(!available(illuminated(s, id), s.tokens[0]));
+  s.stage[0].kind = "Window";
+  assert.ok(available(illuminated(s, "pc"), s.tokens[0]));
+  s.cells = ["0,0"];
+  assert.ok(!available(illuminated(s, "pc"), s.tokens[0]));
+});
+test("Imported senses follow the controlled token and zero is a manual override", () => {
+  const s = scene();
+  s.lighting = "Dark";
+  const base = catalog([
+    {
+      name: "Owl",
+      source: "TEST",
+      dex: 14,
+      senses: ["darkvision 60 ft.", "blindsight 5 ft.", "tremorsense 30 ft."],
+    },
+  ])[0].base;
+  combat(s, [], dm, { op: "field", id: "pc", key: "sight", value: 0 });
+  s.battle!.units.pc.base = base;
+  assert.equal(base.tremor, 30);
+  assert.equal(base.blindSight, 5);
+  assert.ok(!illuminated(s, "pc").cells.includes("4,0"));
+  combat(s, [], dm, { op: "field", id: "pc", key: "sight", value: null });
+  assert.ok(illuminated(s, "pc").shade!.includes("4,0"));
+  s.tokens[1].controller = "other";
+  assert.equal(illuminated(s, "pc").cells.length, 0);
+  assert.ok(illuminated(s, "other").shade!.includes("4,0"));
+});
+
+import { shapeGuide, druidLevel } from "./shared.ts";
+test("Wild Shape checks class level, edition, movement and fractional CR", () => {
+  const wolf = {
+    name: "Wolf",
+    size: 1,
+    kind: "beast",
+    fly: 0,
+    swim: 30,
+    base: { cr: "1/2" },
+  };
+  assert.equal(druidLevel("Ranger 1 / Druid 4"), 4);
+  assert.equal(shapeGuide(2, true, true, wolf).limit, 1);
+  assert.equal(shapeGuide(2, true, false, wolf).limit, 0.25);
+  assert.equal(shapeGuide(3, true, true, wolf).warnings.length, 1);
+  assert.deepEqual(shapeGuide(3, true, false, wolf).warnings, []);
+  assert.deepEqual(shapeGuide(4, false, true, wolf).warnings, []);
+  assert.match(
+    shapeGuide(7, true, false, { ...wolf, fly: 30 }).warnings.join(" "),
+    /Flight/,
+  );
+  assert.deepEqual(
+    shapeGuide(8, false, false, { ...wolf, fly: 30 }).warnings,
+    [],
+  );
+});
+test("linked druid keeps 2024 HP, sheet identity and manual overrides while transformed", () => {
+  const s = scene(),
+    sheet = {
+      id: "sheet",
+      asset: "pc",
+      name: "Mage",
+      classes: "Druid 4",
+      hp: 7,
+      maxHp: 21,
+      scores: {},
+      updated: 1,
+    };
+  combat(s, [], dm, { op: "field", id: "pc", key: "ac", value: 15 });
+  const unit = s.battle!.units.pc;
+  unit.form = { name: "Wolf", size: 1, base: { hp: 11, maxHp: 11, speed: 40 } };
+  const entry = (legacy = false) =>
+    tracker(
+      s,
+      [sheet],
+      s.tokens.map((t) => ({ ...t, asset: "wolf" })),
+      pc,
+      legacy,
+    ).entries.find((e) => e.id === "pc")!;
+  assert.equal(entry().characterId, "sheet");
+  assert.equal(entry().stats?.hp, 7);
+  assert.equal(entry().stats?.maxHp, 21);
+  assert.equal(entry(true).stats?.hp, 11);
+  assert.equal(entry().stats?.temp, undefined);
+  unit.manual.hp = 2;
+  assert.equal(entry().stats?.hp, 2);
+});

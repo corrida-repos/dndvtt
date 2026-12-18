@@ -1059,6 +1059,156 @@ try {
   await pl.getByText("Your turn", { exact: true }).waitFor();
 
   console.log("Roll shortcuts, critical dice and visible turn notices passed");
+  await roundAction("end");
+  const placeAt = (id: string, x: number) =>
+    sendAndCheck(owner, { type: "drop", id, x, y: 4 });
+  await placeAt(unit.id, 1);
+  await placeAt(target.id, 6);
+  const light = (id: string, key: string, value: number) =>
+    roundAction("field", { id, key, value });
+  await light(unit.id, "sight", 30);
+  await light(target.id, "light", 5);
+  await light(target.id, "dimLight", 10);
+  const lit = await sendAndCheck(owner, { type: "lighting", value: "Dark" });
+  assert.ok(lit.scene.tokens.some((t: any) => t.id === target.id));
+  const mapUrl = (state: any) =>
+    url +
+    "/api/tile/" +
+    r.id +
+    "/" +
+    scene +
+    "/" +
+    state.scene.revision +
+    "/0/0";
+  const sample = async (page: typeof dm, state: any, extra = "") => {
+    const response = await page.request.get(mapUrl(state) + extra);
+    assert.ok(response.ok());
+    const grid = state.scene.grid;
+    return (
+      await sharp(await response.body())
+        .extract({
+          left: Math.floor(grid.x + 6.5 * grid.size),
+          top: Math.floor(grid.y + 4.5 * grid.size),
+          width: 1,
+          height: 1,
+        })
+        .raw()
+        .toBuffer()
+    )[0];
+  };
+  assert.ok((await sample(pl, lit)) > 200);
+  const wallView = nextView(owner);
+  const dark = await sendAndCheck(owner, {
+    type: "stage",
+    update: { kind: "Wall", x: 4, y: 0, end: { x: 4, y: 12 } },
+  });
+  const wall = (await wallView).scene.stage!.at(-1)!;
+  assert.ok(!dark.scene.tokens.some((t: any) => t.id === target.id));
+  assert.ok((await sample(pl, dark)) < 50);
+  await denied(target.asset);
+  assert.equal((await pl.request.get(mapUrl(lit))).status(), 403);
+  const spectator = await b.newPage();
+  assert.ok(
+    (
+      await spectator.request.post(url + "/api/join", {
+        data: { invite: r.invite, name: "Observer" },
+      })
+    ).ok(),
+  );
+  const isolated = await connect(spectator);
+  assert.equal(isolated.view.scene.tokens.length, 0);
+  assert.ok(
+    (await sample(
+      spectator,
+      dark,
+      "?viewer=" + encodeURIComponent(wizard.view.me),
+    )) < 50,
+  );
+  isolated.sock.close();
+  await spectator.close();
+  const windowView = await sendAndCheck(owner, {
+    type: "stage",
+    key: wall.key,
+    update: { kind: "Window" },
+  });
+  assert.ok((await sample(pl, windowView)) > 200);
+  const fogged = await sendAndCheck(owner, {
+    type: "fog",
+    hide: true,
+    keys: ["6,4"],
+  });
+  assert.ok((await sample(pl, fogged)) < 50);
+  await denied(target.asset);
+  await sendAndCheck(owner, { type: "fog", hide: false, keys: ["6,4"] });
+  await dm
+    .locator("aside .order button")
+    .filter({ hasText: unit.name })
+    .first()
+    .click();
+  await dm.getByText("Light and senses", { exact: true }).click();
+  assert.equal(
+    await dm.getByLabel("Darkvision (ft)", { exact: true }).inputValue(),
+    "30",
+  );
+  await dm.getByText("Show my range overlay").click();
+  await dm.locator(".visionRanges").waitFor();
+  assert.equal(await pl.locator(".visionRanges").count(), 0);
+  await dm.getByText("Hide my range overlay").click();
+  await sendAndCheck(owner, { type: "lighting", value: "Bright" });
+  console.log(
+    "Private vision overlay, viewer isolation, wall, window and manual fog tile checks passed",
+  );
+  const transform = { type: "form", id: unit.id, asset: covert.asset };
+  await sendAndCheck(wizard, transform, true);
+  await denied(covert.asset);
+  await dm.locator(".forms summary").click();
+  await dm.getByLabel("Preview saved form").selectOption(covert.asset);
+  const sharedPreview = nextView(wizard);
+  await dm.getByText("Share stats and art with controller").click();
+  const restricted = await sharedPreview;
+  assert.equal(restricted.collection, undefined);
+  assert.ok(restricted.formOptions);
+  assert.deepEqual(Object.keys(restricted.formOptions), [unit.id]);
+  assert.equal(restricted.formOptions[unit.id].length, 1);
+  assert.equal(restricted.formOptions[unit.id][0].base.notes, undefined);
+  await sendAndCheck(wizard, { ...transform, id: target.id }, true);
+  await sendAndCheck(owner, { type: "permission", key: "stats", value: false });
+  await sendAndCheck(wizard, transform, true);
+  await denied(covert.asset);
+  await sendAndCheck(owner, { type: "permission", key: "stats", value: true });
+  if (!(await pl.locator("aside").isVisible()))
+    await pl.locator("[title=Library]").tap();
+  await pl.getByText("Combat", { exact: true }).tap();
+  await pl
+    .locator("aside .order button")
+    .filter({ hasText: unit.name })
+    .first()
+    .tap();
+  await pl.locator(".forms summary").tap();
+  await pl.getByLabel("Preview saved form").selectOption(covert.asset);
+  await pl
+    .locator(".formPreview img")
+    .evaluate((img: HTMLImageElement) => img.decode());
+  const applied = nextView(wizard);
+  await pl.getByText("Apply form", { exact: true }).tap();
+  assert.equal(
+    (await applied).scene.tokens.find((t: any) => t.id === unit.id)!.asset,
+    covert.asset,
+  );
+  const reverted = nextView(wizard);
+  await pl.getByText(/Restore original · Watchman/).tap();
+  assert.equal(
+    (await reverted).scene.tokens.find((t: any) => t.id === unit.id)!.asset,
+    unit.asset,
+  );
+  const revoked = nextView(wizard);
+  await dm.getByText("Revoke controller access").click();
+  assert.deepEqual((await revoked).formOptions, {});
+  await denied(covert.asset);
+  await sendAndCheck(wizard, transform, true);
+  console.log(
+    "Mobile controller preview, saved form, restore and revocation passed",
+  );
   owner.sock.close();
   wizard.sock.close();
   console.log("All six live player permission switches passed");

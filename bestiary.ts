@@ -72,7 +72,17 @@ export function creature(m: any) {
     .join("\n")
     .replace(/<\$(?:title_)?(?:short_)?name\$>/g, () => m.name)
     .slice(0, 12000);
+  const senses = (m.senses || []).join(", ");
+  const sense = (pattern: RegExp) => {
+    const n = Number(senses.match(pattern)?.[1]);
+    return n > 0 && n <= 300 ? n : undefined;
+  };
   const base: Stats = {
+    sight: sense(/darkvision\s+(\d+)\s*ft/i),
+    blindSight: sense(/blindsight\s+(\d+)\s*ft/i),
+    trueSight: sense(/truesight\s+(\d+)\s*ft/i),
+    tremor: sense(/tremorsense\s+(\d+)\s*ft/i),
+    devilSight: sense(/devil['’]s sight\s+(\d+)\s*ft/i),
     dex,
     ac,
     hp,
@@ -101,7 +111,15 @@ export function creature(m: any) {
     size: sizes[m.size?.[0]] || 1,
     source: String(m.source),
     caster: !!m.spellcasting?.length,
-    kind: String(m.type?.type ?? m.type),
+    kind: String(m.type?.type ?? m.type ?? ""),
+    fly:
+      typeof m.speed?.fly === "number"
+        ? m.speed.fly
+        : (m.speed?.fly?.number ?? (m.speed?.fly ? undefined : 0)),
+    swim:
+      typeof m.speed?.swim === "number"
+        ? m.speed.swim
+        : (m.speed?.swim?.number ?? (m.speed?.swim ? undefined : 0)),
     environment: (m.environment || []).join(", "),
   };
 }

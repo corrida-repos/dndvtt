@@ -1,9 +1,16 @@
+import { Forms } from "./Forms";
 import { ActionGuide } from "./ActionGuide";
 import { Spellbook } from "./Library";
 import { Inventory } from "./Tools";
 import { shapes, action, formulas, followUps, type Aim } from "./Aim";
 import React, { useState } from "react";
-import { conditionChoices, reviewKinds, type View } from "./shared";
+import {
+  ranges,
+  rangeKeys,
+  conditionChoices,
+  reviewKinds,
+  type View,
+} from "./shared";
 import type { Stats } from "./combat";
 type Send = (type: string, data?: any) => void;
 function NumberField({
@@ -38,18 +45,24 @@ function NumberField({
   );
 }
 export function CombatPanel({
+  room,
   v,
   send,
   selected,
+  vision,
+  setVision,
   reviewOpen,
   setReviewOpen,
   follow,
   setFollow,
   preview: showPreview,
 }: {
+  room: string;
   v: View;
   send: Send;
   selected: string;
+  vision: string;
+  setVision: (id: string) => void;
   reviewOpen: boolean;
   setReviewOpen: (x: boolean) => void;
   follow: boolean;
@@ -82,7 +95,9 @@ export function CombatPanel({
     );
   };
   const token = v.scene.tokens.find((t) => t.id === entry?.id);
-  const sheet = v.characters?.find((c) => c.asset === token?.asset);
+  const sheet = v.characters?.find((c) =>
+    entry?.characterId ? c.id === entry.characterId : c.asset === token?.asset,
+  );
   const groups = new Map<string, string[]>();
   for (const [section, rows] of Object.entries(sheet?.sections || {})) {
     if (
@@ -428,47 +443,64 @@ export function CombatPanel({
               </small>
             </form>
           )}
-          {v.dm && (
-            <details>
-              <summary>Light, darkvision &amp; Wild Shape</summary>
-              <div className="cluster">
-                <NumberField
-                  label="Light (ft)"
-                  value={a.light}
-                  save={(x) => field("light", x)}
-                />
-                <NumberField
-                  label="Sight (ft)"
-                  value={a.sight}
-                  save={(x) => field("sight", x)}
-                />
-              </div>
-              <p>
-                Light reaches everyone. Sight is personal in dark scenes. Manual
-                overrides remain in force.
-              </p>
-              <select
-                aria-label="Wild Shape"
-                value=""
-                onChange={(e) =>
-                  send("form", {
-                    id: entry.id,
-                    asset: e.target.value === "revert" ? "" : e.target.value,
-                  })
-                }
-              >
-                <option disabled value="">
-                  Choose a saved form
-                </option>
-                <option value="revert">Restore original</option>
-                {v.collection?.map((c) => (
-                  <option key={c.asset} value={c.asset}>
-                    {c.name}
-                  </option>
+          <details className="visionSettings">
+            <summary>Light and senses</summary>
+            {v.dm ? (
+              <>
+                <div className="statgrid">
+                  {rangeKeys.map((k) => (
+                    <NumberField
+                      key={k}
+                      label={ranges[k][0] + " (ft)"}
+                      value={a[k]}
+                      save={(n) => field(k, n)}
+                    />
+                  ))}
+                </div>
+                <p>
+                  Enter total ranges in feet, up to 300. For a torch, try 20
+                  bright and 40 dim. A zero overrides an imported range. Clear
+                  the field to restore it.
+                </p>
+              </>
+            ) : null}
+            <p>
+              Light reaches everyone. Senses are personal. Tremorsense shows
+              distance only.
+            </p>
+            <div className="visionLegend">
+              {rangeKeys
+                .filter((k) => a[k])
+                .map((k) => (
+                  <span style={{ color: ranges[k][1] }} key={k}>
+                    {ranges[k][0]} · {a[k]} ft
+                  </span>
                 ))}
-              </select>
-            </details>
-          )}
+            </div>
+            {rangeKeys.some((k) => a[k]) ? (
+              <button
+                aria-pressed={vision === entry.id}
+                onClick={() => setVision(vision === entry.id ? "" : entry.id)}
+              >
+                {vision === entry.id
+                  ? "Hide my range overlay"
+                  : "Show my range overlay"}
+              </button>
+            ) : (
+              <small>No ranges configured</small>
+            )}
+            <small>
+              Private grid distances. Walls and fog still limit vision.
+            </small>
+          </details>
+          <Forms
+            key={entry.id}
+            room={room}
+            entry={entry}
+            sheet={sheet}
+            v={v}
+            send={send}
+          />
           {token && (
             <details className="actions" open>
               <summary>Actions</summary>

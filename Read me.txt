@@ -117,7 +117,11 @@ Creatures lets the DM load a source book, open local 5etools JSON or make
 a unit. Search by exact CR or range. Clear filters resets the saved
 search for this room in your browser. For prepared encounters, each name
 must identify one saved unit. Saved groups start hidden by default. Choose Reveal in Combat.
-In a dark scene set light and personal sight in feet on each relevant unit.
+Combat > Light and senses sets private sight and shared light in feet.
+Enter the total outer radius for dim light. Range guides are private.
+In Combat > Wild Shape, preview a saved creature and share it with the
+token controller. With Edit own stats enabled they can apply it and restore
+their original form. Review HP, size and resources manually. Overrides stay.
 Use Layers for walls, doors and windows. Fog always takes precedence.
 Tools contains private DM trackers and rolls.
 

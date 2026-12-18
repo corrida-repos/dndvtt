@@ -48,10 +48,12 @@ import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
+  druidLevel,
   abilities,
   type Character,
   visible,
   type Scene,
+  rangeKeys,
   type Asset,
   type Token,
 } from "./shared.ts";
@@ -577,7 +579,7 @@ app.post("/api/bridge", async (req) => {
         if (
           unit?.manual.hp != null ||
           unit?.base?.hp != null ||
-          unit?.form?.base.hp != null
+          (unit?.form?.base.hp != null && (r.legacy || !druidLevel(c.classes)))
         )
           continue;
         const concentration =
@@ -882,6 +884,27 @@ function current(r: Room, id?: string) {
     r.scenes.find((s) => s.id === r.active)!
   );
 }
+// Only call with a token already visible to this viewer.
+function canShape(r: Room, s: Scene, t: Token, id: string) {
+  const unit = s.battle?.units[t.id];
+  return (
+    r.permissions?.stats !== false &&
+    !t.alias &&
+    !unit?.excluded &&
+    !unit?.hidden &&
+    (t.controller || t.owner) === id
+  );
+}
+function sharedForms(r: Room, s: Scene, t: Token, id: string) {
+  const ids = s.battle?.units[t.id]?.permittedForms;
+  if (!ids?.length || !canShape(r, s, t, id)) return [];
+  return (r.collection ?? [])
+    .filter((f) => f.asset && ids.includes(f.asset))
+    .map(({ asset, name, base, size, kind, fly, swim }) => {
+      const { tools, journal, inventory, gold, notes, ...stats } = base;
+      return { asset, name, base: stats, size, kind, fly, swim };
+    });
+}
 app.get("/api/image/:id/:asset", async (req, reply) => {
   reply.type("image/webp");
   const { u, r } = access(req),
@@ -896,7 +919,8 @@ app.get("/api/image/:id/:asset", async (req, reply) => {
           (a.owner === u.id ||
             s.tokens.some(
               (t) =>
-                (s.battle?.units[t.id]?.form?.asset || t.asset) === a.id &&
+                ((s.battle?.units[t.id]?.form?.asset || t.asset) === a.id ||
+                  sharedForms(r, s, t, u.id).some((f) => f.asset === a.id)) &&
                 available(illuminated(s, u.id), t),
             )))),
   );
@@ -949,7 +973,9 @@ app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
     s = u.dm
       ? viewer
         ? illuminated(source, String(viewer))
-        : source
+        : (req.query as any).player === "1"
+          ? illuminated(source, "")
+          : source
       : illuminated(source, u.id);
   check(
     s.id === p.scene &&
@@ -1074,13 +1100,30 @@ function broadcast(id: string) {
             return masked ? { ...a, name: masked.name, folder: undefined } : a;
           });
     const lens = u.dm && sock.data.lens ? illuminated(s, sock.data.lens) : null;
+    const neutral =
+      u.dm && !lens && s.lighting && s.lighting !== "Bright"
+        ? illuminated(s, "")
+        : undefined;
+    const visibleIds = (scene: Scene) => {
+      const revealed = new Set(scene.cells);
+      return scene.tokens
+        .filter((t) => available(scene, t, revealed))
+        .map((t) => t.id);
+    };
     sock.emit("view", {
+      publicVision: neutral
+        ? {
+            tokens: visibleIds(neutral),
+            dark: neutral.dark,
+            cells: neutral.cells,
+            shade: neutral.shade,
+          }
+        : undefined,
       lens: lens
         ? {
             id: sock.data.lens,
-            tokens: lens.tokens
-              .filter((t) => available(lens, t))
-              .map((t) => t.id),
+            tokens: visibleIds(lens),
+            shade: lens.shade,
             dark: lens.dark,
             cells: lens.cells,
           }
@@ -1119,6 +1162,14 @@ function broadcast(id: string) {
         ? r.scenes.map(({ name, id, revision }) => ({ name, id, revision }))
         : [],
       collection: u.dm ? r.collection : undefined,
+      formOptions: u.dm
+        ? undefined
+        : Object.fromEntries(
+            tokens.flatMap((t) => {
+              const list = sharedForms(r, s, t, u.id);
+              return list.length ? [[t.id, list]] : [];
+            }),
+          ),
       legacy: r.legacy,
       tracker: tracker(s, r.characters || [], tokens, u, r.legacy),
       scene: {
@@ -1287,7 +1338,20 @@ io.on("connection", (sock) => {
         broadcast(room);
         return;
       }
-      if (d.type === "pin") {
+      if (d.type === "form") {
+        const t = s.tokens.find((t) => t.id === d.id);
+        check(
+          t && (dm || (canShape(r, s, t, u.id) && available(playerScene(), t))),
+        );
+        const form = (dm ? r.collection : sharedForms(r, s, t, u.id))?.find(
+          (f) => f.asset && f.asset === d.asset,
+        );
+        check(d.asset ? form : dm || s.battle?.units[t.id]?.playerForm);
+        const b = (s.battle ??= fresh()),
+          unit = (b.units[t.id] ??= { manual: {} });
+        unit.form = form;
+        unit.playerForm = !!form && !dm;
+      } else if (d.type === "pin") {
         check(dm || r.permissions?.share !== false);
         const t = s.tokens.find((t) => t.id === d.id);
         check(
@@ -1601,14 +1665,17 @@ io.on("connection", (sock) => {
             s.lighting = z.enum(["Bright", "Dim", "Dark"]).parse(d.value);
             s.revision = uid();
             break;
-          case "form": {
+          case "allowForm": {
             const t = s.tokens.find((t) => t.id === d.id);
             check(t);
             const b = (s.battle ??= fresh()),
               unit = (b.units[t.id] ??= { manual: {} });
             const form = r.collection?.find((a) => a.asset === d.asset);
-            check(!d.asset || form);
-            unit.form = form;
+            check(form?.asset && !t.alias);
+            const ids = new Set(unit.permittedForms);
+            if (z.boolean().parse(d.enabled)) ids.add(form.asset);
+            else ids.delete(form.asset);
+            unit.permittedForms = [...ids];
             break;
           }
           case "edition":
@@ -1811,7 +1878,7 @@ io.on("connection", (sock) => {
         (before ||
           ["undo", "redo", "form"].includes(d.type) ||
           (d.type === "combat" &&
-            (d.op === "hide" || ["light", "sight"].includes(d.key))))
+            (d.op === "hide" || rangeKeys.includes(d.key))))
       )
         s.revision = uid();
       if (before)

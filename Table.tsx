@@ -1,3 +1,4 @@
+import { lightingPath, Ranges } from "./Vision";
 import { GameLog } from "./GameLog";
 import { explored } from "./explored";
 import { Stage, Scenery, type Draft } from "./Stage";
@@ -124,6 +125,13 @@ function Board({
     dm = v.dm;
   const [groupCondition, chooseCondition] = useState<string>(
     conditionChoices[1],
+  );
+  const [vision, setVision] = useState("");
+  const eye = s.tokens.find((t) => t.id === vision);
+  const senses = v.tracker.entries.find((e) => e.id === vision)?.stats;
+  const shade = React.useMemo(
+    () => lightingPath(s),
+    [s.shade, s.lighting, s.w, s.h, s.grid],
   );
   const [details, expand] = useState(false);
   const [placing, stageAt] = useState<Draft>(),
@@ -970,6 +978,16 @@ function Board({
                     />
                   </pattern>
                 </defs>
+                {!aim && shade && (
+                  <path
+                    className="dimCells"
+                    pointerEvents="none"
+                    d={shade}
+                    fill="#101b38"
+                    fillOpacity=".42"
+                    fillRule="evenodd"
+                  />
+                )}
                 {grid && <rect width="100%" height="100%" fill="url(#grid)" />}
                 <g
                   transform={
@@ -994,6 +1012,9 @@ function Board({
                       strokeWidth={0.045}
                       strokeDasharray=".16 .12"
                     />
+                  )}
+                  {!aim && !watch && eye && senses && (
+                    <Ranges token={eye} stats={senses} scale={scale} />
                   )}
                   {s.ink.map((i) => (
                     <g
@@ -1032,12 +1053,6 @@ function Board({
                   ))}
               </svg>
 
-              {s.lighting === "Dim" && !aim && (
-                <div
-                  className="absolute inset-0"
-                  style={{ background: "#101b3866", pointerEvents: "none" }}
-                />
-              )}
               <Scenery
                 s={
                   watch
@@ -1825,6 +1840,9 @@ function Board({
             />
           ) : tab === "Combat" ? (
             <CombatPanel
+              room={room}
+              vision={vision}
+              setVision={setVision}
               reviewOpen={reviewOpen}
               setReviewOpen={setReviewOpen}
               follow={follow}
@@ -2109,6 +2127,7 @@ export default function Table({ room }: { room: string }) {
       sock.disconnect();
     };
   }, []);
+  const mask = v?.lens ?? v?.publicVision;
   return (
     <>
       {v && (
@@ -2141,12 +2160,11 @@ export default function Table({ room }: { room: string }) {
                   },
                   scene: {
                     ...v.scene,
-                    dark: v.lens?.dark ?? v.scene.dark,
-                    cells: v.lens?.cells ?? v.scene.cells,
-                    tokens: (v.lens
-                      ? v.scene.tokens.filter((t) =>
-                          v.lens!.tokens.includes(t.id),
-                        )
+                    shade: mask?.shade,
+                    dark: mask?.dark ?? v.scene.dark,
+                    cells: mask?.cells ?? v.scene.cells,
+                    tokens: (mask
+                      ? v.scene.tokens.filter((t) => mask.tokens.includes(t.id))
                       : v.scene.tokens.filter(
                           (t) =>
                             visible(v.scene, t) &&

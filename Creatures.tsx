@@ -669,6 +669,35 @@ export function Creatures({
         ))}
       </div>
       <label>
+        Creature type
+        <input
+          placeholder="Beast"
+          maxLength={80}
+          value={unit.kind ?? ""}
+          onChange={(e) => U({ ...unit, kind: e.target.value })}
+        />
+      </label>
+      <div className="statgrid">
+        {(["fly", "swim"] as const).map((k) => (
+          <label key={k}>
+            {k} (ft)
+            <input
+              type="number"
+              placeholder="Unknown"
+              min={0}
+              max={2000}
+              value={unit[k] ?? ""}
+              onChange={(e) =>
+                U({
+                  ...unit,
+                  [k]: e.target.value === "" ? undefined : +e.target.value,
+                })
+              }
+            />
+          </label>
+        ))}
+      </div>
+      <label>
         Size in squares
         <select
           value={unit.size}

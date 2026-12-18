@@ -286,7 +286,11 @@ export function BeyondPanel({
               <div className="partyOverview">
                 {v.characters.map((c) => {
                   const actors = v.scene.tokens.filter(
-                    (t) => t.asset === c.asset,
+                    (t) =>
+                      t.asset === c.asset ||
+                      v.tracker.entries.some(
+                        (e) => e.id === t.id && e.characterId === c.id,
+                      ),
                   );
                   const actor = actors.length === 1 ? actors[0] : undefined;
                   const entry = v.tracker.entries.find(

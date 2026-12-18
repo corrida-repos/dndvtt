@@ -45,7 +45,20 @@ export type StageItem = Point & {
   open?: boolean;
   end?: Point;
 };
+export const ranges = {
+  light: ["Bright light", "#ffd16b"],
+  dimLight: ["Dim light", "#efa873"],
+  sight: ["Darkvision", "#7aeab3"],
+  devilSight: ["Devil’s Sight", "#ff95cb"],
+  trueSight: ["Truesight", "#d4abff"],
+  blindSight: ["Blindsight", "#79baff"],
+  tremor: ["Tremorsense", "#daac77"],
+} as const;
+export type RangeKey = keyof typeof ranges;
+export const rangeKeys = Object.keys(ranges) as RangeKey[];
 export type Scene = {
+  // Dim scenes list clear exceptions. Dark scenes list dim exceptions.
+  shade?: string[];
   stage?: StageItem[];
   effects?: Effect[];
   lighting?: "Bright" | "Dim" | "Dark";
@@ -88,8 +101,21 @@ export type View = {
     open?: boolean;
     recognized?: number;
   };
-  lens?: { id: string; tokens: string[]; dark: boolean; cells: string[] };
+  publicVision?: {
+    tokens: string[];
+    dark: boolean;
+    cells: string[];
+    shade?: string[];
+  };
+  lens?: {
+    shade?: string[];
+    id: string;
+    tokens: string[];
+    dark: boolean;
+    cells: string[];
+  };
   permissions?: Permissions;
+  formOptions?: Record<string, import("./combat.ts").Template[]>;
   collection?: import("./combat.ts").Template[];
   legacy?: boolean;
   tracker: import("./combat.ts").Tracker;
@@ -248,3 +274,47 @@ export const conditionChoices = [
   "Stunned",
   "Unconscious",
 ] as const;
+
+export function druidLevel(classes?: string) {
+  return Number(classes?.match(/\bdruid\s+(\d+)\b/i)?.[1] || 0);
+}
+export function shapeGuide(
+  level: number,
+  moon: boolean,
+  legacy: boolean,
+  form: import("./combat.ts").Template,
+) {
+  const circle = moon && level >= (legacy ? 2 : 3);
+  const limit = circle
+    ? Math.max(1, Math.floor(level / 3))
+    : level >= 8
+      ? 1
+      : level >= 4
+        ? 0.5
+        : 0.25;
+  const warnings: string[] = [];
+  if (level < 2) warnings.push("Requires druid level 2.");
+  if (form.kind?.toLowerCase() !== "beast")
+    warnings.push(form.kind ? "Not a beast." : "Check creature type.");
+  const cr = form.base.cr?.trim();
+  if (!cr || !/^\d+(?:\.\d+|\/[1-9]\d*)?$/.test(cr)) warnings.push("Check CR.");
+  else if (
+    cr
+      .split("/")
+      .map(Number)
+      .reduce((a, b) => a / b) > limit
+  )
+    warnings.push("Above CR limit.");
+  if (level < 8 && form.fly !== 0)
+    warnings.push(form.fly ? "Flight requires level 8." : "Check for flight.");
+  if (legacy && level < 4 && form.swim !== 0)
+    warnings.push(
+      form.swim ? "Swimming requires level 4." : "Check for swimming.",
+    );
+  return {
+    limit,
+    warnings,
+    circle,
+    known: level >= 8 ? 8 : level >= 4 ? 6 : 4,
+  };
+}
