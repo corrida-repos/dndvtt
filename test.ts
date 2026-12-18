@@ -85,7 +85,8 @@ test("campaign transfer rotates invites, skips sessions and protects existing ga
     JSON.stringify({ id: "room", invite: "old", assets: [{ id }] }),
   );
   db.close();
-  await writeFile(dir + "/" + id, "art");
+  const art = await sampleArt();
+  await writeFile(dir + "/" + id, art);
   await writeFile(dir + "/" + orphan, "unused");
   campaigns(dir, dest);
   assert.throws(() => campaigns(dir, dest));
@@ -99,11 +100,11 @@ test("campaign transfer rotates invites, skips sessions and protects existing ga
     "old",
   );
   snapshot.close();
-  assert.equal(await readFile(dest + "/" + id, "utf8"), "art");
+  assert.deepEqual(await readFile(dest + "/" + id), art);
   await assert.rejects(readFile(dest + "/" + orphan));
   campaigns(dir, root, "archive");
   await assert.rejects(readFile(dir + "/" + orphan));
-  assert.equal(await readFile(dir + "/" + id, "utf8"), "art");
+  assert.deepEqual(await readFile(dir + "/" + id), art);
 });
 import { explored } from "./explored";
 import { archiveScene } from "./scene-export";
@@ -121,7 +122,8 @@ test("standalone scene opens as a single fresh room with only its artwork", asyn
     id = randomUUID(),
     other = randomUUID();
   await mkdir(root, { recursive: true });
-  await writeFile(root + "/" + id, "art");
+  const art = await sampleArt();
+  await writeFile(root + "/" + id, art);
   const scene = {
     ...s,
     name: "Gate",
@@ -151,7 +153,53 @@ test("standalone scene opens as a single fresh room with only its artwork", asyn
   assert.equal(room.active, "gate");
   assert.equal(room.assets.length, 1);
   assert.equal(room.scenes[0].map, id);
-  assert.equal(await readFile(root + "/Transferred/" + id, "utf8"), "art");
+  assert.deepEqual(await readFile(root + "/Transferred/" + id), art);
+  campaigns(root + "/Transferred", ".", "check");
   assert.ok(!room.characters);
+  db.close();
+});
+import sharp from "sharp";
+async function sampleArt() {
+  return sharp({
+    create: { width: 10, height: 10, channels: 3, background: "#abc" },
+  })
+    .webp()
+    .toBuffer();
+}
+test("a fresh install skips interrupted or damaged backups and leaves both sources untouched", async () => {
+  const root = "data/recovery-" + randomUUID(),
+    dest = root + "/Transferred",
+    id = randomUUID(),
+    art = await sampleArt();
+  for (const day of ["2026-01-01", "2026-01-02", "2026-01-03", ".pending"]) {
+    const dir = root + "/" + day;
+    await mkdir(dir, { recursive: true });
+    const db = new Database(dir + "/table.db");
+    db.exec("create table rooms(body text)");
+    db.prepare("insert into rooms values (?)").run(
+      JSON.stringify({ id: "room", name: day, assets: [{ id }] }),
+    );
+    db.close();
+    if (day !== "2026-01-03")
+      await writeFile(
+        dir + "/" + id,
+        day === "2026-01-02" ? art.subarray(0, 15) : art,
+      );
+  }
+  assert.throws(() => campaigns(root + "/2026-01-03", dest), /Missing artwork/);
+  assert.throws(
+    () => campaigns(root + "/2026-01-02", dest),
+    /Incomplete artwork/,
+  );
+  campaigns(root, dest, "recover");
+  campaigns(dest, ".", "check");
+  assert.throws(() => campaigns(root, dest, "recover"), /existing/);
+  assert.deepEqual(await readFile(dest + "/" + id), art);
+  assert.equal((await readFile(root + "/2026-01-02/" + id)).length, 15);
+  const db = new Database(dest + "/table.db", { readonly: true });
+  assert.equal(
+    db.prepare("select json_extract(body,'$.name') from rooms").pluck().get(),
+    "2026-01-01",
+  );
   db.close();
 });

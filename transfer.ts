@@ -1,6 +1,9 @@
 import Database from "better-sqlite3";
 import {
   copyFileSync,
+  openSync,
+  readSync,
+  closeSync,
   mkdirSync,
   renameSync,
   rmSync,
@@ -13,19 +16,69 @@ import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 const image = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 export function campaigns(dir: string, destination: string, mode = "export") {
+  if (mode === "recover") {
+    if (existsSync(destination))
+      throw Error(
+        "Keep the existing Transferred folder safe. Use a fresh release folder.",
+      );
+    for (const day of readdirSync(dir)
+      .filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x))
+      .sort()
+      .reverse()) {
+      const path = join(dir, day);
+      if (!lstatSync(path).isDirectory()) continue;
+      try {
+        campaigns(path, destination, "check");
+      } catch (e) {
+        console.warn("Skipping incomplete backup", day, (e as Error).message);
+        continue;
+      }
+      campaigns(path, destination, "export");
+      console.log(
+        "Recovered backup from " + day + ". Verify your copy before playing.",
+      );
+      return;
+    }
+    throw Error("No complete daily backup found.");
+  }
   const db = new Database(join(dir, "table.db"), { fileMustExist: true });
   try {
     db.exec("BEGIN IMMEDIATE");
+    if (db.pragma("quick_check", { simple: true }) !== "ok")
+      throw Error("Database integrity check failed");
     const rooms = (
       db.prepare("SELECT body FROM rooms").all() as { body: string }[]
     ).map((row) => JSON.parse(row.body));
     const ids = new Set<string>();
     for (const room of rooms)
       for (const a of room.assets) {
-        if (!image.test(a.id) || !lstatSync(join(dir, a.id)).isFile())
-          throw Error("Invalid or missing artwork");
+        if (ids.has(a.id)) continue;
+        if (!image.test(a.id)) throw Error("Invalid artwork reference");
+        const path = join(dir, a.id);
+        if (!existsSync(path) || !lstatSync(path).isFile())
+          throw Error("Missing artwork " + a.id + " in " + room.name);
+        const file = openSync(path, "r");
+        try {
+          const header = Buffer.alloc(12);
+          if (
+            readSync(file, header) !== 12 ||
+            header.toString("ascii", 0, 4) !== "RIFF" ||
+            header.toString("ascii", 8, 12) !== "WEBP" ||
+            header.readUInt32LE(4) + 8 !== lstatSync(path).size
+          )
+            throw Error("Incomplete artwork " + a.id + " in " + room.name);
+        } finally {
+          closeSync(file);
+        }
+
         ids.add(a.id);
       }
+    if (mode === "check") {
+      console.log(
+        rooms.length + " rooms and " + ids.size + " artwork headers verified",
+      );
+      return;
+    }
     if (mode === "inspect" || mode === "archive") {
       const unused = readdirSync(dir).filter(
         (id) =>
@@ -89,4 +142,9 @@ export function campaigns(dir: string, destination: string, mode = "export") {
   }
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)
-  campaigns(process.argv[2], process.argv[3], process.argv[4]);
+  try {
+    campaigns(process.argv[2], process.argv[3], process.argv[4]);
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exitCode = 1;
+  }

@@ -110,3 +110,19 @@ the whole Transferred folder back after stopping if switching hosts.
 Copies never merge. Start Waystone.cmd always opens the normal library.
 Check storage.cmd examines the normal library and offers to move orphaned
 artwork into a dated archive under %LOCALAPPDATA%\Waystone.
+
+Recovery and updates
+Keep your previous installation and a separate copy of the stopped game's
+data until you have opened your rooms successfully in the new build.
+Start transferred.cmd checks SQLite and the size and header of each WebP.
+If a transfer was interrupted, copy it again into a fresh release folder.
+Recover backup.cmd copies the newest complete dated backup to Transferred.
+It skips incomplete backups and never replaces an existing Transferred folder.
+To recover a transferred game, copy Transferred-backups next to this command
+in a fresh build. Choose T. For the regular Windows library choose R.
+Use Start transferred.cmd and verify the recovered maps before inviting players.
+
+To move one scene, use Scenes > Export private scene. Keep the .tar private.
+Extract it into a fresh release folder (on Windows 10 use tar -xf in a
+terminal in that folder). Open Start transferred.cmd. Tokens belong to the
+new host. The exported room has no Beyond roster or roll log.

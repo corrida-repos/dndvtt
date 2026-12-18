@@ -12,6 +12,12 @@ if /I "%~1"=="transferred" (
     pause
     exit /b 1
   )
+  "node.exe" transfer.ts "%CD%\Transferred" "." check
+  if errorlevel 1 (
+    echo Copy the complete transfer again into a fresh folder before playing.
+    pause
+    exit /b 1
+  )
   set "DATA_DIR=%CD%\Transferred"
   set "BACKUP_DIR=%CD%\Transferred-backups"
 )
