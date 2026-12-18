@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.4.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.4.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.5.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.5.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## 1. Real-world multiplayer testing
 
@@ -84,6 +84,8 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 
 ## Development evidence
+
+The [v0.5.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50316275839) passed the Windows upgrade from v0.4.0, recovery and unpacked extension scenarios. All 40 unit and host tests passed. In the simulated campaign, the DM requested four temporary HP and the player manually entered four. The updated value appeared in Party. The multiplayer suite sent a Poisoned request, checked two unrelated guests, restarted the host, denied dismissal with player stat editing disabled, then allowed the controller to dismiss it. The condition stayed unset throughout.
 
 The [v0.4.0 workflow](https://github.com/corrida-repos/dndvtt/actions/runs/50315008107) verified the Windows upgrade from v0.3.0, backup recovery and the unpacked extension. The multiplayer suite checks camera centering without a zoom change, remembered fractional CR ranges, duplicate creature names and malformed encounters. The campaign test covers life labels, initiative, level, controller and condition reminders.
 

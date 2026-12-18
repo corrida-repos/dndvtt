@@ -462,6 +462,26 @@ try {
     if (width === 1366 || width === 768) observers.push(device);
     else await device.close();
   }
+  // A named condition request belongs to the controller and DM, even across a host restart.
+  const beforeRestart = await connect(pl);
+  const controlled = beforeRestart.view.scene.tokens.find(
+    (t: { owner: string }) => t.owner === beforeRestart.view.me,
+  );
+  assert.ok(controlled);
+  beforeRestart.sock.emit("act", {
+    scene: beforeRestart.view.scene.id,
+    type: "combat",
+    op: "requestReview",
+    id: controlled.id,
+    kind: "Condition",
+    change: "Add",
+    condition: "Poisoned",
+  });
+  await dm.locator(".reviewBell").waitFor();
+  await pl.locator(".reviewBell").waitFor();
+  for (const watcher of observers)
+    assert.equal(await watcher.locator(".reviewBell").count(), 0);
+  beforeRestart.sock.close();
   for (const watcher of observers) await watcher.close();
   child.kill();
   await once(child, "exit");
@@ -536,6 +556,32 @@ try {
   await permit("upload", false);
   assert.equal((await requestUpload()).status(), 403);
   await permit("upload", true);
+  const pendingRequest = wizard.view.tracker.reviews[0];
+  assert.match(pendingRequest.message, /Add · Poisoned/);
+  assert.equal(owner.view.tracker.reviews[0].key, pendingRequest.key);
+  assert.equal(
+    wizard.view.tracker.entries.find((e: { id: string }) => e.id === unit.id)
+      .stats.conditions,
+    undefined,
+  );
+  await permit("stats", false);
+  const dismiss = {
+    type: "combat",
+    op: "reviewed",
+    id: unit.id,
+    key: pendingRequest.key,
+  };
+  await sendAndCheck(wizard, dismiss, true);
+  await permit("stats", true);
+  const dismissed = await sendAndCheck(wizard, dismiss);
+  assert.deepEqual(dismissed.tracker.reviews, []);
+  assert.equal(
+    dismissed.tracker.entries.find((e: { id: string }) => e.id === unit.id)
+      .stats.conditions,
+    undefined,
+  );
+  await dm.locator(".reviewBell").waitFor({ state: "detached" });
+  console.log("Condition request privacy, restart and manual dismissal passed");
   const uploaded = nextView(wizard);
   assert.equal((await requestUpload()).status(), 200);
   assert.ok((await uploaded).assets.some((a) => a.name === "Test"));
