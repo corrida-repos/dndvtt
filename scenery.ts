@@ -92,8 +92,11 @@ export function enclosed(s: Scene, start: Point) {
     const x = g.x + a.x * g.size,
       y = g.y + a.y * g.size;
     if (x < 0 || y < 0 || x >= s.w || y >= s.h || seen.size >= 4096)
-      throw Error(
-        "Close the room with walls or doors first (4096 squares maximum)",
+      throw Object.assign(
+        Error(
+          "Close the room with walls or doors first (4096 squares maximum)",
+        ),
+        { statusCode: 400 },
       );
     seen.add(key);
     for (const [dx, dy] of [

@@ -197,6 +197,48 @@ try {
   await reject({ type: "undo" }, /denied/);
   await reject({ type: "focus", x: 2, y: 3 }, /denied/);
   await reject({ type: "fog", all: true, hide: true }, /denied/);
+  await reject(
+    {
+      type: "stage",
+      update: { kind: "Map", asset: host.view.scene.map, x: 1, y: 1 },
+    },
+    /denied/,
+  );
+  const editLayer = async (data: object) => {
+    const seen = Promise.all(
+      [host, guest].map(
+        ({ sock }) =>
+          new Promise<any>((ok, fail) => {
+            const timer = setTimeout(
+              () => fail(Error("Layer refresh timeout")),
+              5000,
+            );
+            sock.once("view", (v) => {
+              clearTimeout(timer);
+              ok(v);
+            });
+          }),
+      ),
+    );
+    host.sock.emit("act", { scene, type: "stage", ...data });
+    return seen;
+  };
+  const [privateView, filtered] = await editLayer({
+    update: {
+      kind: "Map",
+      asset: host.view.scene.map,
+      x: 2,
+      y: 2,
+      width: 2,
+      hidden: true,
+    },
+  });
+  const layer = privateView.scene.stage.at(-1);
+  assert.equal(layer.kind, "Map");
+  assert.equal(filtered.scene.stage.length, 0);
+  assert.equal(filtered.scene.map, "masked");
+  assert.ok(!JSON.stringify(filtered).includes(layer.asset));
+  await editLayer({ key: layer.key, op: "remove" });
   const preview = new Promise((ok) => guest.sock.once("motion", ok));
   host.sock.emit("act", { scene, type: "drag", id: target.id, x: 2, y: 2 });
   await preview;

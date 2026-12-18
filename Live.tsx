@@ -1,7 +1,10 @@
+import type { Aim } from "./Aim";
 import React from "react";
 import type { Token, View } from "./shared";
 type Send = (type: string, data?: any) => void;
 export function Ribbon({
+  recent,
+  repeat,
   v,
   send,
   locate,
@@ -11,6 +14,8 @@ export function Ribbon({
   send: Send;
   locate: (id: string) => void;
   actions: (id: string) => void;
+  recent: Aim[];
+  repeat: (a: Aim) => void;
 }) {
   const { active, entries, round, movement: m } = v.tracker;
   const ref = React.useRef<HTMLDivElement>(null);
@@ -63,6 +68,18 @@ export function Ribbon({
               End turn
             </button>
           )}
+          {recent
+            .filter((a) => a.id === active)
+            .slice(0, 3)
+            .map((a) => (
+              <button
+                key={a.name}
+                title={"Preview " + a.name}
+                onClick={() => repeat(a)}
+              >
+                ↺ {a.name}
+              </button>
+            ))}
         </div>
       )}
     </div>

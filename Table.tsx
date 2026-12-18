@@ -222,7 +222,14 @@ function Board({
     );
     C({ x: c.x - ((p.x + q.x) / 2) * z, y: c.y - ((p.y + q.y) / 2) * z, z });
   }
+  const [recent, remember] = useState<Aim[]>([]);
   function preview(a: Aim) {
+    remember((old) =>
+      [
+        a,
+        ...old.filter((item) => item.id !== a.id || item.name !== a.name),
+      ].slice(0, 40),
+    );
     previousCamera.current = cam;
     panMode(false);
     expand(false);
@@ -768,7 +775,26 @@ function Board({
       </header>
       <div className="playSurface">
         {ribbon && (
-          <Ribbon v={v} send={send} locate={locate} actions={actions} />
+          <Ribbon
+            recent={recent}
+            repeat={(a) => {
+              const t = s.tokens.find((t) => t.id === a.id);
+              if (!t) return;
+              const origin = { x: t.x + t.size / 2, y: t.y + t.size / 2 };
+              preview({
+                ...a,
+                origin,
+                target: {
+                  x: origin.x + a.target.x - a.origin.x,
+                  y: origin.y + a.target.y - a.origin.y,
+                },
+              });
+            }}
+            v={v}
+            send={send}
+            locate={locate}
+            actions={actions}
+          />
         )}
         <div className="workspace">
           <div
@@ -888,7 +914,24 @@ function Board({
                   style={{ background: "#101b3866", pointerEvents: "none" }}
                 />
               )}
-              {!watch && <Scenery s={s} g={g} dm={dm} draft={anchor} />}
+              <Scenery
+                s={
+                  watch
+                    ? {
+                        ...s,
+                        stage: s.stage?.filter(
+                          (i) =>
+                            i.kind === "Note" &&
+                            !i.hidden &&
+                            visible(s, { ...i, size: 0.01 }),
+                        ),
+                      }
+                    : s
+                }
+                g={g}
+                dm={dm}
+                draft={anchor}
+              />
               {s.tokens.map((token) => {
                 const a =
                     temp?.id === token.id

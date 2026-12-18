@@ -2,6 +2,25 @@ import React, { useState } from "react";
 import type { View } from "./shared";
 import type { Stats } from "./combat";
 const modes = {
+  Trap: [
+    "Detection DC",
+    "Disarm DC",
+    "Search bonus",
+    "Tools bonus",
+    "Save DC",
+    "Save bonus",
+    "Damage dice",
+  ],
+  Treasure: ["Gold pool", "Shares", "Gems", "Art objects"],
+  Vehicle: [
+    "Speed (ft)",
+    "Driver bonus",
+    "Handling DC",
+    "Hull HP",
+    "Hull AC",
+    "Threshold",
+    "Passengers",
+  ],
   Morale: ["Resolve DC", "Wisdom bonus"],
   Mob: ["Attackers", "Attack bonus", "Target AC"],
   Chase: ["Lead (ft)", "Dashes", "CON bonus", "Exhaustion"],
@@ -129,6 +148,45 @@ export function Tools({
               </label>
             ))}
           </div>
+          {mode === "Trap" && (
+            <>
+              <p>
+                Describe a clue and choose a trigger. Compare the search and
+                tools checks with their DCs. On a trigger, call for a save and
+                decide the result manually.
+              </p>
+              {check("Search bonus", "1d20", "Search")}
+              {check("Tools bonus", "1d20", "Disarm")}
+              {check("Save bonus", "1d20", "Save")}
+              {n("Damage dice") >= 1 &&
+                n("Damage dice") <= 20 &&
+                check("", n("Damage dice") + "d6", "Trap damage")}
+            </>
+          )}
+          {mode === "Treasure" && (
+            <>
+              <p>
+                {n("Shares") > 0 && n("Gold pool") >= 0
+                  ? Math.floor(n("Gold pool") / n("Shares")) +
+                    " gp per share · " +
+                    (n("Gold pool") % n("Shares")) +
+                    " gp left"
+                  : "Enter a gold pool and positive share count."}{" "}
+                Record awards by hand in each inventory.
+              </p>
+              {check("", "1d100", "Treasure table")}
+            </>
+          )}
+          {mode === "Vehicle" && (
+            <>
+              <p>
+                Choose a driver and a maneuver. Compare the result against the
+                handling DC. Mark damage against the hull only after checking
+                the threshold.
+              </p>
+              {check("Driver bonus", "1d20", "Handling")}
+            </>
+          )}
           {mode === "Morale" && (
             <>
               <p>
@@ -166,6 +224,23 @@ export function Tools({
               </p>
               {check("CON bonus", "1d20", "Constitution")}
               {check("", "1d20", "Complication")}
+              <details>
+                <summary>Optional chase table</summary>
+                <p>
+                  1–3 · A crossing cart blocks the path. Try Acrobatics or
+                  detour.
+                </p>
+                <p>
+                  4–6 · A gate is closing. Force it with Athletics or lose
+                  ground.
+                </p>
+                <p>
+                  7–9 · A trail branches. Use Survival or risk following a false
+                  lead.
+                </p>
+                <p>10–12 · Dust obscures the quarry. Call for Perception.</p>
+                <p>13–20 · Clear stretch. No complication.</p>
+              </details>
             </>
           )}
           {mode === "Naval" && (
@@ -176,6 +251,12 @@ export function Tools({
               </p>
               {check("Crew quality", "1d20", "Crew")}
               {check("", "1d8", "Wind direction")}
+              <p>
+                Read 1 as north, then clockwise in 45° steps. Assign a helm,
+                lookout and gunners before calling for station checks.
+              </p>
+              {check("Crew quality", "1d20", "Lookout")}
+              {check("Crew quality", "1d20", "Helm")}
             </>
           )}
           {mode === "Aerial" && (

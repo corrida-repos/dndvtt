@@ -91,7 +91,8 @@ Open the roll history for dice details. Apply any effects by hand.
 Creatures lets the DM load a source book, open local 5etools JSON or make
 a unit. Saved groups start hidden by default. Choose Reveal in Combat.
 In a dark scene set light and personal sight in feet on each relevant unit.
-Use manual fog for walls. Tools contains private DM trackers and rolls.
+Use Layers for walls, doors and windows. Fog always takes precedence.
+Tools contains private DM trackers and rolls.
 
 Beyond only reads sections rendered in the DM's open tabs. Visit the
 relevant sheet panels to capture additional information. Check imported
