@@ -11,7 +11,7 @@ The Windows connection test passed with three simulated guests and a 221 ms ping
 - [ ] **Verify the live Beyond roster.** The DM’s Chrome test found all five characters. Elowen’s stats appeared after refreshing her sheet. Repeat from a cold start and after reconnecting with tabs already open. Record any manual refresh needed. Check updated artwork, multiclass stats, missing sections, spells, slots and removal from the roster.
 - [ ] **Verify the live Beyond Game Log.** Keep the campaign log expanded on the DM laptop. Roll on Beyond from each player device. Compare the roller, action, formula, breakdown and total in Waystone. Check grouped attacks and damage, private rolls, unclear audiences, refreshes and duplicate entries. Record any missed or incorrectly shared rolls.
 - [ ] **Verify initiative end to end.** Enable automatic initiative, roll and reroll on Beyond, then set a manual value and roll again. Confirm only a unique visible campaign token updates, manual and in-app values win, and a reconnect never replays old rolls into combat.
-- [ ] **Switch DM laptops.** Stop the host, export campaigns, open the copy on the other DM’s computer and reconnect that DM’s Beyond account. Test a standalone scene export, an upgrade and backup recovery in a fresh folder. Check the original library remains intact.
+- [ ] **Verify upgrades and recovery.** Test a standalone scene export, an upgrade and backup recovery in a fresh folder. Check the original library remains intact.
 
 ## 2. Tabletop usability
 
@@ -24,7 +24,7 @@ The Windows connection test passed with three simulated guests and a 221 ms ping
 
 | Area | Expected behavior |
 | --- | --- |
-| Hosting | One active DM per game, private local dashboard, persistent rooms and artwork on the host laptop. Either DM can host their own game. Free Cloudflare Quick Tunnel links change on restart. Players join by invitation without installing anything. Unlinked rooms accept display names. |
+| Hosting | One active DM per game, private local dashboard, persistent rooms and artwork on the host laptop. Free Cloudflare Quick Tunnel links change on restart. Players join by invitation without installing anything. Unlinked rooms accept display names. |
 | Maps and tokens | Upload maps, align grid size and offsets to the printed squares, and zoom freely. One tabletop inch corresponds to one square representing five feet in game. Both DM and players can upload and place tokens. Movement snaps to the grid. Anyone can move an unlocked piece by default. The DM can lock or assign pieces. |
 | Visibility and tools | Manual fog, server-masked map tiles, hidden token filtering, player-view preview, drawing, pings, undo and redo, layers, lighting, sight and scene switching. Re-covering a square cannot retract previously visible data. |
 | Campaign access | The DM links a D&D Beyond campaign. Players select any available roster character or paste a matching sheet link without individual approval. The DM’s extension reads artwork and stats from open tabs. Invite holders can claim available characters without proving ownership. |
@@ -44,4 +44,4 @@ The Windows connection test passed with three simulated guests and a 221 ms ping
 - Simulated Beyond pages exercise campaign membership, stat and portrait updates, pinned actions, grouped rolls, duplicate detection, sharing, privacy and initiative. Live compatibility remains open above.
 - Scenes have private thumbnails, standalone exports and optional local outlines of explored squares. Tests check archive extraction, visibility and guest access restrictions.
 - The creature index resolves cross-book variants and common templates. A sample of eight source books resolved 1,431 records including 199 variants. Comparisons covered 4,283 HP, AC and Dexterity values. Unsupported instructions still cause the affected record to be skipped.
-- Transfer checks and backup recovery have been tested with incomplete copies, missing artwork and truncated images on Linux.
+- Backup recovery has been tested with incomplete copies, missing artwork and truncated images on Linux.
