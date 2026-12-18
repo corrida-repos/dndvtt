@@ -6,6 +6,15 @@ set "WAYSTONE_HOME=1"
 set "PORT=3377"
 set "DATA_DIR=%LOCALAPPDATA%\Waystone\data"
 set "BACKUP_DIR=%LOCALAPPDATA%\Waystone\backups"
+if /I "%~1"=="transferred" (
+  if not exist "%CD%\Transferred\table.db" (
+    echo Put the Transferred folder beside this launcher first.
+    pause
+    exit /b 1
+  )
+  set "DATA_DIR=%CD%\Transferred"
+  set "BACKUP_DIR=%CD%\Transferred-backups"
+)
 set "CLOUDFLARED=%CD%\cloudflared.exe"
 set "PUBLIC_URL="
 set "DM_PASSWORD="

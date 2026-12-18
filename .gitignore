@@ -6,3 +6,5 @@ backups
 *.log
 
 /Waystone-Windows-x64.zip
+
+/Transferred*/

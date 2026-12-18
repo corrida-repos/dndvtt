@@ -69,3 +69,39 @@ test("daily snapshot restores artwork and excludes login sessions", async () => 
   assert.equal(await readFile(path + "/map", "utf8"), "original");
   restored.close();
 });
+import { campaigns } from "./transfer";
+test("campaign transfer rotates invites, skips sessions and protects existing games", async () => {
+  const root = "data/transfer-" + randomUUID(),
+    dir = root + "/host",
+    dest = root + "/Transferred",
+    id = randomUUID(),
+    orphan = randomUUID();
+  await mkdir(dir, { recursive: true });
+  const db = new Database(dir + "/table.db");
+  db.exec(
+    "create table rooms(body text);create table sessions(id text);insert into sessions values ('private')",
+  );
+  db.prepare("insert into rooms values (?)").run(
+    JSON.stringify({ id: "room", invite: "old", assets: [{ id }] }),
+  );
+  db.close();
+  await writeFile(dir + "/" + id, "art");
+  await writeFile(dir + "/" + orphan, "unused");
+  campaigns(dir, dest);
+  assert.throws(() => campaigns(dir, dest));
+  const snapshot = new Database(dest + "/table.db", { readonly: true });
+  assert.equal(snapshot.prepare("select * from sessions").all().length, 0);
+  assert.notEqual(
+    snapshot
+      .prepare("select json_extract(body,'$.invite') from rooms")
+      .pluck()
+      .get(),
+    "old",
+  );
+  snapshot.close();
+  assert.equal(await readFile(dest + "/" + id, "utf8"), "art");
+  await assert.rejects(readFile(dest + "/" + orphan));
+  campaigns(dir, root, "archive");
+  await assert.rejects(readFile(dir + "/" + orphan));
+  assert.equal(await readFile(dir + "/" + id, "utf8"), "art");
+});

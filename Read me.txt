@@ -96,3 +96,16 @@ Use manual fog for walls. Tools contains private DM trackers and rolls.
 Beyond only reads sections rendered in the DM's open tabs. Visit the
 relevant sheet panels to capture additional information. Check imported
 statistics before play. The extension cannot update a Beyond sheet.
+
+Moving campaigns between DMs
+Stop Waystone first. Export campaigns.cmd copies every regular room into
+a new Transferred folder. It includes private game data. Share it only
+with a trusted DM. It omits sessions and creates new invite secrets.
+Copy Transferred beside Start transferred.cmd in a fresh extracted build
+on the other PC. Use Start transferred.cmd to play that copy. Reconnect
+Beyond locally. Changes stay inside Transferred, with daily snapshots
+in Transferred-backups alongside it. Keep both when updating and move
+the whole Transferred folder back after stopping if switching hosts.
+Copies never merge. Start Waystone.cmd always opens the normal library.
+Check storage.cmd examines the normal library and offers to move orphaned
+artwork into a dated archive under %LOCALAPPDATA%\Waystone.
