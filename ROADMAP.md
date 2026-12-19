@@ -6,6 +6,7 @@ Current release [v0.10.0](https://github.com/corrida-repos/dndvtt/releases/tag/v
 
 The Windows connection test passed with three simulated guests and a 221 ms ping. A full session with remote players is still open.
 
+- [x] **Compare local multiplayer views.** A simulated phone moves a token. Laptop and tablet clients verify the position and reload. The DM and all three clients agree on the saved drawing and the coordinates of a new ping. See [the multiplayer test](smoke.ts).
 - [ ] **Play over the public tunnel.** Host on the DM’s Windows laptop. Join the same room from a remote laptop, tablet and phone. Check that moves, drawings and pings agree. Disconnect and rejoin one player and verify the last position persists.
 - [ ] **Check permissions and fog.** Have a guest upload and place a token, move another unlocked piece and try a DM-locked piece. Use a fresh guest session to confirm covered artwork and hidden token placements never reach the browser. Reveal an area and check the new view.
 - [ ] **Verify the live Beyond roster.** The DM’s Chrome test found all five characters. Elowen’s stats appeared after refreshing her sheet. Repeat from a cold start and after reconnecting with tabs already open. Record any manual refresh needed. Check updated artwork, multiclass stats, missing sections, spells, slots and removal from the roster.
@@ -16,7 +17,9 @@ The Windows connection test passed with three simulated guests and a 221 ms ping
 ## 2. Tabletop usability
 
 - [ ] **Check status updates during play.** Send a named condition and an HP request. Confirm only the DM and controller see them, agree who will edit and check Done clears both views. Check the alert volume during a full combat round. Test a private scene preview while the live scene has pending requests. Each scene currently has its own queue.
+- [x] **Simulate touch movement.** In Chromium, pinch to zoom and drag the active character twice in portrait and landscape at phone and tablet sizes. Verify both the DM and player see the first move after one Rewind and the starting position after two.
 - [ ] **Check physical touch controls.** Rotate a phone and tablet. Pan, pinch to zoom, drag a token twice and tap Rewind once. Only the last move should be undone.
+- [x] **Simulate targeting on a map layer.** Load a masked map tile, open a pinned Fireball across five viewport sizes and roll privately. Check a bonus action and reaction at phone width. Verify the caster stays visible, the panel closes and Back returns to the same character with the pin intact.
 - [ ] **Check the action menu during play.** Choose a pinned spell, bonus action or reaction on a layered map. The menu should close for targeting. Keep the caster, area of effect and dice controls visible together. Aim, change dice, roll, then return to the action list without losing the selection.
 - [ ] **Check long character names on real devices.** Open Elowen’s card in the DM Party panel and player Character panel. Verify the full name wraps and the portrait, HP, AC, speed, six ability scores, expanded sections and Refresh snapshot button fit without horizontal scrolling.
 - [ ] **Check startup and browser profiles.** Open Waystone in the wrong Chrome profile, switch to the profile with the extension and reopen the dashboard on the running host. Try **Start with chosen profile.cmd** and paste the printed link into the correct profile. The Windows host test verifies the duplicate-launch instructions and single-use sign-in.

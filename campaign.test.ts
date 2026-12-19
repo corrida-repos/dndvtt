@@ -4,6 +4,8 @@ import vm from "node:vm";
 import { chromium } from "playwright";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { io } from "socket.io-client";
+import type { View } from "./shared.ts";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
@@ -11,7 +13,7 @@ import { spawn } from "node:child_process";
 
 test(
   "DM extension pairs a private campaign, syncs stats and admits only its characters",
-  { timeout: 220000 },
+  { timeout: 260000 },
   async (t) => {
     const dir = resolve("data/campaign-" + randomUUID()),
       password = randomUUID(),
@@ -133,7 +135,7 @@ test(
           : `<h1 class="ddbc-character-name">${who}</h1>
  <img class="ddbc-character-avatar__portrait" src="data:image/png;base64,${art}"/>
  <div class="ct-quick-info__health"><div class="styles_innerContainer"><div class="styles_item">Current <button id="hp">21</button></div><div class="styles_item">Max 39</div></div></div>
- <div class="ct-spells-spell">Fireball 150 ft 20 ft radius 8d6</div><div class="ct-spells-spell">Ray +7 range 60 ft 2d8+4</div><div data-action-type="bonus-action">Quick step</div><div data-action-type="reaction">Shield</div><div class="ct-spells-level-casting">Level 3 · 1/2</div><div class="ct-skills__item">Arcana +4</div><div class="ddbc-character-summary__classes">Druid 5</div>
+ <div class="ct-spells-spell">Fireball 150 ft 20 ft radius 8d6</div><div class="ct-spells-spell">Ray +7 range 60 ft 2d8+4</div><div data-action-type="bonus-action">Quick step range 15 ft 1d6</div><div data-action-type="reaction">Shield range 5 ft 1d4</div><div class="ct-spells-level-casting">Level 3 · 1/2</div><div class="ct-skills__item">Arcana +4</div><div class="ddbc-character-summary__classes">Druid 5</div>
  <div class="ddbc-armor-class-box__value">17</div>
  <div class="ddbc-ability-summary">STR <span class="ddbc-ability-summary__secondary">12</span></div>`;
       return route.fulfill({
@@ -443,7 +445,70 @@ test(
       .waitFor();
     await player.getByRole("button", { name: /^Pin Fireball/ }).tap();
     await player.getByRole("button", { name: /^Unpin Fireball/ }).waitFor();
-    await player.getByText("Preview", { exact: true }).first().tap();
+    // Build a real map layer so the player preview includes the masked tiles.
+    const background = await ctx.request.post(
+      url + "/api/upload/" + room.id + "/map",
+      {
+        multipart: {
+          file: {
+            name: "Background.png",
+            mimeType: "image/png",
+            buffer: await sharp({
+              create: {
+                width: 900,
+                height: 600,
+                channels: 3,
+                background: "#31404b",
+              },
+            })
+              .png()
+              .toBuffer(),
+          },
+        },
+      },
+    );
+    assert.ok(background.ok());
+    const sid = (await ctx.cookies(url)).find((c) => c.name === "sid")!.value;
+    const socket = io(url, {
+      extraHeaders: { Cookie: "sid=" + sid },
+      transports: ["websocket"],
+      auth: { room: room.id },
+      forceNew: true,
+      reconnection: false,
+    });
+    try {
+      const initial = await new Promise<View>((resolve, reject) => {
+        socket.once("view", resolve);
+        socket.once("connect_error", reject);
+      });
+      socket.emit("act", {
+        scene: initial.scene.id,
+        type: "stage",
+        update: {
+          kind: "Map",
+          asset: (await background.json()).id,
+          x: 0,
+          y: 0,
+          width: 30,
+          hidden: false,
+        },
+      });
+      await player.waitForFunction(() =>
+        Array.from(
+          document.querySelectorAll<HTMLImageElement>(
+            '.board img[src*="/api/tile/"]',
+          ),
+        ).some((img) => img.naturalWidth > 0),
+      );
+    } finally {
+      socket.close();
+    }
+    const pinned = player.getByRole("button", { name: /^Unpin Fireball/ });
+    await player
+      .locator(".actionRow")
+      .filter({ has: pinned })
+      .getByText("Preview", { exact: true })
+      .tap();
     for (const [width, height] of [
       [390, 844],
       [412, 553],
@@ -508,6 +573,48 @@ test(
       1,
     );
     await player.setViewportSize({ width: 390, height: 844 });
+    for (const [group, line] of [
+      ["Bonus actions", "Quick step"],
+      ["Reactions", "Shield"],
+    ]) {
+      const summary = player
+        .locator(".actions summary")
+        .filter({ hasText: group });
+      if (
+        !(await summary.evaluate(
+          (el) => (el.parentElement as HTMLDetailsElement).open,
+        ))
+      )
+        await summary.tap();
+      await player
+        .locator(".actionRow")
+        .filter({ hasText: line })
+        .getByText("Preview", { exact: true })
+        .tap();
+      await player.locator(".template").waitFor();
+      await player.locator(".aimTitle").filter({ hasText: line }).waitFor();
+      await player.locator(".aimDice button").waitFor();
+      assert.equal(await player.locator("aside").isVisible(), false);
+      const area = (await player.locator(".area").boundingBox())!;
+      const caster = (await player
+        .locator(".piece[title=Mira]")
+        .boundingBox())!;
+      assert.ok(
+        caster.x >= area.x &&
+          caster.y >= area.y &&
+          caster.x + caster.width <= area.x + area.width &&
+          caster.y + caster.height <= area.y + area.height,
+      );
+      await player.getByText("Back", { exact: true }).tap();
+      await pinned.waitFor();
+      assert.equal(
+        await player
+          .locator(".unitcard")
+          .getByLabel("HP", { exact: true })
+          .inputValue(),
+        "14",
+      );
+    }
     await player
       .locator(".actionRow")
       .filter({ hasText: "Ray +7" })
@@ -558,43 +665,72 @@ test(
     ]) {
       await player.setViewportSize({ width, height });
       await player.getByTitle("Fit map").tap();
-      await player.locator(".queue button[aria-current=true]").tap();
-      const box = (await actor.boundingBox())!;
-      const start = await actor.evaluate((el) => el.style.left);
-      assert.ok(box.y > (await turnBar.boundingBox())!.y);
-      const touch = async (
+      const gesture = async (
         type: "touchStart" | "touchMove" | "touchEnd",
-        dx = 0,
+        xs: number[],
+        y: number,
       ) =>
         input.send("Input.dispatchTouchEvent", {
           type,
-          touchPoints:
-            type === "touchEnd"
-              ? []
-              : [
-                  {
-                    x: box.x + box.width * (0.5 + dx),
-                    y: box.y + box.height / 2,
-                    id: 0,
-                  },
-                ],
+          touchPoints: xs.map((x, id) => ({ x, y, id })),
         });
-      await touch("touchStart");
-      await touch("touchMove", 2);
-      await touch("touchEnd");
+      const area = (await player.locator(".area").boundingBox())!;
+      const cx = area.x + area.width / 2,
+        cy = area.y + area.height / 2;
+      const board = (await player.locator(".board").boundingBox())!;
+      await gesture("touchStart", [cx - 40, cx + 40], cy);
+      await gesture("touchMove", [cx - 60, cx + 60], cy + 12);
+      await gesture("touchEnd", [], 0);
       await player.waitForFunction(
-        () =>
-          !document.querySelector<HTMLButtonElement>(
-            ".turnBar button:disabled",
+        (w) =>
+          document.querySelector(".board")!.getBoundingClientRect().width >
+          w * 1.25,
+        board.width,
+      );
+      await player.locator(".queue button[aria-current=true]").tap();
+      const start = await actor.evaluate((el) => el.style.left);
+      const waitForPosition = async (x: string) =>
+        Promise.all(
+          [dm, player].map((page) =>
+            page.waitForFunction(
+              (expected) =>
+                document.querySelector<HTMLElement>(".piece.turn")?.style
+                  .left === expected,
+              x,
+            ),
           ),
-      );
-      assert.notEqual(await actor.evaluate((el) => el.style.left), start);
+        );
+      const drag = async (previous: string) => {
+        const box = (await actor.boundingBox())!;
+        assert.ok(box.y > (await turnBar.boundingBox())!.y);
+        await gesture(
+          "touchStart",
+          [box.x + box.width / 2],
+          box.y + box.height / 2,
+        );
+        await gesture(
+          "touchMove",
+          [box.x + box.width * 2.5],
+          box.y + box.height / 2,
+        );
+        await gesture("touchEnd", [], 0);
+        await dm.waitForFunction((x) => {
+          const el = document.querySelector<HTMLElement>(".piece.turn");
+          return !!el && el.style.left !== x;
+        }, previous);
+        const next = await dm
+          .locator(".piece.turn")
+          .evaluate((el) => el.style.left);
+        await waitForPosition(next);
+        return next;
+      };
+      const intermediate = await drag(start);
+      const end = await drag(intermediate);
+      assert.notEqual(end, start);
       await rewind.tap();
-      await player.waitForFunction(
-        (x) =>
-          document.querySelector<HTMLElement>(".piece.turn")?.style.left === x,
-        start,
-      );
+      await waitForPosition(intermediate);
+      await rewind.tap();
+      await waitForPosition(start);
       await player.screenshot({ path: dir + "/combat" + width + ".png" });
     }
     await dm.getByText("End", { exact: true }).click();

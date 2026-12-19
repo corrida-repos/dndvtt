@@ -471,6 +471,24 @@ try {
           position,
         );
       }
+      // Compare scene coordinates, independent of each device's zoom and camera.
+      const clients = [dm, device, ...observers];
+      const strokes = await Promise.all(
+        clients.map((page) =>
+          page
+            .locator("g[data-id]")
+            .first()
+            .evaluate((el) => el.outerHTML),
+        ),
+      );
+      for (const stroke of strokes) assert.equal(stroke, strokes[0]);
+      await pl.locator(".board").tap({ position: { x: 175, y: 250 } });
+      const pings = await Promise.all(
+        clients.map((page) =>
+          page.locator(".ping").evaluate((el) => [el.style.left, el.style.top]),
+        ),
+      );
+      for (const ping of pings) assert.deepEqual(ping, pings[0]);
       await device.setViewportSize({ width: 844, height: 390 });
       await device.waitForFunction(
         () =>
