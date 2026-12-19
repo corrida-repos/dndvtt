@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.13.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.13.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.14.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.14.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## Live verification
 
@@ -93,7 +93,9 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 
 ## Development evidence
 
-The [v0.13.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50469532431) passed Windows upgrade and recovery from v0.12.0 and unpacked extension tests. Local verification passed 63 unit and host tests, the synthetic campaign and the multiplayer suite. The collection test imported 199 units into a room that already held one, rejected a duplicate pair and a 201st unit, and verified the exported count. The current [live checklist](LIVE-TESTS.md) includes two more checks than the packaged snapshot, covering signed-in skills and wide DM reference tables.
+The [v0.14.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50474165575) passed upgrade and recovery from v0.13.0 and the unpacked extension tests. Both published downloads matched the verified archives. Local checks passed 65 unit and host tests, synthetic campaign sync, multiplayer and Chromium portrait and naming tests. Tests inspected the stored WebP pixels, round transparency, square preview, saved names and touch renaming by a simulated phone player. The offline catalog covers 57 species, 16 monster categories and 186 variant options. The audit matched all 119 species records and 70 subrace records in the selected sources, including reprints. Real device and signed-in testing remains on the [live checklist](LIVE-TESTS.md).
+
+The [v0.13.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50469532431) passed Windows upgrade and recovery from v0.12.0 and unpacked extension tests. Local verification passed 63 unit and host tests, the synthetic campaign and the multiplayer suite. The collection test imported 199 units into a room that already held one, rejected a duplicate pair and a 201st unit, and verified the exported count. The [live checklist](LIVE-TESTS.md) gained two checks after the v0.13.0 packaged snapshot, covering signed-in skills and wide DM reference tables.
 
 The expanded source audit included 1,178 legendary actions and preserved all 424 labels with explicit costs. It checked 115 files, 18,258 entries, 15,394 formulas, 5,281 attack rows and 630 defense and spell usage details. It found no missing labels, rejected formulas or missing follow-up choices under the checks in [audit-actions.ts](audit-actions.ts). This measures directly defined source entries. Resolved variants have their own schema audit. The roll buttons leave all outcomes manual.
 
