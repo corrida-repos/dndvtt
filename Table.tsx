@@ -385,7 +385,10 @@ function Board({
       send("deploy", {
         asset: id,
         ...deploy,
-        ...pos({ x: p.x - 0.5, y: p.y - 0.5 }),
+        ...pos(
+          { x: p.x - 0.5, y: p.y - 0.5 },
+          v.collection?.find((u) => u.asset === id)?.size,
+        ),
       });
       setDeploy(undefined);
     } else send("place", { asset: id, ...pos({ x: p.x - 0.5, y: p.y - 0.5 }) });

@@ -663,6 +663,15 @@ try {
     round: started.tracker.round,
   });
   assert.equal(ended.tracker.round, started.tracker.round + 1);
+  const reviewBeforePreview = await sendAndCheck(owner, {
+    type: "combat",
+    op: "requestReview",
+    id: unit.id,
+    kind: "Damage",
+    amount: 6,
+  });
+  const liveRequest = reviewBeforePreview.tracker.reviews[0];
+  assert.match(liveRequest.message, /Damage · 6/);
   // Changing the DM's preview must not switch players or reset the encounter.
   const sceneSwitch = async (type: string, scene: string, id?: string) => {
     const update = Promise.all([nextView(owner), nextView(wizard)]);
@@ -675,15 +684,35 @@ try {
   assert.notEqual(blankScene, scene);
   assert.equal(blank.playerState.scene.id, scene);
   assert.equal(blank.playerState.tracker.round, ended.tracker.round);
+  assert.equal(blank.playerState.tracker.reviews?.[0].key, liveRequest.key);
+  assert.ok(!JSON.stringify(blank.hostState).includes(liveRequest.key));
   const published = await sceneSwitch("live", blankScene);
   assert.equal(published.playerState.scene.id, blankScene);
   assert.equal(published.playerState.tracker.round, 0);
   assert.equal(published.playerState.scene.tokens.length, 0);
   const restored = await sceneSwitch("preview", blankScene, scene);
   assert.equal(restored.playerState.scene.id, blankScene);
+  assert.ok(!JSON.stringify(restored.playerState).includes(liveRequest.key));
+  assert.ok(
+    restored.hostState.tracker.reviews?.some((r) => r.key === liveRequest.key),
+  );
   const back = await sceneSwitch("live", scene);
   assert.equal(back.playerState.tracker.active, unit.id);
   assert.equal(back.playerState.tracker.round, ended.tracker.round);
+  const completed = nextView(owner);
+  const afterReview = await sendAndCheck(wizard, {
+    type: "combat",
+    op: "reviewed",
+    id: unit.id,
+    key: liveRequest.key,
+  });
+  assert.ok(!JSON.stringify(await completed).includes(liveRequest.key));
+  assert.ok(!JSON.stringify(afterReview).includes(liveRequest.key));
+  assert.equal(
+    afterReview.tracker.entries.find((e: any) => e.id === unit.id).stats.hp,
+    reviewBeforePreview.tracker.entries.find((e: any) => e.id === unit.id).stats
+      .hp,
+  );
   await sendAndCheck(owner, { type: "combat", op: "end" });
   console.log("Private preview and live combat scene switching passed");
 
@@ -848,6 +877,35 @@ try {
       256,
     );
   await dm.getByText("Transfer collection").click();
+  const edgeGroup = Array.from({ length: 100 }, (_, i) => ({
+    name: "Watchman",
+    x: 29 + (i % 10),
+    y: 19 + Math.floor(i / 10),
+  }));
+  await importFile.setInputFiles(file(edgeGroup));
+  await prepared.getByText(/99 of 100 outside the map/).waitFor();
+  assert.ok(await placeGroup.isDisabled());
+  await prepared.getByText("Fit group to map").click();
+  assert.ok(await placeGroup.isEnabled());
+  assert.equal(await prepared.locator("circle").count(), 100);
+  const edgeAdded = nextView(owner),
+    edgePlayer = nextView(wizard);
+  await placeGroup.click();
+  const edgeTokens = (await edgeAdded).scene.tokens.filter((t) =>
+    t.name.startsWith("Watchman"),
+  );
+  assert.equal(edgeTokens.length, 100);
+  assert.ok(
+    edgeTokens.every(
+      (t) => t.x >= 20 && t.x + t.size <= 30 && t.y >= 10 && t.y + t.size <= 20,
+    ),
+  );
+  assert.ok(!JSON.stringify(await edgePlayer).includes("Watchman"));
+  await sendAndCheck(owner, { type: "undo" });
+  await dm.locator(".piece.secret").first().waitFor({ state: "detached" });
+  console.log(
+    "Fit and undo a 100-token hidden encounter at the map edge passed",
+  );
   const positions = [
     { name: "Watchman", x: 2, y: 3 },
     { name: "Watchman", x: 5, y: 6 },
@@ -969,7 +1027,9 @@ try {
   );
   assert.equal(await pl.getByText(/Watchman 1/).count(), 0);
   await dm.getByLabel("Dice formula").fill("1d6+3");
+  const criticalSynced = Promise.all([nextView(owner), nextView(wizard)]);
   await dm.getByRole("button", { name: "Critical", exact: true }).click();
+  await criticalSynced;
   await dm
     .locator(".result")
     .first()

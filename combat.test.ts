@@ -1187,3 +1187,37 @@ test("variant imports preserve the source while scaling saved combat values and 
   assert.equal(base.skill.perception, "+3");
   assert.ok(base.action[0].entries[0].includes("{@hit 5}"));
 });
+test("references preserve table rows and expose attack and hit dice for siege equipment", () => {
+  const [ref] = references({
+    object: [
+      {
+        name: "Ballista",
+        source: "DEMO",
+        entries: [
+          {
+            type: "table",
+            caption: "Bolt",
+            colLabels: ["Range", "Damage"],
+            rows: [
+              ["Short", "{@damage 3d8}"],
+              ["Long", "{@damage 2d8}"],
+            ],
+          },
+        ],
+        actionEntries: [
+          {
+            type: "attack",
+            attackEntries: ["{@hit +5} to hit"],
+            hitEntries: ["{@damage 4d10} piercing"],
+          },
+        ],
+      },
+    ],
+  });
+  assert.deepEqual(ref.dice, ["1d20+5", "4d10"]);
+  assert.deepEqual(ref.tables[0].rows, [
+    ["Short", "[3d8]"],
+    ["Long", "[2d8]"],
+  ]);
+  assert.deepEqual(ref.tables[0].headers, ["Range", "Damage"]);
+});

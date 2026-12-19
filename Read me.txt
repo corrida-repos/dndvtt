@@ -4,6 +4,8 @@ WAYSTONE | Windows 10/11 x64
 2. Double-click Start Waystone.cmd. Keep its window open while playing.
    The dashboard opens in your browser. Press Enter in the launcher to reopen
    it. Keep the private one-use dashboard link to yourself.
+   For multiple profiles, use Start with chosen profile.cmd instead and
+   paste the link in the profile with Waystone Beyond. Run only one launcher.
 3. Create or open a room. When the launcher says Player tunnel online, use
    Invite inside your room and send the full copied link to your players.
    Players choose a campaign character or enter a name in unlinked rooms. They need no installation or account.
@@ -129,6 +131,7 @@ Use Layers for walls, doors and windows. Fog always takes precedence.
 In Tools, choose a token for private DM tracking. Trap, Object, Vehicle,
 Naval and Aerial can load 5etools references from the mirror or local JSON.
 Mob offers private attack and save rolls for up to 30 creatures at a time.
+Use Fit group to map to move an imported formation inside the grid.
 Use Request a status review to notify a token controller. Keep outcomes manual.
 
 Beyond only reads sections rendered in the DM's open tabs. Visit the

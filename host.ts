@@ -120,7 +120,7 @@ export class HomeHost {
     console.log(
       "Keep this window open. Press Enter to reopen the dashboard or Q then Enter to stop.\nWrong browser profile? Type P then Enter. Paste the new private link into the correct profile.",
     );
-    open();
+    open(process.env.WAYSTONE_AUTO_OPEN !== "0");
     createInterface({ input: process.stdin }).on("line", (line) => {
       if (line.trim().toLowerCase() === "q") stop();
       else open(line.trim().toLowerCase() !== "p");

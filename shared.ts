@@ -340,3 +340,70 @@ export function shapeGuide(
     known: level >= 8 ? 8 : level >= 4 ? 6 : 4,
   };
 }
+
+type MapGeometry = Pick<Scene, "w" | "h" | "grid">;
+type Footprint = Point & { size: number };
+export function mapBounds({ grid, w, h }: MapGeometry) {
+  return {
+    left: -grid.x / grid.size,
+    top: -grid.y / grid.size,
+    right: (w - grid.x) / grid.size,
+    bottom: (h - grid.y) / grid.size,
+  };
+}
+// Prefer whole-square translations so a calibrated formation stays on its grid.
+export function fitOffset(scene: MapGeometry, pieces: Footprint[], step = 1) {
+  if (!pieces.length) return;
+  const bounds = mapBounds(scene);
+  function shift(low: number, high: number) {
+    const min = Math.ceil((low - 1e-8) / step) * step;
+    const max = Math.floor((high + 1e-8) / step) * step;
+    if (min > max) return;
+    return Math.min(max, Math.max(min, 0));
+  }
+  const x = shift(
+    bounds.left - Math.min(...pieces.map((p) => p.x)),
+    bounds.right - Math.max(...pieces.map((p) => p.x + p.size)),
+  );
+  const y = shift(
+    bounds.top - Math.min(...pieces.map((p) => p.y)),
+    bounds.bottom - Math.max(...pieces.map((p) => p.y + p.size)),
+  );
+  if (x !== undefined && y !== undefined) return { x, y };
+}
+export function onMap(scene: MapGeometry, p: Footprint) {
+  const b = mapBounds(scene);
+  return (
+    p.x >= b.left - 1e-8 &&
+    p.y >= b.top - 1e-8 &&
+    p.x + p.size <= b.right + 1e-8 &&
+    p.y + p.size <= b.bottom + 1e-8
+  );
+}
+export function formation(
+  scene: MapGeometry,
+  anchor: Point,
+  count: number,
+  size: number,
+) {
+  const b = mapBounds(scene);
+  const capacity = Math.floor((b.right - b.left + 1e-8) / size);
+  const widths = Array.from(
+    { length: Math.min(count, capacity) },
+    (_, i) => i + 1,
+  ).sort((a, b) => Math.abs(a - 5) - Math.abs(b - 5) || b - a);
+  for (const width of widths) {
+    const pieces = Array.from({ length: count }, (_, i) => ({
+      x: anchor.x + (i % width) * size,
+      y: anchor.y + Math.floor(i / width) * size,
+      size,
+    }));
+    const offset = fitOffset(scene, pieces, size < 1 ? 0.5 : 1);
+    if (offset)
+      return pieces.map((p) => ({
+        ...p,
+        x: p.x + offset.x,
+        y: p.y + offset.y,
+      }));
+  }
+}

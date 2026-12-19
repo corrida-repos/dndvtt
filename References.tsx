@@ -42,6 +42,8 @@ const fields: Record<string, string> = {
   trait: "Traits",
   action: "Actions",
   actionEntries: "Actions",
+  attackEntries: "Attack",
+  hitEntries: "Hit",
   reaction: "Reactions",
   items: "",
   entry: "",
@@ -55,20 +57,38 @@ const fields: Record<string, string> = {
   max: "Max",
   exact: "",
 };
-function render(value: any, depth = 0): string {
+type ReferenceTable = { caption: string; headers: string[]; rows: string[][] };
+function render(value: any, depth = 0, tables: ReferenceTable[] = []): string {
   if (depth > 10 || value == null) return "";
   if (Array.isArray(value))
     return value
-      .map((v) => render(v, depth + 1))
+      .map((v) => render(v, depth + 1, tables))
       .filter(Boolean)
       .join(" · ");
   if (typeof value !== "object")
-    return formatEntries(String(value)).replace(/\{@[^}]+\}/g, "");
+    return formatEntries(
+      String(value).replace(/\{@dc (\d+)\}/g, "DC $1"),
+    ).replace(/\{@[^}]+\}/g, "");
+  if (value.type === "instant") return "Instantaneous";
+  if (value.type === "table" && Array.isArray(value.rows)) {
+    const row = (cells: any) =>
+      Array.isArray(cells) ? cells.map((c: any) => render(c, depth + 1)) : [];
+    const caption =
+      typeof value.caption === "string"
+        ? formatEntries(value.caption)
+        : "Table " + (tables.length + 1);
+    const headers = row(value.colLabels);
+    const rows = value.rows
+      .map((r: any) => row(r?.row ?? r))
+      .filter((r: string[]) => r.length);
+    tables.push({ caption, headers, rows });
+    return "See " + caption;
+  }
   return [
-    typeof value.name === "string" ? value.name : "",
+    typeof value.name === "string" ? render(value.name, depth + 1) : "",
     ...Object.keys(fields).flatMap((k) => {
       if (value[k] == null) return [];
-      const line = render(value[k], depth + 1);
+      const line = render(value[k], depth + 1, tables);
       return line ? [fields[k] ? fields[k] + " " + line : line] : [];
     }),
   ]
@@ -85,7 +105,8 @@ export function references(data: any) {
         )
           return [];
         const { name, source, page, ...rest } = record;
-        const text = render(rest);
+        const tables: ReferenceTable[] = [];
+        const text = render(rest, 0, tables);
         return [
           {
             name: String(name),
@@ -98,6 +119,7 @@ export function references(data: any) {
               kind +
               (typeof page === "number" ? " p. " + page : ""),
             text,
+            tables,
             dice: formulas(text).filter((f) => f.length <= 100),
           },
         ];
@@ -211,10 +233,47 @@ export function References({
               </div>
               <div className="referenceText">
                 {chosen.text || "Refer to the source book for details."}
+                {chosen.tables.map((table, i) => (
+                  <table key={i}>
+                    <caption>{table.caption}</caption>
+                    <thead>
+                      <tr>
+                        {table.headers.map((h, j) => (
+                          <th key={j} scope="col">
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {table.rows.map((cells, j) => (
+                        <tr key={j}>
+                          {cells.map((cell, k) => (
+                            <td key={k}>
+                              {cell}
+                              {formulas(cell)
+                                .filter((f) => f.length <= 100)
+                                .map((f) => (
+                                  <button
+                                    key={f}
+                                    onClick={() =>
+                                      roll(chosen.name + " · " + cells[0], f)
+                                    }
+                                  >
+                                    Roll {f}
+                                  </button>
+                                ))}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ))}
               </div>
               <small>
-                Check the source for tables and exceptions. Rolls are private.
-                Request status changes below.
+                Check the source for exceptions. Rolls are private. Request
+                status changes below.
               </small>
             </>
           )}

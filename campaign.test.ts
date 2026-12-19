@@ -739,7 +739,15 @@ test(
             {
               name: "Secret pit",
               source: "TEST",
-              entries: ["Fall for {@damage 2d6}."],
+              entries: [
+                "Fall for {@damage 2d6}.",
+                {
+                  type: "table",
+                  caption: "Deep pit",
+                  colLabels: ["Tier", "Impact"],
+                  rows: [["High", "{@damage 4d6}"]],
+                },
+              ],
             },
           ],
         }),
@@ -748,6 +756,16 @@ test(
     await tools.getByLabel("Reference book").selectOption("TEST");
     await tools.getByLabel("Find reference").fill("pit");
     await tools.getByLabel("Reference entry").selectOption({ index: 1 });
+    await tools
+      .getByRole("row")
+      .filter({ hasText: "High" })
+      .getByText("Roll 4d6")
+      .click();
+    await tools
+      .locator(".result")
+      .first()
+      .filter({ hasText: "Secret pit · High" })
+      .waitFor();
     await tools.getByText("Roll 2d6", { exact: true }).click();
     await tools
       .locator(".result")

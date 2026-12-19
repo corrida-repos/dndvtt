@@ -1558,3 +1558,26 @@ label.upload.primary {
 .effectReminder button {
   grid-column: 1/-1;
 }
+.referenceText table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+  font-size: 12px;
+}
+.referenceText caption {
+  color: var(--accent);
+  text-align: left;
+  font-weight: 600;
+}
+.referenceText :is(th, td) {
+  border: 1px solid #31444f;
+  padding: 4px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+.referenceText td button {
+  display: block;
+  color: var(--accent);
+  padding: 4px;
+}

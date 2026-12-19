@@ -223,3 +223,36 @@ test("a fresh install skips interrupted or damaged backups and leaves both sourc
   );
   db.close();
 });
+import { formation, fitOffset, onMap } from "./shared";
+test("encounters respect calibrated edges, fractional pieces and whole formations", () => {
+  const scene = {
+    w: 300,
+    h: 400,
+    grid: { size: 50, x: 10, y: -10, color: "#fff", opacity: 0.5 },
+  };
+  assert.ok(!onMap(scene, { x: 4, y: 2, size: 2 }));
+  assert.ok(!onMap(scene, { x: 0, y: 0, size: 1 }));
+  assert.ok(onMap(scene, { x: 5, y: 7.5, size: 0.5 }));
+  const group = formation(scene, { x: 5, y: 8 }, 30, 1)!;
+  assert.equal(group.length, 30);
+  assert.ok(group.every((p) => onMap(scene, p)));
+  assert.equal(new Set(group.map((p) => p.x + "," + p.y)).size, 30);
+  assert.equal(formation(scene, { x: 0, y: 0 }, 30, 2), undefined);
+  const narrow = formation({ ...scene, w: 160 }, { x: 2, y: 7 }, 12, 1)!;
+  assert.equal(narrow.length, 12);
+  assert.ok(narrow.every((p) => onMap({ ...scene, w: 160 }, p)));
+  assert.deepEqual(
+    fitOffset(scene, [
+      { x: -3, y: 0, size: 2 },
+      { x: 0, y: 5, size: 2 },
+    ]),
+    { x: 3, y: 1 },
+  );
+  assert.equal(
+    fitOffset(scene, [
+      { x: 1, y: 0, size: 2 },
+      { x: 5, y: 0, size: 2 },
+    ]),
+    undefined,
+  );
+});

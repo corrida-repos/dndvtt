@@ -125,3 +125,64 @@ await run(current, library, checkLibrary);
 console.log(
   "Windows upgrade, artwork, scene export, recovery and original library verified.",
 );
+
+// Exercise the local DM login with separate cookie jars and no real tunnel.
+assert.ok(existsSync(resolve(current, "Start with chosen profile.cmd")));
+const env = {
+  ...process.env,
+  PORT: "3377",
+  WAYSTONE_HOME: "1",
+  WAYSTONE_AUTO_OPEN: "0",
+  CLOUDFLARED: resolve(root, "offline.exe"),
+  DATA_DIR: resolve(root, "local host"),
+  BACKUP_DIR: resolve(root, "local backups"),
+};
+const host = spawn(resolve(current, "node.exe"), ["server.ts"], {
+  cwd: current,
+  env,
+  stdio: ["pipe", "pipe", "pipe"],
+});
+const stopped = once(host, "exit");
+let output = "";
+host.stdout.on("data", (b) => (output += b));
+host.stderr.resume();
+async function login(index) {
+  for (let i = 0; i < 150; i++) {
+    const ticket = output.match(/http:\/\/127\.0\.0\.1:3377\/host\/[\w-]+/g)?.[
+      index
+    ];
+    if (ticket) {
+      const grant = await fetch(ticket, { redirect: "manual" });
+      assert.equal(grant.status, 302);
+      assert.equal((await fetch(ticket, { redirect: "manual" })).status, 403);
+      return grant.headers.get("set-cookie").split(";")[0];
+    }
+    await delay(100);
+  }
+  throw Error("No local dashboard link");
+}
+try {
+  const original = await login(0);
+  const duplicate = spawn(resolve(current, "node.exe"), ["server.ts"], {
+    cwd: current,
+    env,
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  let warning = "";
+  duplicate.stderr.on("data", (chunk) => (warning += chunk));
+  assert.equal((await once(duplicate, "exit"))[0], 1);
+  assert.match(warning, /already in use.*type P/);
+  assert.doesNotMatch(warning, /at Server\./);
+  host.stdin.write("P\r\n");
+  const profile = await login(1);
+  assert.ok(original !== profile);
+  const me = await fetch("http://127.0.0.1:3377/api/me", {
+    headers: { cookie: profile },
+  });
+  assert.equal((await me.json()).dm, true);
+  host.stdin.write("Q\r\n");
+  assert.equal((await stopped)[0], 0);
+  console.log("Windows duplicate launch and one-use profile sign-in verified.");
+} finally {
+  host.kill();
+}

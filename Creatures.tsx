@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { book } from "./Library";
 import { creature, difficulty, catalog, matchesEdition } from "./bestiary";
-import type { View } from "./shared";
+import { onMap, mapBounds, fitOffset, type View } from "./shared";
 import type { Template } from "./combat";
 import { api } from "./api";
 const root = "bestiary/";
@@ -135,6 +135,17 @@ export function Creatures({
     if (matches.length !== 1)
       issues.set(row.name, matches.length ? "Duplicate name" : "Missing unit");
   }
+  const footprints = preview.map((p) => ({
+    ...p,
+    size: v.collection?.find((c) => c.name === p.name)?.size ?? 1,
+  }));
+  const outside = footprints.filter((p) => !onMap(v.scene, p));
+  const offset = fitOffset(
+    v.scene,
+    footprints,
+    footprints.every((p) => p.size < 1) ? 0.5 : 1,
+  );
+  const bounds = mapBounds(v.scene);
   const placed = v.scene.tokens.flatMap((t) => {
     const ref = v.collection?.find((u) => u.asset === t.asset);
     return ref ? [{ name: ref.name, x: t.x, y: t.y }] : [];
@@ -288,7 +299,10 @@ export function Creatures({
                   #{tag}
                 </button>
               ))}
-            <button onClick={() => place(u.asset!, count, hide)}>
+            <button
+              disabled={!Number.isInteger(count) || count < 1 || count > 30}
+              onClick={() => place(u.asset!, count, hide)}
+            >
               Place {u.name}
             </button>
             <button
@@ -315,19 +329,59 @@ export function Creatures({
         {!!preview.length && (
           <>
             <svg
-              viewBox={`0 0 ${v.scene.w / v.scene.grid.size} ${v.scene.h / v.scene.grid.size}`}
+              aria-label="Encounter placement preview"
+              viewBox={[
+                bounds.left,
+                bounds.top,
+                bounds.right - bounds.left,
+                bounds.bottom - bounds.top,
+              ].join(" ")}
               style={{ background: "#213441", width: "100%", maxHeight: 190 }}
             >
-              {preview.map((p, i) => (
+              {footprints.map((p, i) => (
                 <circle
-                  cx={p.x + 0.5}
-                  cy={p.y + 0.5}
-                  r=".45"
-                  fill={!issues.has(p.name) ? "#7edcb4" : "#f88"}
+                  cx={p.x + p.size / 2}
+                  cy={p.y + p.size / 2}
+                  r={p.size * 0.45}
+                  fill={
+                    !issues.has(p.name) && onMap(v.scene, p)
+                      ? "#7edcb4"
+                      : "#f88"
+                  }
                   key={i}
                 />
               ))}
             </svg>
+            {outside.length > 0 && (
+              <div role="status">
+                <p>
+                  {outside.length} of {preview.length} outside the map. First
+                  affected · {outside[0].name} at ({outside[0].x},{" "}
+                  {outside[0].y}).
+                </p>
+                {offset ? (
+                  <button
+                    disabled={issues.size > 0}
+                    onClick={() =>
+                      prepare(
+                        preview.map((p) => ({
+                          ...p,
+                          x: p.x + offset.x,
+                          y: p.y + offset.y,
+                        })),
+                      )
+                    }
+                  >
+                    Fit group to map
+                  </button>
+                ) : (
+                  <p>
+                    The formation cannot fit with its current spacing. Adjust
+                    the positions or grid.
+                  </p>
+                )}
+              </div>
+            )}
             <p>{preview.map((p) => p.name).join(", ")}</p>
             {v.collection
               ?.filter(
@@ -357,7 +411,7 @@ export function Creatures({
               </p>
             ))}
             <button
-              disabled={issues.size > 0}
+              disabled={issues.size > 0 || outside.length > 0}
               onClick={() => {
                 send("prepare", { rows: preview });
                 prepare([]);

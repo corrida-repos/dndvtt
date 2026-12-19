@@ -48,6 +48,8 @@ import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
+  formation,
+  onMap,
   playerToken,
   unknownPortrait,
   druidLevel,
@@ -1739,24 +1741,33 @@ io.on("connection", (sock) => {
                       );
                       return { ...row, spec: choices[0] };
                     })
-                : Array.from(
-                    { length: z.number().int().min(1).max(30).parse(d.count) },
-                    (_, i) => {
-                      const spec = r.collection?.find(
-                          (a) => a.asset === d.asset,
-                        ),
-                        p = point.parse(d),
-                        size = spec?.size || 1;
-                      return {
-                        spec,
-                        x: p.x + (i % 5) * size,
-                        y: p.y + Math.floor(i / 5) * size,
-                      };
-                    },
-                  );
+                : (() => {
+                    const spec = r.collection?.find((a) => a.asset === d.asset);
+                    check(spec?.asset, "Choose a saved creature");
+                    const count = z
+                      .number()
+                      .int()
+                      .min(1)
+                      .max(30)
+                      .parse(d.count);
+                    const positions = formation(
+                      s,
+                      point.parse(d),
+                      count,
+                      spec.size,
+                    );
+                    check(
+                      positions,
+                      "Group does not fit on this map. Reduce the quantity or adjust the grid.",
+                    );
+                    return positions.map((pos) => ({ ...pos, spec }));
+                  })();
             check(
-              rows.every((row) => row.spec?.asset && inside(row)),
-              "Check unit names and map positions",
+              rows.every(
+                (row) =>
+                  row.spec.asset && onMap(s, { ...row, size: row.spec.size }),
+              ),
+              "Keep every creature fully on the map",
             );
             const b = (s.battle ??= fresh());
             for (const [i, row] of rows.entries()) {
@@ -1888,6 +1899,10 @@ io.on("connection", (sock) => {
           if (a)
             battle.units[s.tokens[before.length + i].id] = {
               ...structuredClone(a),
+              reminders: a.reminders?.map((reminder) => ({
+                ...reminder,
+                key: uid(),
+              })),
               initiative: undefined,
             };
         });
@@ -1896,6 +1911,14 @@ io.on("connection", (sock) => {
         stack.undo.push(historyBefore!);
         if (stack.undo.length > 25) stack.undo.shift();
         stack.redo = [];
+        // Retain removed unit stats only while a map undo can restore the piece.
+        if (s.battle && Object.keys(s.battle.units).length > s.tokens.length) {
+          const retained = new Set(s.tokens.map((t) => t.id));
+          for (const snapshot of stack.undo)
+            for (const t of snapshot.tokens) retained.add(t.id);
+          for (const id of Object.keys(s.battle.units))
+            if (!retained.has(id)) delete s.battle.units[id];
+        }
       }
       if (
         s.lighting === "Dark" &&
