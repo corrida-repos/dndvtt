@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.11.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.11.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.12.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.12.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## Live verification
 
@@ -49,7 +49,7 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 
 ### Repeatable audit
 
-Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 3719. The original five action and tool failures are regression tests in [combat.test.ts](combat.test.ts). Run `npm run extension` on a test runner with Playwright Chromium installed and unpacked extensions allowed. See the [release checks](.github/workflows/windows-release.yml). Use synthetic campaigns for automation. Run `npx tsx audit-bestiary.ts /path/to/data/bestiary` against a local 5etools copy to list skipped records and check every loaded creature against the saved-unit schema. Record physical devices and live Beyond results separately.
+Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 3719. The original five action and tool failures are regression tests in [combat.test.ts](combat.test.ts). Run `npm run extension` on a test runner with Playwright Chromium installed and unpacked extensions allowed. See the [release checks](.github/workflows/windows-release.yml). Use synthetic campaigns for automation. Run `npx tsx audit-bestiary.ts /path/to/data/bestiary` against a local 5etools copy to list skipped records and check every loaded creature against the saved-unit schema. Run `npx tsx audit-actions.ts path/to/bestiary-mm.json path/to/bestiary-xmm.json` to check directly defined entries, imported defense and spell notes, dice parsing and same-line attack follow-ups. Record physical devices and live Beyond results separately.
 
 ## Shipped capabilities to preserve
 
@@ -89,6 +89,10 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 
 ## Development evidence
+
+The [v0.12.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50469029258) passed Windows upgrade and recovery from v0.11.0 and unpacked extension tests. Local verification passed 61 unit and host tests, the synthetic campaign and the multiplayer suite. The 100-token group reached A, Z, AA and CV. After renaming A and removing B, the renamed original and C survived a restart and the next copy received D. Prepared encounter import and export retained a custom label.
+
+The direct MM and XMM source audit covered 4,018 action and trait entries. The dice engine accepted 3,696 formulas and 1,333 lines with attack and damage dice offered follow-ups. This checks availability of dice choices. Multi-line attacks and other books remain separate checks.
 
 The [v0.10.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50431712906) cover Windows upgrade from v0.9.0, recovery, duplicate launch, one-use profile sign-in and the unpacked extension. The profile test uses separate sessions against the packaged host with automatic browser launch disabled. Actual Chrome profile selection still needs a hardware check.
 
