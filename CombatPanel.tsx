@@ -2,7 +2,14 @@ import { Forms } from "./Forms";
 import { ActionGuide } from "./ActionGuide";
 import { Spellbook } from "./Library";
 import { Inventory } from "./Tools";
-import { shapes, action, formulas, followUps, type Aim } from "./Aim";
+import {
+  shapes,
+  action,
+  actionRows,
+  formulas,
+  followUps,
+  type Aim,
+} from "./Aim";
 import React, { useState } from "react";
 import {
   dueReminders,
@@ -182,6 +189,7 @@ export function CombatPanel({
   const sheet = v.characters?.find((c) =>
     entry?.characterId ? c.id === entry.characterId : c.asset === token?.asset,
   );
+  const notes = React.useMemo(() => actionRows(a?.notes || ""), [a?.notes]);
   const groups = new Map<string, string[]>();
   for (const [section, rows] of Object.entries(sheet?.sections || {})) {
     if (
@@ -673,8 +681,7 @@ export function CombatPanel({
                     ))}
                   </details>
                 ))}
-              {a.notes
-                ?.split("\n")
+              {notes
                 .filter((l) =>
                   /cone|radius|cube|sphere|line|reach|range|cylinder|emanation/i.test(
                     l,
@@ -694,7 +701,7 @@ export function CombatPanel({
             <details open>
               <summary>Actions &amp; statistics</summary>
               <div style={{ whiteSpace: "pre-wrap" }}>
-                {a.notes.split("\n").map((line, n) => (
+                {notes.map((line, n) => (
                   <div key={n}>
                     {line.split(/(\[[0-9d+ \-]+\])/gi).map((part, i) =>
                       i % 2 ? (
@@ -710,7 +717,7 @@ export function CombatPanel({
                               Array.from(
                                 line.matchAll(/\[([0-9d+ \-]+)\]/gi),
                                 (m) => m[1],
-                              ),
+                              ).slice((i - 1) / 2),
                             )
                           }
                         >

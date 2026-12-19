@@ -786,6 +786,7 @@ app.post(
       const names = new Set(r.collection?.map((c) => c.name));
       for (const unit of units) {
         check(!names.has(unit.name), "Duplicate name · " + unit.name);
+        names.add(unit.name);
       }
     };
     valid();

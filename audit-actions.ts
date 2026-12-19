@@ -1,7 +1,7 @@
 // Audit source entries directly. Use audit-bestiary.ts separately for resolved variants.
 import { readFileSync } from "node:fs";
 import { creature, formatEntries } from "./bestiary.ts";
-import { formulas, followUps } from "./Aim.tsx";
+import { formulas, followUps, actionRows } from "./Aim.tsx";
 import { roll } from "./combat.ts";
 
 const files = process.argv.slice(2);
@@ -31,7 +31,11 @@ for (const file of files) {
       }
     }
     for (const block of m.spellcasting || []) {
-      for (const key of ["restLong", "recharge", "legendary"]) {
+      if (block.ritual?.length)
+        expectNote(formatEntries(block.ritual), "ritual");
+      if (block.chargesItem)
+        expectNote(block.chargesItem.split("|")[0], "charge source");
+      for (const key of ["restLong", "recharge", "legendary", "charges"]) {
         for (const list of Object.values(block[key] || {}))
           expectNote(formatEntries(list), key);
       }
@@ -48,7 +52,7 @@ for (const file of files) {
         entries++;
         if (entry.name && !notes.includes(entry.name))
           fail(key + " · " + entry.name);
-        for (const line of formatEntries(entry).split("\n")) {
+        for (const line of actionRows(formatEntries(entry))) {
           const options = formulas(line);
           for (const formula of options) {
             dice++;

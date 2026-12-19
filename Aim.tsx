@@ -24,6 +24,29 @@ export const shapes = [
   "Emanation",
   "Range",
 ];
+// Keep the original line breaks for display. Only an explicit hit or damage
+// continuation can extend the preceding attack, never a new action or save.
+export function actionRows(notes: string) {
+  const rows: string[] = [];
+  let attack = false;
+  for (const line of notes.split(/\r?\n/)) {
+    const d20 = /\[\s*1?d20\b/i.test(line);
+    if (
+      attack &&
+      !d20 &&
+      /^\s*(?:(?:hit|damage)\s*[:.]|(?:hit|damage)\s+(?=\[|\d)|\{@h\})/i.test(
+        line,
+      )
+    ) {
+      rows[rows.length - 1] += "\n" + line;
+    } else {
+      rows.push(line);
+      attack = d20;
+    }
+  }
+  return rows;
+}
+
 // Only offer dice printed on the action. Never turn ranges or save DCs into rolls.
 export function formulas(line: string) {
   const matches = line

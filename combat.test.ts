@@ -136,7 +136,7 @@ test("published initiative includes proficiency and expertise", () => {
     5,
   );
 });
-import { formulas, followUps } from "./Aim.tsx";
+import { actionRows, formulas, followUps } from "./Aim.tsx";
 test("action roll choices distinguish modifiers, combined dice and distances", () => {
   assert.deepEqual(formulas("Bolt +7 range 120 ft. 2d8 + 4 + 1d6"), [
     "1d20+7",
@@ -1296,4 +1296,37 @@ test("conditional defenses and spell usage notes survive bestiary import", () =>
     "long rest 1 · Identify",
   ])
     assert.ok(notes.includes(phrase), phrase);
+});
+
+test("explicit multiline damage stays with its attack, stopping at blanks, saves or new rolls", () => {
+  const rows = actionRows(
+    "Blade [1d20+5] reach 5 ft\r\n Hit: [1d6+3]\nDamage: [1d4]\nBow [1d20+5]\n{@h}7 [1d8+3]\n\nDamage: [3d6]\nSave [1d20+2]\nHit: [1d20+7]\nDamage immunity [2d6]",
+  );
+  assert.equal(rows.length, 7);
+  assert.deepEqual(followUps("1d20+5", formulas(rows[0])), ["1d6+3", "1d4"]);
+  assert.deepEqual(followUps("1d20+5", formulas(rows[1])), ["1d8+3"]);
+  assert.equal(rows[2], "");
+  assert.equal(rows[4], "Save [1d20+2]");
+  assert.equal(rows[5], "Hit: [1d20+7]");
+});
+
+test("spell charges, source items and ritual options are readable notes only", () => {
+  const text = creature({
+    name: "Warden",
+    source: "Sample",
+    spellcasting: [
+      {
+        ritual: ["{@spell Knock}"],
+        chargesItem: "Silver Staff|sample",
+        charges: { "1e": ["{@spell Light}"], "2e": ["{@spell Fly}"] },
+      },
+    ],
+  }).base.notes!;
+  for (const label of [
+    "Ritual · Knock",
+    "Charges · Silver Staff",
+    "1 charge each · Light",
+    "2 charges each · Fly",
+  ])
+    assert.ok(text.includes(label), label);
 });

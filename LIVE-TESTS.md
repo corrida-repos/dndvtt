@@ -28,6 +28,7 @@ These checks can wait until the equipment or players are available. Work on the 
 - [ ] **Private DM rolls.** Roll for a trap or mob and send a status request. Confirm the player can apply the change manually without seeing private dice or another unit's hidden stats.
 - [ ] **Full party and large encounters.** Check the Party overview and group controls on a small laptop. Import a group over occupied squares. Check the gray and gold markers, try moving the preview to clear space, then test a deliberate stack and undo. Check which actions, station orders or attack descriptions the table needs to share.
 - [ ] **Creature names.** Place three copies of a saved creature, name the middle one by hand and add another copy. Check that the new piece gets D and the custom name stays on the map and turn tracker. Export the encounter, import it into an empty scene with the same collection and verify the custom name again.
+- [ ] **Attack follow-ups.** Give a saved creature two attacks with the same bonus but different damage dice. Put one damage roll on a new line starting with **Hit:**. Roll each attack from the card. Verify that only its own damage and critical choices appear, the chosen audience is respected and HP stays unchanged.
 
 ## Record a result
 

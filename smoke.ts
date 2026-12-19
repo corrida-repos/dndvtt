@@ -865,7 +865,11 @@ try {
   assert.ok(await placeGroup.isDisabled());
   await dm.getByLabel("Unit name").fill("Watchman");
   await dm.getByLabel("Tags", { exact: true }).fill("Town, Guard");
-  await dm.getByPlaceholder(/Bite/).fill("Strike [1d20+5] damage [1d6+3]");
+  await dm
+    .getByPlaceholder(/Bite/)
+    .fill(
+      "Strike [1d20+5] reach 5 ft\nHit: [1d6+3]\nBlade [1d20+4] [1d4] or Bow [1d20+4] [1d8]",
+    );
   await dm.getByText("Save creature", { exact: true }).click();
   await dm.getByText("Place Watchman", { exact: true }).waitFor();
   await dm.getByRole("button", { name: "#Town" }).click();
@@ -893,8 +897,34 @@ try {
   ).json();
   const destinationUrl = url + "/api/collection/" + destination.id;
   assert.ok((await dm.request.post(destinationUrl, { data: archive })).ok());
-  const copiedUnit = (await (await dm.request.get(destinationUrl)).json())
-    .units[0];
+  const reserve = { ...archive.units[0], name: "Reserve" };
+  const repeated = await dm.request.post(destinationUrl, {
+    data: { ...archive, units: [reserve, reserve] },
+  });
+  assert.equal(repeated.status(), 403);
+  assert.match(await repeated.text(), /Duplicate name/);
+  const reserves = Array.from({ length: 199 }, (_, i) => ({
+    ...reserve,
+    name: "Reserve " + (i + 1),
+  }));
+  assert.ok(
+    (
+      await dm.request.post(destinationUrl, {
+        data: { ...archive, units: reserves },
+      })
+    ).ok(),
+  );
+  const full = await dm.request.post(destinationUrl, {
+    data: { ...archive, units: [reserve] },
+  });
+  assert.equal(full.status(), 403);
+  assert.match(await full.text(), /200 units/);
+  const importedCollection = await (
+    await dm.request.get(destinationUrl)
+  ).json();
+  assert.equal(importedCollection.units.length, 200);
+  assert.equal(importedCollection.units[199].name, "Reserve 199");
+  const copiedUnit = importedCollection.units[0];
   assert.deepEqual(copiedUnit.base, archive.units[0].base);
   assert.deepEqual(
     await sharp(Buffer.from(copiedUnit.webp, "base64")).raw().toBuffer(),
@@ -924,6 +954,7 @@ try {
     403,
   );
   assert.deepEqual((await (await dm.request.get(archiveURL)).json()).units, []);
+  archive.units[0].source = "MM";
   await dm.getByLabel("Import collection").setInputFiles(file(archive));
   await dm.getByText("Place Watchman", { exact: true }).waitFor();
   const importedUnit = (await (await dm.request.get(archiveURL)).json())
@@ -967,6 +998,13 @@ try {
   }));
   await importFile.setInputFiles(file(edgeGroup));
   await prepared.getByText(/99 of 100 outside the map/).waitFor();
+  await prepared.getByText(/Watchman uses a different edition/).waitFor();
+  await sendAndCheck(owner, { type: "edition", legacy: true });
+  await prepared
+    .getByText(/Watchman uses a different edition/)
+    .waitFor({ state: "detached" });
+  await sendAndCheck(owner, { type: "edition", legacy: false });
+  await prepared.getByText(/Watchman uses a different edition/).waitFor();
   assert.ok(await placeGroup.isDisabled());
   await prepared.getByText("Fit group to map").click();
   assert.ok(await placeGroup.isEnabled());
@@ -1088,6 +1126,19 @@ try {
     .first()
     .waitFor();
   await ref.click();
+  const sameModifier = dm.getByRole("button", { name: "1d20+4", exact: true });
+  for (const [index, expected, wrong] of [
+    [0, "1d4", "1d8"],
+    [1, "1d8", "1d4"],
+  ] as const) {
+    await sameModifier.nth(index).click();
+    const result = dm.locator(".result").first();
+    await result.getByText("Crit " + expected, { exact: true }).waitFor();
+    assert.equal(
+      await result.getByText("Crit " + wrong, { exact: true }).count(),
+      0,
+    );
+  }
   const attack = dm.getByRole("button", { name: "1d20+5", exact: true });
   for (const [key, mode] of [
     ["Shift", "advantage"],

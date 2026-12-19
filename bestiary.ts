@@ -84,6 +84,18 @@ export function creature(m: any) {
         a.name,
         a.headerEntries,
         a.will,
+        a.ritual?.length && "Ritual · " + formatEntries(a.ritual),
+        a.chargesItem && "Charges · " + String(a.chargesItem).split("|")[0],
+        ...Object.entries(a.charges ?? {}).map(([cost, list]) => {
+          const count = cost.replace(/e$/, "");
+          return (
+            count +
+            (count === "1" ? " charge" : " charges") +
+            (cost.endsWith("e") ? " each" : "") +
+            " · " +
+            formatEntries(list)
+          );
+        }),
         ...[
           "daily",
           "spells",

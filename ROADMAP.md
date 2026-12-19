@@ -25,13 +25,13 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 
 | Butler area | Exercised in Waystone | Missing behavior or next check |
 | --- | --- | --- |
-| F1–F2 · Stat blocks and cards | Bestiary conversion, skills, spells, rendered sheet updates, player card layout | Skipped records show their names, sources and reasons. Check action and trait coverage against additional books. |
-| F3 · Rolls | Shift, Ctrl and Cmd card rolls, critical dice, public, DM + roller and private audiences | Attack results offer damage and critical dice to the roller. Check multi-line and unusually formatted attacks. |
+| F1–F2 · Stat blocks and cards | Bestiary conversion, skills, spells, rendered sheet updates, player card layout | Skipped records show their names, sources and reasons. The 115-book action audit includes spell charges and ritual details. Recheck after upstream changes. |
+| F3 · Rolls | Shift, Ctrl and Cmd card rolls, critical dice, public, DM + roller and private audiences | Attack results offer damage and critical dice to the roller. Tests cover explicit hit and damage continuations and two different attacks on a card with the same d20 modifier. |
 | F4–F5 · Initiative and turns | Initiative groups, ties, reset, round transitions, active token, player end turn, hidden opponent and controller reassignment during turn notices | Opt-in Follow turns centers visible units. Check turn notices with several human players. |
 | F6 · Health | Manual HP, temporary HP, death saves and overrides survive a turn cycle. Zero HP, recovery and three successes or failures trigger reviews | Stable, Dead, Recover and Revive preserve HP and death saves. Check labels during a live session. |
 | F7 · Identity | Character artwork refresh, token labels and movement control | Alias masking covers token and asset names, tracker, controller notes, form, area and roll labels. New disguises can use an anonymous or alternate portrait. Check reveal timing when several creatures share artwork. |
-| F8 · Collection | Save and deploy a hidden group, reveal one piece, use saved form stats | Searchable tags and DM-only collection transfer include stats and portraits. Encounter files still require matching saved names. Check large collections near the size limit. |
-| F9 · Editions | XP budgets, 2014 group-size adjustment, both mob estimates | Edition filters and creature initiative modifiers have regression tests. Check other-edition warnings with published encounters. |
+| F8 · Collection | Save and deploy a hidden group, reveal one piece, use saved form stats | Searchable tags and DM-only collection transfer include stats and portraits. Encounter files still require matching saved names. Transfer tests cover 200 units, refusal of a 201st unit and duplicates within a file. |
+| F9 · Editions | XP budgets, 2014 group-size adjustment, both mob estimates | Edition filters and creature initiative modifiers have regression tests. A 100-token prepared encounter checks that the warning follows edition changes without blocking placement. |
 | F10 · Token actions | Group edits, lock, controller assignment and undo | Selection-wide initiative and named condition edits are available. Confirm that large selections fit comfortably on smaller laptops. |
 | F11 · Conditions | Named condition requests, concentration reminders after HP reductions and manual effects | One general review plus up to 12 named effect reminders per token. Check review volume and timing in long encounters. Concentration and exhaustion guidance follows the edition. |
 | F12–F13 · Players and party | All six permission switches, limited tracker entries, roster membership, player refresh and shared DM/controller requests | Party shows controller, level, temporary HP, initiative and conditions. Check readability with a full party on a laptop. |
@@ -49,7 +49,7 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 
 ### Repeatable audit
 
-Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 3719. The original five action and tool failures are regression tests in [combat.test.ts](combat.test.ts). Run `npm run extension` on a test runner with Playwright Chromium installed and unpacked extensions allowed. See the [release checks](.github/workflows/windows-release.yml). Use synthetic campaigns for automation. Run `npx tsx audit-bestiary.ts /path/to/data/bestiary` against a local 5etools copy to list skipped records and check every loaded creature against the saved-unit schema. Run `npx tsx audit-actions.ts path/to/bestiary-mm.json path/to/bestiary-xmm.json` to check directly defined entries, imported defense and spell notes, dice parsing and same-line attack follow-ups. Record physical devices and live Beyond results separately.
+Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 3719. The original five action and tool failures are regression tests in [combat.test.ts](combat.test.ts). Run `npm run extension` on a test runner with Playwright Chromium installed and unpacked extensions allowed. See the [release checks](.github/workflows/windows-release.yml). Use synthetic campaigns for automation. Run `npx tsx audit-bestiary.ts /path/to/data/bestiary` against a local 5etools copy to list skipped records and check every loaded creature against the saved-unit schema. Run `npx tsx audit-actions.ts path/to/bestiary-mm.json path/to/bestiary-xmm.json` to check directly defined entries, imported defense and spell notes, dice parsing and attack follow-ups including explicit continuations. Record physical devices and live Beyond results separately.
 
 ## Shipped capabilities to preserve
 
@@ -90,9 +90,11 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 
 ## Development evidence
 
+The expanded source audit checked 115 files, 18,258 entries, 15,394 formulas, 5,281 attack rows and 630 defense and spell usage details. It found no missing labels, rejected formulas or missing follow-up choices under the checks in [audit-actions.ts](audit-actions.ts). This measures directly defined source entries. Resolved variants have their own schema audit. The roll buttons leave all outcomes manual.
+
 The [v0.12.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50469029258) passed Windows upgrade and recovery from v0.11.0 and unpacked extension tests. Local verification passed 61 unit and host tests, the synthetic campaign and the multiplayer suite. The 100-token group reached A, Z, AA and CV. After renaming A and removing B, the renamed original and C survived a restart and the next copy received D. Prepared encounter import and export retained a custom label.
 
-The direct MM and XMM source audit covered 4,018 action and trait entries. The dice engine accepted 3,696 formulas and 1,333 lines with attack and damage dice offered follow-ups. This checks availability of dice choices. Multi-line attacks and other books remain separate checks.
+The direct MM and XMM source audit covered 4,018 action and trait entries. The dice engine accepted 3,696 formulas and 1,333 lines with attack and damage dice offered follow-ups. This checks availability of dice choices. The expanded audit below also checks explicit continuations.
 
 The [v0.10.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50431712906) cover Windows upgrade from v0.9.0, recovery, duplicate launch, one-use profile sign-in and the unpacked extension. The profile test uses separate sessions against the packaged host with automatic browser launch disabled. Actual Chrome profile selection still needs a hardware check.
 
