@@ -132,6 +132,9 @@ In Tools, choose a token for private DM tracking. Trap, Object, Vehicle,
 Naval and Aerial can load 5etools references from the mirror or local JSON.
 Mob offers private attack and save rolls for up to 30 creatures at a time.
 Use Fit group to map to move an imported formation inside the grid.
+Gray squares are existing tokens. Gold circles flag overlaps. Use Move
+preview to open space to search within ten squares, or stack deliberately.
+Live tests.txt contains optional checks for your next session.
 Use Request a status review to notify a token controller. Keep outcomes manual.
 
 Beyond only reads sections rendered in the DM's open tabs. Visit the

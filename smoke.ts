@@ -895,6 +895,30 @@ try {
       256,
     );
   await dm.getByText("Transfer collection").click();
+  const occupiedPosition = { name: "Watchman", x: drag.x, y: drag.y };
+  await importFile.setInputFiles(file([occupiedPosition, occupiedPosition]));
+  await prepared.getByText(/2 imported pieces overlap each other/).waitFor();
+  assert.equal(
+    await prepared.getByText("Move preview to open space").count(),
+    0,
+  );
+  const stackedOwner = nextView(owner),
+    stackedPlayer = nextView(wizard);
+  await prepared.getByText("Place hidden group with overlaps").click();
+  const stack = (await stackedOwner).scene.tokens.filter((t) =>
+    t.name.startsWith("Watchman"),
+  );
+  assert.equal(stack.length, 2);
+  assert.ok(stack.every((t) => t.x === drag.x && t.y === drag.y));
+  assert.ok(!JSON.stringify(await stackedPlayer).includes("Watchman"));
+  await sendAndCheck(owner, { type: "undo" });
+  await dm.locator(".piece.secret").first().waitFor({ state: "detached" });
+  await importFile.setInputFiles(file([occupiedPosition]));
+  await prepared.getByText("Place hidden group with overlaps").waitFor();
+  await prepared.getByText("Move preview to open space").click();
+  await prepared.getByText("Place hidden group", { exact: true }).waitFor();
+  assert.equal(await prepared.getByText("Overlapping tokens").count(), 0);
+  assert.equal(await dm.locator(".piece.secret").count(), 0);
   const edgeGroup = Array.from({ length: 100 }, (_, i) => ({
     name: "Watchman",
     x: 29 + (i % 10),

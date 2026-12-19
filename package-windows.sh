@@ -7,6 +7,7 @@ mkdir -p data
 stage=$(mktemp -d data/portable-XXXXXX)
 dest="$PWD/Waystone-Windows-x64.zip"
 cp package.json package-lock.json "$stage/"
+cp LIVE-TESTS.md "$stage/Live tests.txt"
 npm ci --prefix "$stage" --os=win32 --cpu=x64 --omit=dev --ignore-scripts --no-audit
 cp -r game-log.ts "Recover backup.cmd" scene-export.ts transfer.ts "Export campaigns.cmd" "Start transferred.cmd" "Check storage.cmd" "Waystone Beyond" dist scenery.ts combat.ts server.ts host.ts probe.ts shared.ts backups.ts "Start Waystone.cmd" "Start with chosen profile.cmd" "Read me.txt" "$stage/"
 cd "$stage"

@@ -223,7 +223,14 @@ test("a fresh install skips interrupted or damaged backups and leaves both sourc
   );
   db.close();
 });
-import { formation, fitOffset, onMap } from "./shared";
+import {
+  encounterConflicts,
+  nearbySpace,
+  overlaps,
+  formation,
+  fitOffset,
+  onMap,
+} from "./shared";
 test("encounters respect calibrated edges, fractional pieces and whole formations", () => {
   const scene = {
     w: 300,
@@ -253,6 +260,33 @@ test("encounters respect calibrated edges, fractional pieces and whole formation
       { x: 1, y: 0, size: 2 },
       { x: 5, y: 0, size: 2 },
     ]),
+    undefined,
+  );
+});
+
+test("encounter preview distinguishes shared edges, internal stacking and occupied map space", () => {
+  const scene = {
+    grid: { x: 0, y: 0, size: 50, color: "#ffffff", opacity: 1 },
+    w: 300,
+    h: 200,
+  };
+  const small = { x: 0, y: 0, size: 0.5 };
+  const large = { x: 0, y: 0, size: 2 };
+  assert.ok(!overlaps(small, { ...small, x: 0.5 }));
+  assert.ok(overlaps(large, { ...small, x: 1.75, y: 1.5 }));
+  const stacked = [small, { ...small, x: 0.25 }, { ...small, x: 1 }];
+  const conflicts = encounterConflicts(stacked, [{ ...small, x: 1 }]);
+  assert.deepEqual([...conflicts.internal].sort(), [0, 1]);
+  assert.deepEqual([...conflicts.occupied], [2]);
+  assert.equal(nearbySpace(scene, stacked, []), undefined);
+  assert.deepEqual(nearbySpace(scene, [small], [small]), { x: 0.5, y: 0 });
+  assert.deepEqual(nearbySpace(scene, [large, { ...large, x: 3 }], [large]), {
+    x: 0,
+    y: 2,
+  });
+  assert.equal(nearbySpace(scene, [large], [{ ...large, size: 6 }]), undefined);
+  assert.equal(
+    nearbySpace({ ...scene, w: 2000 }, [small], [{ ...large, size: 11 }]),
     undefined,
   );
 });

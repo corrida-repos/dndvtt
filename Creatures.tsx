@@ -1,7 +1,14 @@
 import React, { useState } from "react";
 import { book } from "./Library";
 import { creature, difficulty, catalog, matchesEdition } from "./bestiary";
-import { onMap, mapBounds, fitOffset, type View } from "./shared";
+import {
+  encounterConflicts,
+  nearbySpace,
+  onMap,
+  mapBounds,
+  fitOffset,
+  type View,
+} from "./shared";
 import type { Template } from "./combat";
 import { api } from "./api";
 const root = "bestiary/";
@@ -146,6 +153,15 @@ export function Creatures({
     footprints.every((p) => p.size < 1) ? 0.5 : 1,
   );
   const bounds = mapBounds(v.scene);
+  const { internal, occupied } = encounterConflicts(footprints, v.scene.tokens);
+  const conflict = internal.size > 0 || occupied.size > 0;
+  const nearby =
+    !issues.size && !outside.length && !internal.size && occupied.size > 0
+      ? nearbySpace(v.scene, footprints, v.scene.tokens)
+      : undefined;
+  function shiftGroup(delta: { x: number; y: number }) {
+    prepare(preview.map((p) => ({ ...p, x: p.x + delta.x, y: p.y + delta.y })));
+  }
   const placed = v.scene.tokens.flatMap((t) => {
     const ref = v.collection?.find((u) => u.asset === t.asset);
     return ref ? [{ name: ref.name, x: t.x, y: t.y }] : [];
@@ -338,6 +354,16 @@ export function Creatures({
               ].join(" ")}
               style={{ background: "#213441", width: "100%", maxHeight: 190 }}
             >
+              {v.scene.tokens.map((t) => (
+                <rect
+                  key={t.id}
+                  x={t.x}
+                  y={t.y}
+                  width={t.size}
+                  height={t.size}
+                  fill="#8396ab"
+                />
+              ))}
               {footprints.map((p, i) => (
                 <circle
                   cx={p.x + p.size / 2}
@@ -345,7 +371,9 @@ export function Creatures({
                   r={p.size * 0.45}
                   fill={
                     !issues.has(p.name) && onMap(v.scene, p)
-                      ? "#7edcb4"
+                      ? internal.has(i) || occupied.has(i)
+                        ? "#ffc365"
+                        : "#7edcb4"
                       : "#f88"
                   }
                   key={i}
@@ -362,15 +390,7 @@ export function Creatures({
                 {offset ? (
                   <button
                     disabled={issues.size > 0}
-                    onClick={() =>
-                      prepare(
-                        preview.map((p) => ({
-                          ...p,
-                          x: p.x + offset.x,
-                          y: p.y + offset.y,
-                        })),
-                      )
-                    }
+                    onClick={() => shiftGroup(offset)}
                   >
                     Fit group to map
                   </button>
@@ -379,6 +399,37 @@ export function Creatures({
                     The formation cannot fit with its current spacing. Adjust
                     the positions or grid.
                   </p>
+                )}
+              </div>
+            )}
+            {!issues.size && !outside.length && conflict && (
+              <div role="status">
+                <strong>Overlapping tokens</strong>
+                <p>
+                  Gray squares mark existing tokens. Gold circles mark overlaps.
+                </p>
+                {internal.size > 0 && (
+                  <p>
+                    {internal.size} imported pieces overlap each other. Change
+                    their positions in the file to separate them.
+                  </p>
+                )}
+                {occupied.size > 0 && (
+                  <p>
+                    {occupied.size} of {preview.length} overlap existing tokens.
+                  </p>
+                )}
+                {nearby ? (
+                  <button onClick={() => shiftGroup(nearby)}>
+                    Move preview to open space
+                  </button>
+                ) : (
+                  !internal.size && (
+                    <p>
+                      No clear space within 10 squares. Adjust the file or place
+                      the group stacked.
+                    </p>
+                  )
                 )}
               </div>
             )}
@@ -417,7 +468,9 @@ export function Creatures({
                 prepare([]);
               }}
             >
-              Place hidden group
+              {conflict && !issues.size && !outside.length
+                ? "Place hidden group with overlaps"
+                : "Place hidden group"}
             </button>
           </>
         )}

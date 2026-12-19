@@ -2,28 +2,22 @@
 
 Current release [v0.10.1](https://github.com/corrida-repos/dndvtt/releases/tag/v0.10.1) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
+## Live verification
+
+[Saved live test backlog](LIVE-TESTS.md) · DM laptop, Beyond, remote players and combat. Keep these checks separate from automated results. Add new hardware and live play checks there as they arise. Continue development while they wait.
+
 ## 1. Real-world multiplayer testing
 
 The Windows connection test passed with three simulated guests and a 221 ms ping. A full session with remote players is still open.
 
 - [x] **Compare local multiplayer views.** A simulated phone moves a token. Laptop and tablet clients verify the position and reload. The DM and all three clients agree on the saved drawing and the coordinates of a new ping. See [the multiplayer test](smoke.ts).
-- [ ] **Play over the public tunnel.** Host on the DM’s Windows laptop. Join the same room from a remote laptop, tablet and phone. Check that moves, drawings and pings agree. Disconnect and rejoin one player and verify the last position persists.
-- [ ] **Check permissions and fog.** Have a guest upload and place a token, move another unlocked piece and try a DM-locked piece. Use a fresh guest session to confirm covered artwork and hidden token placements never reach the browser. Reveal an area and check the new view.
-- [ ] **Verify the live Beyond roster.** The DM’s Chrome test found all five characters. Elowen’s stats appeared after refreshing her sheet. Repeat from a cold start and after reconnecting with tabs already open. Record any manual refresh needed. Check updated artwork, multiclass stats, missing sections, spells, slots and removal from the roster.
-- [ ] **Verify the live Beyond Game Log.** Keep the campaign log expanded on the DM laptop. Roll on Beyond from each player device. Compare the roller, action, formula, breakdown and total in Waystone. Check grouped attacks and damage, private rolls, unclear audiences, refreshes and duplicate entries. Record any missed or incorrectly shared rolls.
 - [x] **Simulate Beyond initiative and reconnect.** The player sees a second public roll replace the first. Later rolls leave manual and in-app results intact. Reconnect reuses the campaign tab, resets automatic initiative and preserves the log without duplicate rolls. Server tests cover excluded, hidden, fog-covered and duplicate tokens, including a reveal after a missed roll.
-- [ ] **Verify initiative end to end.** Enable automatic initiative, roll and reroll on Beyond, then set a manual value and roll again. Confirm only a unique visible campaign token updates, manual and in-app values win, and a reconnect never replays old rolls into combat.
 - [x] **Verify upgrades and recovery.** The [Windows package check](https://github.com/corrida-repos/dndvtt/actions/runs/50312323781/job/155194011017) created a disposable v0.2.1 library, upgraded it with the v0.3.0 server, opened an exported scene and a restored backup, then verified the original room and artwork again.
 
 ## 2. Tabletop usability
 
-- [ ] **Check status updates during play.** Send a named condition and an HP request. Confirm only the DM and controller see them, agree who will edit and check Done clears both views. Check the alert volume during a full combat round. Test a private scene preview while the live scene has pending requests. Each scene currently has its own queue.
 - [x] **Simulate touch movement.** In Chromium, pinch to zoom and drag the active character twice in portrait and landscape at phone and tablet sizes. Verify both the DM and player see the first move after one Rewind and the starting position after two.
-- [ ] **Check physical touch controls.** Rotate a phone and tablet. Pan, pinch to zoom, drag a token twice and tap Rewind once. Only the last move should be undone.
 - [x] **Simulate targeting on a map layer.** Load a masked map tile, open a pinned Fireball across five viewport sizes and roll privately. Check a bonus action and reaction at phone width. Verify the caster stays visible, the panel closes and Back returns to the same character with the pin intact.
-- [ ] **Check the action menu during play.** Choose a pinned spell, bonus action or reaction on a layered map. The menu should close for targeting. Keep the caster, area of effect and dice controls visible together. Aim, change dice, roll, then return to the action list without losing the selection.
-- [ ] **Check long character names on real devices.** Open Elowen’s card in the DM Party panel and player Character panel. Verify the full name wraps and the portrait, HP, AC, speed, six ability scores, expanded sections and Refresh snapshot button fit without horizontal scrolling.
-- [ ] **Check startup and browser profiles.** Open Waystone in the wrong Chrome profile, switch to the profile with the extension and reopen the dashboard on the running host. Try **Start with chosen profile.cmd** and paste the printed link into the correct profile. The Windows host test verifies the duplicate-launch instructions and single-use sign-in.
 
 ## Butler comparison and follow-up work
 
@@ -51,7 +45,7 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 - **Lighting.** Tests cover bright and dim radii, darkvision, blindsight, truesight, Devil’s Sight, private outlines, walls, windows and manual fog. Tremorsense shows distance only. The five-viewer benchmark records host calculation time. Check rendering on a large map and compare the DM preview against each physical player device.
 - **Forms.** The DM can share individual saved forms with a token controller. Mobile browser tests cover preview, application, restoration and revocation. Check the advisory 2014 and 2024 guide against live multiclass sheets, including Moon druids. Keep temporary HP, uses, size and reversion manual. Check the need for sharing individual attack descriptions without exposing private notes.
 - **DM tools.** Private trackers cover traps, objects, treasure, vehicles, morale, mobs, chases, ships, aerial encounters and formations. The 5etools reference covers traps, hazards, objects, vehicles and upgrades. Nested tables use labeled columns and row-specific rolls. Check unusual book formats and tables with wide descriptions. Check whether groups need separate damage and orders for multiple stations on one ship. Chase roles, officer names, commanders and formation rosters are manual. Test the handoff from private rolls to status requests during a full round. Keep adjudication with the table.
-- **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Duplicate names now block ambiguous placement. Invalid imports clear the old preview. Encounter previews check the full token footprint and can move a group inside the map while keeping its spacing. Check overlap with existing pieces when placing large groups.
+- **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Duplicate names now block ambiguous placement. Invalid imports clear the old preview. Encounter previews check the full token footprint and can move a group inside the map while keeping its spacing. The DM preview flags internal overlaps separately from existing tokens, offers a nearby clear position when available and allows deliberate stacking.
 
 ### Repeatable audit
 
@@ -119,11 +113,11 @@ The [v0.4.0 workflow](https://github.com/corrida-repos/dndvtt/actions/runs/50315
 - [Multiplayer regression tests](smoke.ts) use a disposable room and separate DM and guest sessions. After restarting the server, the test disables and restores each of upload, movement, drawing, template sharing, stat editing and ending a turn. It verifies the rejection and the effect of the allowed action in the same session. These are local browser and socket checks. The public tunnel and hardware checks remain open.
 
 
-The v0.3.0 audit passed 37 unit and host tests, the campaign browser scenario and the multiplayer smoke suite. The [release workflow](https://github.com/corrida-repos/dndvtt/actions/runs/50312323781) additionally tested the packaged Windows server and the [unpacked extension](https://github.com/corrida-repos/dndvtt/actions/runs/50312323781/job/155193524316). The extension used local sample pages for pairing, HP changes, a public initiative result and reconnecting with a sheet already open. The checkboxes above for the public tunnel, physical devices and the signed-in campaign require separate live evidence.
+The v0.3.0 audit passed 37 unit and host tests, the campaign browser scenario and the multiplayer smoke suite. The [release workflow](https://github.com/corrida-repos/dndvtt/actions/runs/50312323781) additionally tested the packaged Windows server and the [unpacked extension](https://github.com/corrida-repos/dndvtt/actions/runs/50312323781/job/155193524316). The extension used local sample pages for pairing, HP changes, a public initiative result and reconnecting with a sheet already open. The [live checklist](LIVE-TESTS.md) tracks public tunnel, device and signed-in campaign checks.
 
 
 - The connection test exercises three isolated guests, fog, token movement and reconnection. Browser tests exercise touch controls, area previews and the turn ribbon using emulated devices.
-- Simulated Beyond pages exercise campaign membership, stat and portrait updates, pinned actions, grouped rolls, duplicate detection, sharing, privacy and initiative. Live compatibility remains open above.
+- Simulated Beyond pages exercise campaign membership, stat and portrait updates, pinned actions, grouped rolls, duplicate detection, sharing, privacy and initiative. See the [live checklist](LIVE-TESTS.md) for signed-in checks.
 - Scenes have private thumbnails, standalone exports and optional local outlines of explored squares. Tests check archive extraction, visibility and guest access restrictions.
 - The creature index resolves cross-book variants and common templates. A sample of eight source books resolved 1,431 records including 199 variants. Comparisons covered 4,283 HP, AC and Dexterity values. Unsupported instructions still cause the affected record to be skipped.
 - Backup recovery has been tested with incomplete copies, missing artwork and truncated images on Linux.

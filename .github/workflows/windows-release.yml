@@ -60,8 +60,8 @@ jobs:
       - name: Test packaged upgrade and recovery
         shell: pwsh
         run: |
-          Invoke-WebRequest "https://github.com/corrida-repos/dndvtt/releases/download/v0.10.0/Waystone-Windows-x64.zip" -OutFile old.zip
-          if ((Get-FileHash old.zip).Hash -ne "c91e4847712599840f96d478620c6b5f511812af218a9de4567f4c0c6d94626c") { throw "Unexpected baseline archive" }
+          Invoke-WebRequest "https://github.com/corrida-repos/dndvtt/releases/download/v0.10.1/Waystone-Windows-x64.zip" -OutFile old.zip
+          if ((Get-FileHash old.zip).Hash -ne "a4f43d7321c63cb7e266b6f2addaecac029b2ebcdd8c448272162ac0e08e4964") { throw "Unexpected baseline archive" }
           New-Item -ItemType Directory -Path old,current
           tar -xf old.zip -C old
           tar -xf Waystone-Windows-x64.zip -C current

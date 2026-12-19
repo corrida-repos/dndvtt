@@ -380,6 +380,60 @@ export function onMap(scene: MapGeometry, p: Footprint) {
     p.y + p.size <= b.bottom + 1e-8
   );
 }
+// Adjacent squares may share an edge. Compare complete footprints, even
+// for half-square creatures and pieces dropped between grid lines.
+export function overlaps(a: Footprint, b: Footprint) {
+  return (
+    a.x < b.x + b.size - 1e-8 &&
+    b.x < a.x + a.size - 1e-8 &&
+    a.y < b.y + b.size - 1e-8 &&
+    b.y < a.y + a.size - 1e-8
+  );
+}
+
+export function encounterConflicts(pieces: Footprint[], tokens: Footprint[]) {
+  const internal = new Set<number>(),
+    occupied = new Set<number>();
+  pieces.forEach((p, i) => {
+    if (tokens.some((t) => overlaps(p, t))) occupied.add(i);
+    for (let j = 0; j < i; j++)
+      if (overlaps(p, pieces[j])) {
+        internal.add(j);
+        internal.add(i);
+      }
+  });
+  return { internal, occupied };
+}
+
+// Bound the search independently of map dimensions. Moving the entire group
+// preserves gaps and sub-square offsets, but cannot resolve internal stacking.
+export function nearbySpace(
+  scene: MapGeometry,
+  pieces: Footprint[],
+  tokens: Footprint[],
+) {
+  if (!pieces.length || encounterConflicts(pieces, []).internal.size) return;
+  const step = pieces.every((p) => p.size < 1) ? 0.5 : 1;
+  const choices: Point[] = [];
+  for (let y = -10; y <= 10; y += step)
+    for (let x = -10; x <= 10; x += step)
+      if (x * x + y * y <= 100) choices.push({ x, y });
+  const obstacles = pieces.map((p) =>
+    tokens.filter((t) =>
+      overlaps({ ...p, x: p.x - 10, y: p.y - 10, size: p.size + 20 }, t),
+    ),
+  );
+  return choices
+    .sort((a, b) => a.x * a.x + a.y * a.y - b.x * b.x - b.y * b.y)
+    .find(({ x, y }) =>
+      pieces.every((p, i) => {
+        const moved = { x: p.x + x, y: p.y + y, size: p.size };
+        return (
+          onMap(scene, moved) && !obstacles[i].some((t) => overlaps(moved, t))
+        );
+      }),
+    );
+}
 export function formation(
   scene: MapGeometry,
   anchor: Point,
