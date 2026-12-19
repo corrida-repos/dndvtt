@@ -90,12 +90,15 @@ send an explicit status request. Nothing writes back to D&D Beyond.
 
 Follow turns centers your own view on each visible active unit.
 Stable, Dead, Recover and Revive change the label only. Use Reminders
-& rules to set a review round. Clear it manually when finished.
+& rules to set a review round or add separate reminders for each effect.
+The DM and controller see the labels. Clear each manually when finished.
 Open Party as DM to check controllers, HP, initiative and conditions.
 
 Shift-click several tokens as DM to roll initiative or manually add or
-remove one condition. Set an alias in Combat before showing a hidden NPC.
-The image remains visible. Reveal name restores the original labels.
+remove one condition. Before revealing an NPC, set a disguise in Combat.
+Enter an alias, choose Unknown figure or another DM portrait and click
+Set disguise. Reveal shows the disguised token. Reveal identity shares the
+real name and artwork. Older aliases keep their previous artwork until edited.
 
 Search Action reference for costs, skill checks and optional rules.
 Confirm a hit first, then choose Damage or Crit on the attack result

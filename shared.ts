@@ -11,6 +11,7 @@ export type Asset = {
 };
 export type Token = Point & {
   alias?: string;
+  publicAsset?: string;
   id: string;
   asset: string;
   name: string;
@@ -21,6 +22,17 @@ export type Token = Point & {
   locked: boolean;
   owner: string;
 };
+export const unknownPortrait = "unknown";
+export function imageUrl(room: string, asset: string) {
+  return asset === unknownPortrait
+    ? "/unknown.svg"
+    : "/api/image/" + room + "/" + asset;
+}
+export function playerToken(t: Token): Token {
+  if (!t.alias) return t;
+  const { publicAsset, ...rest } = t;
+  return { ...rest, name: t.alias, asset: publicAsset || t.asset };
+}
 export type Stroke = {
   id: string;
   owner: string;
@@ -137,6 +149,16 @@ export type View = {
   redo?: boolean;
   people: { id: string; name: string }[];
 };
+export function dueReminders(
+  entry: import("./combat.ts").Entry,
+  round: number,
+) {
+  const due = (entry.reminders ?? []).filter((r) => r.round <= round);
+  const general = entry.stats?.reviewRound;
+  if (general && general <= round)
+    due.push({ key: entry.id, label: "conditions", round: general });
+  return due;
+}
 export const feet = (a: Point, b: Point) =>
   Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) * 5;
 export function snap(p: Point, size = 1) {

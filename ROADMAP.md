@@ -31,15 +31,15 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 | F3 · Rolls | Shift, Ctrl and Cmd card rolls, critical dice, public, DM + roller and private audiences | Attack results offer damage and critical dice to the roller. Check multi-line and unusually formatted attacks. |
 | F4–F5 · Initiative and turns | Initiative groups, ties, reset, round transitions, active token, player end turn, hidden opponent and controller reassignment during turn notices | Opt-in Follow turns centers visible units. Check turn notices with several human players. |
 | F6 · Health | Manual HP, temporary HP, death saves and overrides survive a turn cycle. Zero HP, recovery and three successes or failures trigger reviews | Stable, Dead, Recover and Revive preserve HP and death saves. Check labels during a live session. |
-| F7 · Identity | Character artwork refresh, token labels and movement control | Alias masking covers token and asset names, tracker, controller notes, form, area and roll labels. Separate public and private portraits remain open. |
+| F7 · Identity | Character artwork refresh, token labels and movement control | Alias masking covers token and asset names, tracker, controller notes, form, area and roll labels. New disguises can use an anonymous or alternate portrait. Check reveal timing when several creatures share artwork. |
 | F8 · Collection | Save and deploy a hidden group, reveal one piece, use saved form stats | Searchable tags and DM-only collection transfer include stats and portraits. Encounter files still require matching saved names. Check large collections near the size limit. |
 | F9 · Editions | XP budgets, 2014 group-size adjustment, both mob estimates | Edition filters and creature initiative modifiers have regression tests. Check other-edition warnings with published encounters. |
 | F10 · Token actions | Group edits, lock, controller assignment and undo | Selection-wide initiative and named condition edits are available. Confirm that large selections fit comfortably on smaller laptops. |
-| F11 · Conditions | Named condition requests, concentration reminders after HP reductions and manual effects | One round reminder per unit and edition-specific concentration and exhaustion references. Check whether overlapping effects need separate review rounds. |
+| F11 · Conditions | Named condition requests, concentration reminders after HP reductions and manual effects | One general review plus up to 12 named effect reminders per token. Check review volume and timing in long encounters. Concentration and exhaustion guidance follows the edition. |
 | F12–F13 · Players and party | All six permission switches, limited tracker entries, roster membership, player refresh and shared DM/controller requests | Party shows controller, level, temporary HP, initiative and conditions. Check readability with a full party on a laptop. |
 | F14 · Movement | Dash, movement distance, rewind and touch drags | Compare movement feedback on actual phones. Preserve last-move undo. |
 | F15 · Character refresh | Players request refresh through the DM’s paired extension | Confirm against a signed-in campaign. The DM laptop remains the only extension install. |
-| F16 · Search | Imported variants, abilities and senses. Combined type, source, CR, habitat, size and spellcaster filters | Fractional CR ranges, per-room filter recall and clearing. Check with the complete multi-book index. |
+| F16 · Search | Imported variants, abilities and senses. Combined type, source, CR, habitat, size and spellcaster filters | Fractional CR ranges, per-room filter recall and clearing. Full-index validation covers 115 books. Seven records lack usable Dexterity. Recheck after source updates. |
 
 ### Additional play guide differences
 
@@ -51,7 +51,7 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 
 ### Repeatable audit
 
-Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 3719. The original five action and tool failures are regression tests in [combat.test.ts](combat.test.ts). Run `npm run extension` on a test runner with Playwright Chromium installed and unpacked extensions allowed. See the [release checks](.github/workflows/windows-release.yml). Use synthetic campaigns for automation. Record physical devices and live Beyond results separately.
+Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 3719. The original five action and tool failures are regression tests in [combat.test.ts](combat.test.ts). Run `npm run extension` on a test runner with Playwright Chromium installed and unpacked extensions allowed. See the [release checks](.github/workflows/windows-release.yml). Use synthetic campaigns for automation. Run `npx tsx audit-bestiary.ts /path/to/data/bestiary` against a local 5etools copy to list skipped records and check every loaded creature against the saved-unit schema. Record physical devices and live Beyond results separately.
 
 ## Shipped capabilities to preserve
 

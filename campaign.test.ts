@@ -419,6 +419,17 @@ test(
     await reminder.fill("1");
     await reminder.blur();
     await player.getByText("Clear reminder").waitFor();
+    for (const [label, due] of [
+      ["Check ward", "1"],
+      ["Check blessing", "3"],
+    ]) {
+      await player.getByLabel("Effect name").fill(label);
+      await player.getByLabel("Effect round").fill(due);
+      await player.getByText("Add reminder", { exact: true }).tap();
+      await player
+        .getByText("Round " + due + " · " + label, { exact: true })
+        .waitFor();
+    }
     await player.getByText(/Reminders & rules/).tap();
     await player.getByText("Reroll", { exact: true }).tap();
     await player.getByText("Reroll", { exact: true }).waitFor();
@@ -515,6 +526,18 @@ test(
     await player.getByText("Back", { exact: true }).tap();
     await dm.locator("aside").getByText("Combat", { exact: true }).click();
     await dm.getByText("Start combat", { exact: true }).click();
+    await player
+      .locator(".reviewDue")
+      .filter({ hasText: "Check ward" })
+      .waitFor();
+    assert.equal(
+      await player
+        .locator(".reviewDue")
+        .filter({ hasText: "Check blessing" })
+        .count(),
+      0,
+    );
+    assert.equal(await guest.getByText(/Check ward/).count(), 0);
     await player.getByLabel("Close library").tap();
     const turnBar = player.locator(".turnBar");
     const rewind = turnBar.getByText("Rewind");
@@ -707,23 +730,21 @@ test(
     await tools.getByRole("button", { name: "Trap", exact: true }).click();
     assert.equal(await tools.getByLabel("Damage dice").inputValue(), "3");
     await tools.getByText("5etools reference").click();
-    await tools
-      .getByLabel("Open local JSON")
-      .setInputFiles({
-        name: "traps.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(
-          JSON.stringify({
-            trap: [
-              {
-                name: "Secret pit",
-                source: "TEST",
-                entries: ["Fall for {@damage 2d6}."],
-              },
-            ],
-          }),
-        ),
-      });
+    await tools.getByLabel("Open local JSON").setInputFiles({
+      name: "traps.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          trap: [
+            {
+              name: "Secret pit",
+              source: "TEST",
+              entries: ["Fall for {@damage 2d6}."],
+            },
+          ],
+        }),
+      ),
+    });
     await tools.getByLabel("Reference book").selectOption("TEST");
     await tools.getByLabel("Find reference").fill("pit");
     await tools.getByLabel("Reference entry").selectOption({ index: 1 });

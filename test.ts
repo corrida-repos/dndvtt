@@ -124,19 +124,36 @@ test("standalone scene opens as a single fresh room with only its artwork", asyn
   await mkdir(root, { recursive: true });
   const art = await sampleArt();
   await writeFile(root + "/" + id, art);
+  const real = randomUUID(),
+    decoy = randomUUID();
+  for (const key of [real, decoy]) await writeFile(root + "/" + key, art);
   const scene = {
     ...s,
     name: "Gate",
     id: "gate",
     map: id,
-    tokens: [],
+    tokens: [
+      {
+        id: "guard",
+        name: "Guard",
+        asset: real,
+        publicAsset: decoy,
+        alias: "Visitor",
+        owner: "dm",
+        size: 1,
+        x: 0,
+        y: 0,
+        locked: false,
+        angle: 0,
+      },
+    ],
     ink: [],
   } as Scene;
-  const assets = [id, other].map((id) => ({
+  const assets = [id, other, real, decoy].map((id) => ({
     id,
     name: "Map",
     owner: "dm",
-    map: true,
+    map: id !== real && id !== decoy,
     w: 100,
     h: 100,
   }));
@@ -151,7 +168,10 @@ test("standalone scene opens as a single fresh room with only its artwork", asyn
   assert.equal(rows.length, 1);
   const room = JSON.parse(rows[0]);
   assert.equal(room.active, "gate");
-  assert.equal(room.assets.length, 1);
+  assert.equal(room.assets.length, 3);
+  assert.equal(room.scenes[0].tokens[0].publicAsset, decoy);
+  for (const key of [real, decoy])
+    assert.deepEqual(await readFile(root + "/Transferred/" + key), art);
   assert.equal(room.scenes[0].map, id);
   assert.deepEqual(await readFile(root + "/Transferred/" + id), art);
   campaigns(root + "/Transferred", ".", "check");

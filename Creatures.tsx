@@ -201,7 +201,7 @@ export function Creatures({
   }
   const monsters = v.tracker.entries
     .filter((e) => !e.excluded && !e.stats?.party && e.stats?.cr)
-    .map((e) => e.stats!.cr!);
+    .map((e) => e.stats!);
   return (
     <section className="combat">
       <h3>Collection</h3>
@@ -346,8 +346,7 @@ export function Creatures({
                 levels.split(",").map(Number),
                 preview.map(
                   (p) =>
-                    v.collection?.find((c) => c.name === p.name)?.base.cr ||
-                    "—",
+                    v.collection?.find((c) => c.name === p.name)?.base || "—",
                 ),
                 v.legacy,
               )}
@@ -660,6 +659,7 @@ export function Creatures({
                   base: {
                     ...unit.base,
                     [k]: val === "" ? undefined : k === "cr" ? val : +val,
+                    ...(k === "cr" ? { xp: undefined } : {}),
                     ...(k === "hp" ? { maxHp: +val } : {}),
                   },
                 });

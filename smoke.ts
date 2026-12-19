@@ -987,9 +987,43 @@ try {
     (t: { name: string }) => t.name === "Watchman 1",
   );
   assert.ok(covert);
-  const mask = async (value: string) =>
-    sendAndCheck(owner, { type: "combat", op: "alias", id: covert.id, value });
-  await mask("Hooded figure");
+  const portraitReply = await dm.request.post(
+    url + "/api/upload/" + r.id + "/token",
+    {
+      multipart: {
+        file: { name: "Private filename.png", mimeType: "image/png", buffer },
+      },
+    },
+  );
+  assert.ok(portraitReply.ok());
+  const decoy = (await portraitReply.json()).id;
+  await denied(decoy);
+  await sendAndCheck(owner, {
+    type: "drop",
+    id: covert.id,
+    x: covert.x,
+    y: covert.y,
+  });
+  const disguise = {
+    type: "combat",
+    op: "alias",
+    id: covert.id,
+    value: "Hooded figure",
+  };
+  await sendAndCheck(wizard, { ...disguise, portrait: decoy }, true);
+  await sendAndCheck(owner, { ...disguise, portrait: map.id }, true);
+  await dm
+    .locator("aside .order button")
+    .filter({ hasText: "Watchman 1" })
+    .click();
+  await dm.getByLabel("Player-facing alias").fill(disguise.value);
+  assert.equal(
+    await dm.getByLabel("Player portrait", { exact: true }).inputValue(),
+    "unknown",
+  );
+  const disguiseSaved = nextView(wizard);
+  await dm.getByText("Set disguise", { exact: true }).click();
+  await disguiseSaved;
   const mystery = await sendAndCheck(owner, {
     type: "combat",
     op: "hide",
@@ -1004,7 +1038,53 @@ try {
   assert.ok(
     mystery.tracker.log.some((l: any) => l.label === "Hooded figure · Roll"),
   );
-  const revealed = await mask("");
+  assert.ok(!JSON.stringify(mystery).includes(covert.asset));
+  await denied(covert.asset);
+  const portraitOf = (page: typeof pl) =>
+    page.locator('.piece[title="Hooded figure"] img');
+  await portraitOf(pl).evaluate((img: HTMLImageElement) => img.decode());
+  assert.equal(await portraitOf(pl).getAttribute("src"), "/unknown.svg");
+  await dm.getByLabel("Player portrait", { exact: true }).selectOption(decoy);
+  const switched = nextView(wizard);
+  await dm.getByText("Update disguise", { exact: true }).click();
+  const disguised = await switched;
+  assert.ok(!JSON.stringify(disguised).includes("Private filename"));
+  assert.ok(!JSON.stringify(disguised).includes(covert.asset));
+  await pl.waitForFunction(
+    (id) =>
+      document
+        .querySelector<HTMLImageElement>('.piece[title="Hooded figure"] img')
+        ?.src.endsWith(id),
+    decoy,
+  );
+  assert.ok(
+    (
+      await dm.locator('.piece[title="Watchman 1"] img').getAttribute("src")
+    )?.endsWith(covert.asset),
+  );
+  assert.equal(
+    (await pl.request.get(url + "/api/image/" + r.id + "/" + decoy)).status(),
+    200,
+  );
+  for (const type of ["undo", "redo"]) {
+    const state = await sendAndCheck(owner, { type });
+    assert.equal(
+      state.scene.tokens.find((t: any) => t.id === covert.id).asset,
+      decoy,
+    );
+    await denied(covert.asset);
+  }
+  const disclose = nextView(wizard);
+  await dm.getByText("Reveal identity", { exact: true }).click();
+  const revealed = await disclose;
+  assert.equal(
+    revealed.scene.tokens.find((t) => t.id === covert.id)?.asset,
+    covert.asset,
+  );
+  await denied(decoy);
+  console.log(
+    "Anonymous and custom portraits, DM-only artwork, map undo and reveal passed",
+  );
   assert.ok(revealed.tracker.entries.some((e: any) => e.name === "Watchman 1"));
   await sendAndCheck(owner, { type: "combat", op: "hide", id: covert.id });
   const roundAction = (op: string, extra = {}) =>

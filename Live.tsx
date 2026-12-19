@@ -1,6 +1,6 @@
 import type { Aim } from "./Aim";
 import React from "react";
-import type { Token, View } from "./shared";
+import { dueReminders, type Token, type View } from "./shared";
 type Send = (type: string, data?: any) => void;
 export function Ribbon({
   recent,
@@ -128,12 +128,13 @@ export function Ribbon({
   );
 }
 export function Badges({ v, t }: { v: View; t: Token }) {
-  const a = v.tracker.entries.find((e) => e.id === t.id)?.stats;
+  const entry = v.tracker.entries.find((e) => e.id === t.id),
+    a = entry?.stats;
   if (!a) return null;
   const labels = [
     a.life !== "Active" && a.life,
     a.conditions,
-    a.reviewRound && v.tracker.round >= a.reviewRound && "Review",
+    dueReminders(entry, v.tracker.round).length > 0 && "Review",
   ]
     .filter(Boolean)
     .join(" · ");

@@ -18,11 +18,20 @@ export function formatEntries(data: any): string {
 export function creature(m: any) {
   const cr = String(m.cr?.cr ?? m.cr ?? "—"),
     dex = Number(m.dex ?? 10),
-    ac = m.ac?.[0]?.ac ?? m.ac?.[0],
+    armor = m.ac?.[0]?.ac ?? m.ac?.[0],
+    ac = Number.isFinite(armor) ? armor : undefined,
     hp = m.hp?.average;
   const mod = (n: number) => (n < 0 ? String(n) : "+" + n);
   const notes = [
     m.name + " · " + m.source + " · CR " + cr,
+    m.ac?.[0]?.special && "AC · " + formatEntries(m.ac[0].special),
+    m.hp?.special && "HP · " + formatEntries(m.hp.special),
+    m.legendaryGroup?.name &&
+      "Legendary group · " +
+        m.legendaryGroup.name +
+        " · " +
+        m.legendaryGroup.source,
+    m.languages?.length && "Languages · " + formatEntries(m.languages),
     ["str", "dex", "con", "int", "wis", "cha"]
       .map(
         (k) =>
@@ -89,6 +98,7 @@ export function creature(m: any) {
     maxHp: hp,
     notes,
     cr,
+    xp: Number.isInteger(m.cr?.xp) ? m.cr.xp : undefined,
     speed: m.speed?.walk?.number ?? m.speed?.walk,
     bonus:
       m.initiative?.initiative ??
@@ -123,9 +133,17 @@ export function creature(m: any) {
     environment: (m.environment || []).join(", "),
   };
 }
+function xpFor(c: string) {
+  const xp = [
+    10, 200, 450, 700, 1100, 1800, 2300, 2900, 3900, 5000, 5900, 7200, 8400,
+    10000, 11500, 13000, 15000, 18000, 20000, 22000, 25000, 33000, 41000, 50000,
+    62000, 75000, 90000, 105000, 120000, 135000, 155000,
+  ];
+  return { "1/8": 25, "1/4": 50, "1/2": 100 }[c] ?? xp[Number(c)] ?? 0;
+}
 export function difficulty(
   party: number[],
-  monsters: string[],
+  monsters: (string | Pick<Stats, "cr" | "xp">)[],
   legacy = false,
 ) {
   const low = [
@@ -140,16 +158,11 @@ export function difficulty(
     100, 200, 400, 500, 1100, 1400, 1700, 2100, 2600, 3100, 4100, 4700, 5400,
     6200, 7800, 9800, 11700, 14200, 17200, 22000,
   ];
-  const xp = [
-    10, 200, 450, 700, 1100, 1800, 2300, 2900, 3900, 5000, 5900, 7200, 8400,
-    10000, 11500, 13000, 15000, 18000, 20000, 22000, 25000, 33000, 41000, 50000,
-    62000, 75000, 90000, 105000, 120000, 135000, 155000,
-  ];
   const budget = (a: number[]) =>
     party.reduce((sum, n) => sum + (a[n - 1] || 0), 0);
   const total = monsters.reduce(
     (sum, c) =>
-      sum + ({ "1/8": 25, "1/4": 50, "1/2": 100 }[c] ?? xp[Number(c)] ?? 0),
+      sum + (typeof c === "string" ? xpFor(c) : (c.xp ?? xpFor(c.cr ?? "—"))),
     0,
   );
   if (legacy) {
@@ -235,6 +248,58 @@ const sections = [
   "environment",
   "ac",
 ];
+function modifySpells(record: any, op: any) {
+  if (
+    !Array.isArray(record.spellcasting) ||
+    record.spellcasting.length !== 1 ||
+    Object.keys(op).some(
+      (k) => !["mode", "will", "daily", "spells"].includes(k),
+    )
+  )
+    return false;
+  // Copy inherited lists before editing so sibling variants retain their own spells.
+  const casting = structuredClone(record.spellcasting[0]);
+  const edit = (rows: any[], changes: any[]) => {
+    if (!Array.isArray(rows) || !Array.isArray(changes)) return false;
+    for (const item of changes) {
+      if (op.mode === "addSpells") {
+        if (typeof item !== "string") return false;
+        if (!rows.includes(item)) rows.push(item);
+      } else {
+        const original = op.mode === "removeSpells" ? item : item.replace;
+        const index = rows.indexOf(original);
+        if (typeof original !== "string" || index === -1) return false;
+        if (op.mode === "removeSpells") rows.splice(index, 1);
+        else {
+          const values = Array.isArray(item.with) ? item.with : [item.with];
+          if (
+            !values.length ||
+            values.some((v: unknown) => typeof v !== "string")
+          )
+            return false;
+          rows.splice(index, 1, ...values);
+        }
+      }
+    }
+    return true;
+  };
+  if (op.will && !edit((casting.will ??= []), op.will)) return false;
+  for (const [key, changes] of Object.entries(op.daily ?? {})) {
+    if (!/^\d+e?$/.test(key)) return false;
+    casting.daily ??= {};
+    if (!edit((casting.daily[key] ??= []), changes as any[])) return false;
+  }
+  for (const [level, changes] of Object.entries<any>(op.spells ?? {})) {
+    if (!/^[0-9]$/.test(level)) return false;
+    const group = casting.spells?.[level];
+    if (!group) return false;
+    const add = op.mode === "addSpells";
+    if (add && Object.keys(changes).some((k) => k !== "spells")) return false;
+    if (!edit(group.spells, add ? changes.spells : changes)) return false;
+  }
+  record.spellcasting = [casting];
+  return true;
+}
 function modify(record: any, changes: Record<string, any>) {
   // Allow data operations only. Never compile expressions from imported files.
   const list = (v: any) => (Array.isArray(v) ? v : [v]);
@@ -244,6 +309,13 @@ function modify(record: any, changes: Record<string, any>) {
     for (const op of list(operations)) {
       if (key === "_" && op.mode === "setProp" && sections.includes(op.prop)) {
         record[op.prop] = op.value;
+        continue;
+      }
+      if (
+        key === "_" &&
+        ["addSpells", "removeSpells", "replaceSpells"].includes(op.mode)
+      ) {
+        if (!modifySpells(record, op)) return;
         continue;
       }
       if (key === "_" && op.mode === "addSkills") {
@@ -257,6 +329,18 @@ function modify(record: any, changes: Record<string, any>) {
               athletics: "str",
               arcana: "int",
               survival: "wis",
+              acrobatics: "dex",
+              "sleight of hand": "dex",
+              history: "int",
+              investigation: "int",
+              nature: "int",
+              religion: "int",
+              "animal handling": "wis",
+              insight: "wis",
+              medicine: "wis",
+              deception: "cha",
+              performance: "cha",
+              persuasion: "cha",
             } as Record<string, string>
           )[name];
           const rating = String(record.cr?.cr ?? record.cr);
@@ -293,6 +377,95 @@ function modify(record: any, changes: Record<string, any>) {
         record.senses = rows;
         continue;
       }
+      if (key === "_" && op.mode === "maxSize" && op.max === "L") {
+        if (!Array.isArray(record.size)) return;
+        record.size = [
+          ...new Set(
+            record.size.map((s: string) => (["H", "G"].includes(s) ? "L" : s)),
+          ),
+        ];
+        continue;
+      }
+      if (
+        key === "_" &&
+        op.mode === "scalarMultXp" &&
+        op.scalar === 0.5 &&
+        op.floor === true
+      ) {
+        const cr = String(record.cr?.cr ?? record.cr);
+        const xp = record.cr?.xp ?? xpFor(cr);
+        if (!Number.isFinite(xp) || xp <= 0) return;
+        record.cr = { cr, xp: Math.floor(xp / 2) };
+        continue;
+      }
+      if (
+        key === "hp" &&
+        op.mode === "scalarMultProp" &&
+        op.prop === "average" &&
+        op.scalar === 0.5 &&
+        op.floor === true
+      ) {
+        if (!Number.isFinite(record.hp?.average)) return;
+        record.hp = {
+          ...record.hp,
+          average: Math.floor(record.hp.average / 2),
+        };
+        continue;
+      }
+      if (
+        key === "hp" &&
+        op.mode === "prefixSuffixStringProp" &&
+        op.prop === "formula"
+      ) {
+        if (record.hp?.formula)
+          record.hp = {
+            ...record.hp,
+            formula:
+              String(op.prefix ?? "") +
+              record.hp.formula +
+              String(op.suffix ?? ""),
+          };
+        continue;
+      }
+      if (
+        (key === "save" || key === "skill") &&
+        op.mode === "scalarAddProp" &&
+        op.prop === "*" &&
+        op.scalar === -2
+      ) {
+        if (!record[key]) continue;
+        const bonuses = { ...record[key] };
+        for (const [name, n] of Object.entries(bonuses)) {
+          if (!/^[+-]?\d+$/.test(String(n))) return;
+          const v = Number(n) - 2;
+          bonuses[name] = (v >= 0 ? "+" : "") + v;
+        }
+        record[key] = bonuses;
+        continue;
+      }
+      if (
+        sections.includes(key) &&
+        ["scalarAddHit", "scalarAddDc"].includes(op.mode) &&
+        op.scalar === -2
+      ) {
+        const tag = op.mode === "scalarAddHit" ? "hit" : "dc";
+        const adjust = (value: any): any => {
+          if (typeof value === "string")
+            return value.replace(
+              /\{@(hit|dc) ([+-]?\d+)(?=[}|])/g,
+              (match, kind, n) =>
+                kind === tag ? "{@" + kind + " " + (Number(n) - 2) : match,
+            );
+          if (Array.isArray(value)) return value.map(adjust);
+          if (value && typeof value === "object")
+            return Object.fromEntries(
+              Object.entries(value).map(([k, v]) => [k, adjust(v)]),
+            );
+          return value;
+        };
+        if (record[key]) record[key] = adjust(record[key]);
+        continue;
+      }
       if (key !== "*" && !sections.includes(key)) return;
       if (op.mode === "replaceTxt") {
         const word =
@@ -300,22 +473,60 @@ function modify(record: any, changes: Record<string, any>) {
           op.replace.startsWith("(^| )") &&
           typeof op.with === "string" &&
           op.with.startsWith("$1");
-        const search = word ? op.replace.slice(5) : op.replace;
-        const replacement = word ? op.with.slice(2) : op.with;
+        const boundary =
+          typeof op.replace === "string" && op.replace.startsWith("\\b");
+        const end = boundary && op.replace.endsWith("\\b");
+        const search = boundary
+          ? op.replace.slice(2, end ? -2 : undefined)
+          : word
+            ? op.replace.slice(5)
+            : op.replace;
+        // Match only the fixed patterns used by the shadow dragon template.
+        // Never run an arbitrary pattern or replacement expression from a book.
+        const breath =
+          key === "action" &&
+          op.replace ===
+            "^(The dragon exhales .* damage on a failed save, or half as much damage on a successful one\\.$)" &&
+          typeof op.with === "string" &&
+          op.with.startsWith("$1");
+        const element =
+          key === "action" &&
+          [
+            "(Acid|Cold|Fire|Lightning|Poison) Breath",
+            "(acid|cold|fire|lightning|poison)",
+            "(Acid|Cold|Fire|Lightning|Poison)",
+          ].includes(op.replace);
+        const namesOnly =
+          Array.isArray(op.props) &&
+          op.props.length === 1 &&
+          op.props[0] === "name";
+        const replacement = word || breath ? op.with.slice(2) : op.with;
         if (
           typeof op.replace !== "string" ||
           !search ||
           typeof op.with !== "string" ||
           !["i", "g", "gi", "ig", ""].includes(op.flags || "") ||
-          /[.*+?^$(){}|[\]\\]/.test(search) ||
-          op.props ||
+          (!element && !breath && /[.*+?^$(){}|[\]\\]/.test(search)) ||
+          (op.props && !namesOnly) ||
           replacement.includes("$")
         )
           return;
-        const find = new RegExp(
-          word ? "(^| )" + search : search,
-          op.flags?.includes("i") ? "gi" : "g",
-        );
+        const find = breath
+          ? /^(The dragon exhales .* damage on a failed save, or half as much damage on a successful one\.$)/
+          : element
+            ? op.replace.endsWith(" Breath")
+              ? /(Acid|Cold|Fire|Lightning|Poison) Breath/g
+              : op.replace.startsWith("(acid")
+                ? /(acid|cold|fire|lightning|poison)/g
+                : /(Acid|Cold|Fire|Lightning|Poison)/g
+            : new RegExp(
+                boundary
+                  ? "\\b" + search + (end ? "\\b" : "")
+                  : word
+                    ? "(^| )" + search
+                    : search,
+                op.flags?.includes("i") ? "gi" : "g",
+              );
         function text(v: any): any {
           if (typeof v === "string") {
             budget -= v.length;
@@ -323,7 +534,7 @@ function modify(record: any, changes: Record<string, any>) {
             return v.replace(find, (_, prefix) => {
               budget -= op.with.length;
               if (budget < 0) throw Error("Variant too large");
-              return word ? prefix + replacement : replacement;
+              return word || breath ? prefix + replacement : replacement;
             });
           }
           if (Array.isArray(v)) return v.map(text);
@@ -331,13 +542,18 @@ function modify(record: any, changes: Record<string, any>) {
             return Object.fromEntries(
               Object.entries(v).map(([field, x]) => [
                 field,
-                [
-                  "entries",
-                  "entry",
-                  "items",
-                  "headerEntries",
-                  "footerEntries",
-                ].includes(field)
+                (
+                  namesOnly
+                    ? field === "name"
+                    : (element && field === "name") ||
+                      [
+                        "entries",
+                        "entry",
+                        "items",
+                        "headerEntries",
+                        "footerEntries",
+                      ].includes(field)
+                )
                   ? text(x)
                   : x,
               ]),
@@ -438,8 +654,16 @@ export function catalog(
     if (!c) return m;
 
     const key = c.source + "/" + c.name;
-    if (!byName.has(key)) throw Error("Missing base " + key);
-    const parent = resolve(byName.get(key), depth + 1);
+    const parentRecord =
+      byName.get(key) ??
+      monsters.find(
+        (row) =>
+          row?.source === c.source &&
+          typeof row.name === "string" &&
+          row.name.toLowerCase() === String(c.name).toLowerCase(),
+      );
+    if (!parentRecord) throw Error("Missing base " + key);
+    const parent = resolve(parentRecord, depth + 1);
     const record = { ...parent, ...m, _copy: undefined };
     if (c._mod && !modify(record, c._mod))
       throw Error("Unsupported changes to " + Object.keys(c._mod).join(", "));
@@ -453,7 +677,7 @@ export function catalog(
           "Missing or unsupported template " + ref.source + "/" + ref.name,
         );
       for (const [field, value] of Object.entries(rule._root || {})) {
-        if (!["type", "size", "speed"].includes(field))
+        if (!["type", "size", "speed", "int", "legendaryGroup"].includes(field))
           throw Error("Unsupported template field " + field);
         if (!Object.hasOwn(m, field)) record[field] = value;
       }

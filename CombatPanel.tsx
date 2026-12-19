@@ -5,6 +5,10 @@ import { Inventory } from "./Tools";
 import { shapes, action, formulas, followUps, type Aim } from "./Aim";
 import React, { useState } from "react";
 import {
+  dueReminders,
+  imageUrl,
+  unknownPortrait,
+  type Token,
   ranges,
   rangeKeys,
   conditionChoices,
@@ -13,6 +17,86 @@ import {
 } from "./shared";
 import type { Stats } from "./combat";
 type Send = (type: string, data?: any) => void;
+function Disguise({
+  room,
+  v,
+  token,
+  apply,
+}: {
+  room: string;
+  v: View;
+  token: Token;
+  apply: (value: string, portrait: string) => void;
+}) {
+  const [portrait, choose] = useState(
+    token.publicAsset ?? (token.alias ? "" : unknownPortrait),
+  );
+  const assets = v.assets.filter((a) => !a.map && a.owner === "dm");
+  return (
+    <form
+      className="aliasEditor"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const alias = String(
+          new FormData(e.currentTarget).get("alias") || "",
+        ).trim();
+        if (alias) apply(alias, portrait);
+      }}
+    >
+      <label>
+        Player-facing alias
+        <input
+          maxLength={64}
+          required
+          name="alias"
+          placeholder="Hooded figure"
+          defaultValue={token.alias}
+        />
+      </label>
+      <div className="portraitPair">
+        <img src={imageUrl(room, token.asset)} alt="DM portrait" />
+        <label>
+          Player portrait
+          <select
+            aria-label="Player portrait"
+            value={portrait}
+            onChange={(e) => choose(e.target.value)}
+          >
+            <option value={unknownPortrait}>Unknown figure</option>
+            <option value="">Show current artwork</option>
+            {assets.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.folder ? a.folder + " / " : ""}
+                {a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <img
+          src={imageUrl(room, portrait || token.asset)}
+          alt="Player portrait preview"
+        />
+      </div>
+      <small>
+        DM on the left · Player preview on the right.{" "}
+        {portrait && portrait !== token.asset
+          ? "Set before revealing the token."
+          : "This shows the real artwork."}
+      </small>
+      <div className="cluster">
+        <button type="submit">
+          {token.alias ? "Update disguise" : "Set disguise"}
+        </button>
+        {token.alias && (
+          <button type="button" onClick={() => apply("", "")}>
+            Reveal identity
+          </button>
+        )}
+      </div>
+      {token.alias && <small>Current alias · {token.alias}</small>}
+    </form>
+  );
+}
 function NumberField({
   label,
   value,
@@ -170,13 +254,24 @@ export function CombatPanel({
           {!canEdit && (
             <p>Stat editing is off. Ask the DM to make the change.</p>
           )}
-          {entries
-            .filter((e) => e.stats?.reviewRound && e.stats.reviewRound <= round)
-            .map((e) => (
-              <button key={e.id} onClick={() => editStatus(e.id)}>
-                Review conditions · {e.name}
-              </button>
-            ))}
+          {entries.flatMap((e) =>
+            dueReminders(e, round).map((r) => (
+              <div key={r.key} className="cluster">
+                <button onClick={() => editStatus(e.id)}>
+                  Review {r.label} · {e.name}
+                </button>
+                {canEdit && r.key !== e.id && (
+                  <button
+                    onClick={() =>
+                      act("effectReminder", { id: e.id, key: r.key })
+                    }
+                  >
+                    Done
+                  </button>
+                )}
+              </div>
+            )),
+          )}
           <div className="reviewList">
             {v.tracker.reviews?.map((item) => {
               const subject = entries.find((e) => e.id === item.token);
@@ -383,15 +478,22 @@ export function CombatPanel({
               {active === e.id ? "▶ " : ""}
               {e.excluded ? "–" : (e.initiative ?? "?")}
             </b>
+            <img
+              className="orderPortrait"
+              alt=""
+              src={imageUrl(
+                room,
+                v.scene.tokens.find((t) => t.id === e.id)?.asset ??
+                  unknownPortrait,
+              )}
+            />
             <span>
               {e.name}
               {e.hidden ? " · hidden" : ""}
               {e.stats?.life &&
                 e.stats.life !== "Active" &&
                 " · " + e.stats.life}
-              {e.stats?.reviewRound != null &&
-                round >= e.stats.reviewRound &&
-                " · Review"}
+              {dueReminders(e, round).length > 0 && " · Review"}
             </span>
             <small>{e.stats?.hp != null ? e.stats.hp + " HP" : ""}</small>
           </button>
@@ -404,44 +506,13 @@ export function CombatPanel({
             {entry.form && " · " + entry.form}
           </h3>
           {v.dm && token?.owner === "dm" && !sheet && (
-            <form
-              className="aliasEditor"
-              key={token.alias || ""}
-              onSubmit={(e) => {
-                e.preventDefault();
-                const value = String(
-                  new FormData(e.currentTarget).get("alias") || "",
-                ).trim();
-                if (value) act("alias", { value });
-              }}
-            >
-              <label>
-                Player-facing alias
-                <input
-                  maxLength={64}
-                  name="alias"
-                  placeholder="Hooded figure"
-                  defaultValue={token.alias}
-                />
-              </label>
-              <div className="cluster">
-                <button type="submit">
-                  {token.alias ? "Change alias" : "Set alias"}
-                </button>
-                {token.alias && (
-                  <button
-                    type="button"
-                    onClick={() => act("alias", { value: "" })}
-                  >
-                    Reveal name
-                  </button>
-                )}
-              </div>
-              <small>
-                {token.alias ? "Players see " + token.alias + ". " : ""}Set
-                before revealing the token. Artwork stays visible.
-              </small>
-            </form>
+            <Disguise
+              key={JSON.stringify([token.alias, token.publicAsset])}
+              room={room}
+              v={v}
+              token={token}
+              apply={(value, portrait) => act("alias", { value, portrait })}
+            />
           )}
           <details className="visionSettings">
             <summary>Light and senses</summary>
@@ -764,6 +835,66 @@ export function CombatPanel({
             <p>
               Round reminders persist until cleared. Edit conditions by hand.
             </p>
+            <h4>Separate effect reminders</h4>
+            <small>
+              Shared with the DM and controller. A reminder never ends an
+              effect.
+            </small>
+            {canEdit && (
+              <form
+                className="effectReminder"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = new FormData(e.currentTarget);
+                  const label = String(data.get("label") || "").trim();
+                  if (label) {
+                    act("effectReminder", {
+                      label,
+                      round: Number(data.get("round")),
+                    });
+                    e.currentTarget.reset();
+                  }
+                }}
+              >
+                <label>
+                  Effect
+                  <input
+                    aria-label="Effect name"
+                    name="label"
+                    required
+                    maxLength={64}
+                    placeholder="Bless"
+                  />
+                </label>
+                <label>
+                  Round
+                  <input
+                    aria-label="Effect round"
+                    name="round"
+                    type="number"
+                    min={1}
+                    max={9999}
+                    required
+                    defaultValue={round + 1}
+                  />
+                </label>
+                <button disabled={(entry.reminders?.length ?? 0) >= 12}>
+                  Add reminder
+                </button>
+              </form>
+            )}
+            {entry.reminders?.map((r) => (
+              <div key={r.key} className="cluster">
+                <span>
+                  Round {r.round} · {r.label}
+                </span>
+                {canEdit && (
+                  <button onClick={() => act("effectReminder", { key: r.key })}>
+                    Clear
+                  </button>
+                )}
+              </div>
+            ))}
             <h4>Concentration</h4>
             <p>
               Constitution save against 10 or half the damage rounded down,
@@ -777,11 +908,11 @@ export function CombatPanel({
                 : "Each level gives −2 to D20 Tests and −5 ft to speed. Level 6 means death."}
             </p>
           </details>
-          {a.reviewRound != null && round >= a.reviewRound && (
-            <p className="reviewDue" role="status">
-              Review {entry.name}’s conditions · round {a.reviewRound}
+          {dueReminders(entry, round).map((r) => (
+            <p key={r.key} className="reviewDue" role="status">
+              Review {entry.name}’s {r.label} · round {r.round}
             </p>
-          )}
+          ))}
           {v.dm && (
             <div className="cluster">
               <button onClick={() => field("party", !a.party)}>

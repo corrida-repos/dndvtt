@@ -40,6 +40,7 @@ const fields = z
     success: z.number().int().min(0).max(3),
     failure: z.number().int().min(0).max(3),
     cr: z.string().max(10),
+    xp: z.number().int().min(0).max(1000000),
     notes: z.string().max(12000),
     party: z.boolean(),
   })
@@ -57,7 +58,9 @@ export const template = z.object({
 });
 export type Template = z.infer<typeof template>;
 export type Stats = z.infer<typeof fields>;
+type EffectReminder = { key: string; label: string; round: number };
 export type Unit = {
+  reminders?: EffectReminder[];
   beyondAt?: number;
   manual: Stats;
   initiative?: number;
@@ -121,6 +124,7 @@ export type Battle = {
   log: Roll[];
 };
 export type Entry = {
+  reminders?: EffectReminder[];
   id: string;
   name: string;
   initiative?: number;
@@ -235,6 +239,7 @@ function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
         initiative: a?.initiative,
         stats,
         hidden: a?.hidden,
+        reminders: a?.reminders,
         form: a?.form?.name,
         characterId: c?.id,
         playerForm: a?.playerForm,
@@ -441,6 +446,27 @@ export function combat(
       }
     return;
   }
+  if (d.op === "effectReminder") {
+    requireAccess(authorized && t && (u.dm || !b.units[t.id]?.excluded));
+    const actor = unit(t.id);
+    const list = actor.reminders ?? [];
+    if (d.key !== undefined) {
+      const key = z.string().uuid().parse(d.key);
+      requireAccess(list.some((r) => r.key === key));
+      actor.reminders = list.filter((r) => r.key !== key);
+    } else {
+      const label = z.string().trim().min(1).max(64).parse(d.label);
+      const round = z.number().int().min(1).max(9999).parse(d.round);
+      requireAccess(
+        list.length < 12 &&
+          !list.some((r) => r.label === label && r.round === round),
+      );
+      actor.reminders = [...list, { key: randomUUID(), label, round }].sort(
+        (a, b) => a.round - b.round,
+      );
+    }
+    return;
+  }
   if (d.op === "requestReview") {
     requireAccess(
       t &&
@@ -554,7 +580,8 @@ export function combat(
       .enum(Object.keys(fields.shape) as [string, ...string[]])
       .parse(d.key);
     requireAccess(
-      u.dm || !["tie", "party", ...rangeKeys, "tools", "journal"].includes(k),
+      u.dm ||
+        !["xp", "tie", "party", ...rangeKeys, "tools", "journal"].includes(k),
     );
     const old = all.find((e) => e.id === t.id)?.stats;
     if (d.value === null) delete unit(t.id).manual[k as keyof Stats];
@@ -591,8 +618,13 @@ export function combat(
           t && t.owner === "dm" && !chars.some((c) => c.asset === t.asset),
         );
         const alias = z.string().trim().max(64).parse(d.value);
-        if (alias) t.alias = alias;
-        else delete t.alias;
+        if (alias) {
+          t.alias = alias;
+          if (d.portrait !== undefined) t.publicAsset = d.portrait || undefined;
+        } else {
+          delete t.alias;
+          delete t.publicAsset;
+        }
         break;
       }
       case "track":

@@ -48,6 +48,8 @@ import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
+  playerToken,
+  unknownPortrait,
   druidLevel,
   abilities,
   type Character,
@@ -905,6 +907,13 @@ function sharedForms(r: Room, s: Scene, t: Token, id: string) {
       return { asset, name, base: stats, size, kind, fly, swim };
     });
 }
+function displayToken(s: Scene, t: Token, dm: boolean) {
+  const form = s.battle?.units[t.id]?.form;
+  const active = form?.asset
+    ? { ...t, asset: form.asset, name: t.name + " · " + form.name }
+    : t;
+  return dm ? active : playerToken(active);
+}
 app.get("/api/image/:id/:asset", async (req, reply) => {
   reply.type("image/webp");
   const { u, r } = access(req),
@@ -919,7 +928,7 @@ app.get("/api/image/:id/:asset", async (req, reply) => {
           (a.owner === u.id ||
             s.tokens.some(
               (t) =>
-                ((s.battle?.units[t.id]?.form?.asset || t.asset) === a.id ||
+                (displayToken(s, t, false).asset === a.id ||
                   sharedForms(r, s, t, u.id).some((f) => f.asset === a.id)) &&
                 available(illuminated(s, u.id), t),
             )))),
@@ -1075,14 +1084,7 @@ function broadcast(id: string) {
       cells = new Set(s.cells);
     const tokens = (
       u.dm ? s.tokens : s.tokens.filter((t) => available(s, t, cells))
-    ).map((t) => {
-      const form = s.battle?.units[t.id]?.form;
-      if (!u.dm && t.alias)
-        return { ...t, name: t.alias, asset: form?.asset || t.asset };
-      return form?.asset
-        ? { ...t, asset: form.asset, name: t.name + " · " + form.name }
-        : t;
-    });
+    ).map((t) => displayToken(s, t, u.dm));
     const assets = u.dm
       ? [
           ...new Map(
@@ -1297,7 +1299,11 @@ io.on("connection", (sock) => {
         if (["draw", "erase"].includes(d.type)) check(rules.draw !== false);
         if (["drag", "drop"].includes(d.type) || d.op === "rewind")
           check(rules.move !== false);
-        if (d.op === "field" || d.op === "reviewed")
+        if (
+          d.op === "field" ||
+          d.op === "reviewed" ||
+          d.op === "effectReminder"
+        )
           check(rules.stats !== false);
         if (d.op === "endTurn") check(rules.endTurn !== false);
       }
@@ -1397,7 +1403,25 @@ io.on("connection", (sock) => {
           (e) => e.key !== d.key || (!dm && e.owner !== u.id),
         );
       } else if (d.type === "combat") {
+        if (d.op === "alias" && d.portrait !== undefined) {
+          check(dm);
+          if (d.portrait !== "" && d.portrait !== unknownPortrait) {
+            const art = get(d.portrait, false);
+            check(art.owner === "dm", "Choose a DM portrait");
+          }
+        }
         combat(s, r.characters || [], u, d, r.legacy);
+        if (d.op === "alias") {
+          // Map undo must never revert an identity change or disclose hidden art.
+          const token = s.tokens.find((t) => t.id === d.id)!;
+          for (const snapshot of [...stack.undo, ...stack.redo]) {
+            const previous = snapshot.tokens.find((t) => t.id === token.id);
+            if (previous) {
+              previous.alias = token.alias;
+              previous.publicAsset = token.publicAsset;
+            }
+          }
+        }
       } else if (d.type === "undo" || d.type === "redo") {
         check(dm);
         const undo = d.type === "undo";

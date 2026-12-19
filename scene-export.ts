@@ -39,7 +39,10 @@ export function archiveScene(
   const used = new Set(
     [
       scene.map,
-      ...scene.tokens.map((t) => t.asset),
+      ...scene.tokens.flatMap((t) => [
+        t.asset,
+        t.publicAsset === "unknown" ? undefined : t.publicAsset,
+      ]),
       ...(scene.stage?.map((i) => i.asset) || []),
       ...Object.values(scene.battle?.units || {}).map((u) => u.form?.asset),
     ].filter(Boolean),

@@ -45,6 +45,9 @@ import {
   ClipboardPaste,
 } from "lucide-react";
 import {
+  dueReminders,
+  playerToken,
+  imageUrl,
   conditionChoices,
   type Point,
   type View,
@@ -639,7 +642,7 @@ function Board({
     }
   }
   const scale = cam.z * g.size,
-    img = (id: string) => "/api/image/" + room + "/" + id;
+    img = (id: string) => imageUrl(room, id);
   const live = v.active === s.id,
     edit = (change: Partial<Token>) => send("edit", { ...t, ...change });
   const distance =
@@ -669,8 +672,12 @@ function Board({
     menuAt(null);
   }
   const [reviewOpen, setReviewOpen] = useState(false);
-  const due = v.tracker.entries.filter(
-    (e) => e.stats?.reviewRound && e.stats.reviewRound <= v.tracker.round,
+  const due = v.tracker.entries.flatMap((e) =>
+    dueReminders(e, v.tracker.round).map((r) => ({
+      name: e.name,
+      id: r.key,
+      label: r.label,
+    })),
   );
   const pending = (v.tracker.reviews?.length || 0) + due.length;
   const latest = v.tracker.reviews?.[0];
@@ -686,7 +693,8 @@ function Board({
       ...(v.tracker.reviews ?? []).map((r) => r.key),
     ]);
     if (!pending) setNotice("");
-    else if (freshDue) setNotice("Review conditions · " + freshDue.name);
+    else if (freshDue)
+      setNotice("Review " + freshDue.label + " · " + freshDue.name);
     else if (freshRoll)
       setNotice(
         (latest.direct ? "Update · " : "Check roll · ") +
@@ -2172,7 +2180,7 @@ export default function Table({ room }: { room: string }) {
                               (e) => e.id === t.id && e.hidden,
                             ),
                         )
-                    ).map((t) => (t.alias ? { ...t, name: t.alias } : t)),
+                    ).map(playerToken),
                   },
                 }
               : v

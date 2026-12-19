@@ -1003,3 +1003,187 @@ test("book references preserve source, hazard effects and ship station rolls", (
   assert.match(rows[3].text, /Trigger Pressure/);
   assert.equal(references({ trap: [null] }).length, 0);
 });
+import { dueReminders, playerToken } from "./shared.ts";
+test("independent effect reminders are private, persistent and never change stats", () => {
+  const s = scene();
+  const other = { ...pc, id: "guest" };
+  const add = (label: string, round: number) => ({
+    op: "effectReminder",
+    id: "pc",
+    label,
+    round,
+  });
+  combat(s, [], dm, {
+    op: "field",
+    id: "pc",
+    key: "conditions",
+    value: "Poisoned, Prone",
+  });
+  const original = structuredClone(s.battle!.units.pc.manual);
+  combat(s, [], pc, add("Poison save", 4));
+  combat(s, [], dm, add("Stand up", 2));
+  const state = (user = pc) =>
+    tracker(s, [], s.tokens, user).entries.find((e) => e.id === "pc")!;
+  const due = (round: number) =>
+    dueReminders(state(), round).map((r) => r.label);
+  assert.deepEqual(due(1), []);
+  assert.deepEqual(due(2), ["Stand up"]);
+  assert.deepEqual(due(4), ["Stand up", "Poison save"]);
+  assert.equal(state(other).reminders, undefined);
+  assert.throws(() => combat(s, [], other, add("secret", 1)));
+  assert.throws(() => combat(s, [], pc, add("Stand up", 2)));
+  assert.throws(() => combat(s, [], pc, add("Bad", -1)));
+  const clear = {
+    op: "effectReminder",
+    key: state(dm).reminders![0].key,
+    id: "pc",
+  };
+  assert.throws(() => combat(s, [], other, clear));
+  combat(s, [], pc, clear);
+  assert.deepEqual(due(4), ["Poison save"]);
+  assert.deepEqual(s.battle!.units.pc.manual, original);
+});
+test("disguises never include private artwork in player tokens and reveal restores the active form", () => {
+  const s = scene(),
+    t = s.tokens[0];
+  combat(s, [], dm, {
+    op: "alias",
+    id: t.id,
+    value: "Visitor",
+    portrait: "unknown",
+  });
+  const active = { ...t, asset: "private-art", name: "Dragon" };
+  const view = playerToken(active);
+  assert.equal(view.name, "Visitor");
+  assert.equal(view.asset, "unknown");
+  assert.equal(view.publicAsset, undefined);
+  assert.ok(!JSON.stringify(view).includes("private-art"));
+  combat(s, [], dm, { op: "alias", id: t.id, value: "" });
+  assert.equal(t.publicAsset, undefined);
+  assert.equal(playerToken({ ...t, asset: active.asset }).asset, "private-art");
+});
+test("variable AC and HP remain manual and inherited spell changes are isolated", () => {
+  const parent = {
+    name: "Spirit",
+    source: "DEMO",
+    dex: 14,
+    ac: [{ special: "11 + spell level" }],
+    hp: { special: "Five per level" },
+    spellcasting: [
+      {
+        name: "Spells",
+        daily: { "1e": ["{@spell sleep}"] },
+        spells: { "2": { spells: ["{@spell darkness}"] } },
+      },
+    ],
+  };
+  const variant = (name: string, mode: string, op: any) => ({
+    name,
+    source: "DEMO",
+    _copy: {
+      name: parent.name,
+      source: parent.source,
+      _mod: { _: { mode, ...op } },
+    },
+  });
+  const errors: string[] = [];
+  const rows = catalog(
+    [
+      parent,
+      variant("New", "replaceSpells", {
+        spells: {
+          2: [{ replace: "{@spell darkness}", with: "{@spell blur}" }],
+        },
+      }),
+      variant("Extra", "addSpells", { will: ["{@spell light}"] }),
+      variant("Removed", "removeSpells", {
+        daily: { "1e": ["{@spell sleep}"] },
+      }),
+      variant("Malformed", "replaceSpells", {
+        daily: { "1e": [{ replace: "missing", with: "other" }] },
+      }),
+    ],
+    [],
+    errors,
+  );
+  assert.equal(rows.length, 4);
+  assert.equal(errors.length, 1);
+  const byName = (name: string) =>
+    rows.find((r) => r.name === name)!.base.notes!;
+  assert.match(byName("Spirit"), /AC · 11 \+ spell level/);
+  assert.match(byName("Spirit"), /HP · Five per level/);
+  assert.equal(rows[0].base.ac, undefined);
+  assert.equal(rows[0].base.hp, undefined);
+  assert.match(byName("New"), /blur/);
+  assert.doesNotMatch(byName("New"), /darkness/);
+  assert.match(byName("Extra"), /light/);
+  assert.match(byName("Extra"), /darkness/);
+  assert.doesNotMatch(byName("Removed"), /sleep/);
+  assert.match(byName("Spirit"), /sleep/);
+  assert.deepEqual(parent.spellcasting[0].spells[2].spells, [
+    "{@spell darkness}",
+  ]);
+});
+test("variant imports preserve the source while scaling saved combat values and XP", () => {
+  const base = {
+    name: "Hound",
+    source: "DEMO",
+    dex: 14,
+    size: ["H"],
+    cr: "1/2",
+    hp: { average: 21 },
+    skill: { perception: "+3" },
+    action: [
+      {
+        name: "Bite",
+        entries: ["The hound bites. {@hit 5} to hit, {@dc 13} save."],
+      },
+    ],
+  };
+  const rules = {
+    name: "Reduced",
+    source: "DEMO",
+    apply: {
+      _mod: {
+        _: [
+          { mode: "maxSize", max: "L" },
+          { mode: "scalarMultXp", scalar: 0.5, floor: true },
+        ],
+        hp: {
+          mode: "scalarMultProp",
+          scalar: 0.5,
+          prop: "average",
+          floor: true,
+        },
+        skill: { mode: "scalarAddProp", prop: "*", scalar: -2 },
+        action: [
+          { mode: "scalarAddHit", scalar: -2 },
+          { mode: "scalarAddDc", scalar: -2 },
+        ],
+      },
+    },
+  };
+  const child = {
+    name: "Pup",
+    source: "DEMO",
+    _copy: {
+      name: "hound",
+      source: "DEMO",
+      _templates: [{ name: "Reduced", source: "DEMO" }],
+      _mod: {
+        "*": { mode: "replaceTxt", replace: "\\bhound\\b", with: "pup" },
+      },
+    },
+  };
+  const rows = catalog([base, child], [rules]);
+  const pup = rows.find((r) => r.name === "Pup")!;
+  assert.equal(pup.base.hp, 10);
+  assert.equal(pup.size, 2);
+  assert.equal(pup.base.xp, 50);
+  assert.match(difficulty([1], [pup.base]), /^50 XP/);
+  assert.match(pup.base.notes!, /The pup bites. \[1d20\+3\] to hit, 11 save/);
+  assert.match(pup.base.notes!, /perception \[1d20\+1\]/);
+  assert.equal(base.hp.average, 21);
+  assert.equal(base.skill.perception, "+3");
+  assert.ok(base.action[0].entries[0].includes("{@hit 5}"));
+});
