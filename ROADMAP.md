@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.8.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.8.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.9.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.9.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## 1. Real-world multiplayer testing
 
@@ -85,6 +85,10 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 
 ## Development evidence
+
+The [v0.9.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50431024163) passed the Windows upgrade from v0.8.0, recovery and unpacked extension tests. All 56 unit and host tests, the synthetic campaign and the multiplayer suite passed. Tests check anonymous and custom portraits, denial of original image requests, map undo and redo, explicit reveal, both images in a private scene export, and independent round reminders that leave conditions unchanged.
+
+The multi-book audit read 4,692 records across 115 books. Of those, 4,685 passed the saved-unit schema. Five WDH entries and two WoW forms lacked usable Dexterity data and were skipped. The importer keeps variable HP and armor formulas in notes and handles additional inherited spells, skills, text changes and reduced-threat templates. Schema validation does not establish exact rules parity. Compare named variant actions and special abilities with their source text.
 
 The [v0.8.0 Windows and extension checks](https://github.com/corrida-repos/dndvtt/actions/runs/50386589271) passed, including upgrade from v0.7.0 and recovery. All 52 unit and host tests, the synthetic campaign and the multiplayer suite passed. Browser checks cover private mob saves, loading a local trap, sending a resource review to the affected player, a simulated ship catalog download, station orders, officer names, chase roles and formation notes. The controller received the request without the private roll.
 
