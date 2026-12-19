@@ -29,6 +29,8 @@ These checks can wait until the equipment or players are available. Work on the 
 - [ ] **Full party and large encounters.** Check the Party overview and group controls on a small laptop. Import a group over occupied squares. Check the gray and gold markers, try moving the preview to clear space, then test a deliberate stack and undo. Check which actions, station orders or attack descriptions the table needs to share.
 - [ ] **Creature names.** Place three copies of a saved creature, name the middle one by hand and add another copy. Check that the new piece gets D and the custom name stays on the map and turn tracker. Export the encounter, import it into an empty scene with the same collection and verify the custom name again.
 - [ ] **Attack follow-ups.** Give a saved creature two attacks with the same bonus but different damage dice. Put one damage roll on a new line starting with **Hit:**. Roll each attack from the card. Verify that only its own damage and critical choices appear, the chosen audience is respected and HP stays unchanged.
+- [ ] **Beyond skills.** Compare a proficient skill, expertise and a negative modifier on the signed-in sheet with the dice Waystone offers. Verify a roll leaves the sheet unchanged.
+- [ ] **DM references.** On the smallest DM laptop, expand a ship or trap table with long descriptions. Check the headers, rows and dice buttons remain readable and usable. Review a legendary action with a printed cost and confirm the DM tracks spending manually.
 
 ## Record a result
 

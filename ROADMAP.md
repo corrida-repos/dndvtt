@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.12.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.12.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.13.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.13.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## Live verification
 
@@ -41,10 +41,10 @@ Compared Waystone with the [Butler feature list F1–F16](https://github.com/cor
 
 ### Additional play guide differences
 
-- **Action menu and targeting.** All seven local template shapes passed on a layered map. Repeat with pinned actions during live play. The searchable reference covers common actions, optional maneuvers, legendary timing and martial house rules with costs and checks. Check individual legendary costs on complex stat blocks and more Beyond skill formats. Preserve the unobstructed map preview.
+- **Action menu and targeting.** All seven local template shapes passed on a layered map. Repeat with pinned actions during live play. The searchable reference covers common actions, optional maneuvers, legendary timing and martial house rules with costs and checks. The source audit retained 424 legendary action names with printed costs. Compare skill formats against live Beyond sheets. Preserve the unobstructed map preview.
 - **Lighting.** Tests cover bright and dim radii, darkvision, blindsight, truesight, Devil’s Sight, private outlines, walls, windows and manual fog. Tremorsense shows distance only. The five-viewer benchmark records host calculation time. Check rendering on a large map and compare the DM preview against each physical player device.
 - **Forms.** The DM can share individual saved forms with a token controller. Mobile browser tests cover preview, application, restoration and revocation. Check the advisory 2014 and 2024 guide against live multiclass sheets, including Moon druids. Keep temporary HP, uses, size and reversion manual. Check the need for sharing individual attack descriptions without exposing private notes.
-- **DM tools.** Private trackers cover traps, objects, treasure, vehicles, morale, mobs, chases, ships, aerial encounters and formations. The 5etools reference covers traps, hazards, objects, vehicles and upgrades. Nested tables use labeled columns and row-specific rolls. Check unusual book formats and tables with wide descriptions. Check whether groups need separate damage and orders for multiple stations on one ship. Chase roles, officer names, commanders and formation rosters are manual. Test the handoff from private rolls to status requests during a full round. Keep adjudication with the table.
+- **DM tools.** Private trackers cover traps, objects, treasure, vehicles, morale, mobs, chases, ships, aerial encounters and formations. The 5etools reference covers traps, hazards, objects, vehicles and upgrades. Nested tables use labeled columns and row-specific rolls. The reference audit checked 225 records and 136 rows. Check wide tables on the DM laptop. Check whether groups need separate damage and orders for multiple stations on one ship. Chase roles, officer names, commanders and formation rosters are manual. Test the handoff from private rolls to status requests during a full round. Keep adjudication with the table.
 - **Encounter preparation.** Browser tests confirm that missing names block placement, hidden creatures stay out of guest data, and exported names and coordinates match the import. Switching to another live scene and back preserves the active unit and round. Duplicate names now block ambiguous placement. Invalid imports clear the old preview. Encounter previews check the full token footprint and can move a group inside the map while keeping its spacing. The DM preview flags internal overlaps separately from existing tokens, offers a nearby clear position when available and allows deliberate stacking.
 
 ### Repeatable audit
@@ -90,7 +90,9 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 
 ## Development evidence
 
-The expanded source audit checked 115 files, 18,258 entries, 15,394 formulas, 5,281 attack rows and 630 defense and spell usage details. It found no missing labels, rejected formulas or missing follow-up choices under the checks in [audit-actions.ts](audit-actions.ts). This measures directly defined source entries. Resolved variants have their own schema audit. The roll buttons leave all outcomes manual.
+The [v0.13.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50469532431) passed Windows upgrade and recovery from v0.12.0 and unpacked extension tests. Local verification passed 63 unit and host tests, the synthetic campaign and the multiplayer suite. The collection test imported 199 units into a room that already held one, rejected a duplicate pair and a 201st unit, and verified the exported count. The current [live checklist](LIVE-TESTS.md) includes two more checks than the packaged snapshot, covering signed-in skills and wide DM reference tables.
+
+The expanded source audit included 1,178 legendary actions and preserved all 424 labels with explicit costs. It checked 115 files, 18,258 entries, 15,394 formulas, 5,281 attack rows and 630 defense and spell usage details. It found no missing labels, rejected formulas or missing follow-up choices under the checks in [audit-actions.ts](audit-actions.ts). This measures directly defined source entries. Resolved variants have their own schema audit. The roll buttons leave all outcomes manual.
 
 The [v0.12.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50469029258) passed Windows upgrade and recovery from v0.11.0 and unpacked extension tests. Local verification passed 61 unit and host tests, the synthetic campaign and the multiplayer suite. The 100-token group reached A, Z, AA and CV. After renaming A and removing B, the renamed original and C survived a restart and the next copy received D. Prepared encounter import and export retained a custom label.
 

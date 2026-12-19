@@ -10,6 +10,8 @@ const failures: string[] = [];
 let entries = 0,
   dice = 0,
   attacks = 0,
+  legendary = 0,
+  printedCosts = 0,
   details = 0;
 for (const file of files) {
   const { monster } = JSON.parse(readFileSync(file, "utf8"));
@@ -50,6 +52,10 @@ for (const file of files) {
     ]) {
       for (const entry of m[key] || []) {
         entries++;
+        if (key === "legendary") {
+          legendary++;
+          if (/costs?\s+\d/i.test(entry.name)) printedCosts++;
+        }
         if (entry.name && !notes.includes(entry.name))
           fail(key + " · " + entry.name);
         for (const line of actionRows(formatEntries(entry))) {
@@ -74,7 +80,16 @@ for (const file of files) {
 }
 console.log(
   JSON.stringify(
-    { books: files.length, entries, dice, attacks, details, failures },
+    {
+      books: files.length,
+      entries,
+      dice,
+      attacks,
+      details,
+      legendary,
+      printedCosts,
+      failures,
+    },
     null,
     2,
   ),
