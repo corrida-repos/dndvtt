@@ -16,6 +16,9 @@ The Windows connection test passed with three simulated guests and a 221 ms ping
 
 ## 2. Tabletop usability
 
+- [x] **Crop custom monster art.** Preview the centered round crop in the creature editor, adjust zoom and position or choose square. Save the crop with the creature and use it for subsequent placements.
+- [x] **Generate fantasy names offline.** Rename a token or preview a whole group. Keep letters as the default. Offer a searchable species list, a separate Monsters section and optional gender and variant choices. Preserve manual names on bulk reroll and encounter import.
+
 - [x] **Simulate touch movement.** In Chromium, pinch to zoom and drag the active character twice in portrait and landscape at phone and tablet sizes. Verify both the DM and player see the first move after one Rewind and the starting position after two.
 - [x] **Simulate targeting on a map layer.** Load a masked map tile, open a pinned Fireball across five viewport sizes and roll privately. Check a bonus action and reaction at phone width. Verify the caster stays visible, the panel closes and Back returns to the same character with the pin intact.
 

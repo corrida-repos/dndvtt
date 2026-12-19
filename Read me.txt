@@ -49,6 +49,23 @@ For a final check, invite a player on a different network, move a token
 in both directions, and have them refresh. The DM should see the movement
 and the player should see the saved position after reconnecting.
 
+CUSTOM MONSTERS AND NAMES
+
+Custom monster art. In Creatures > Unit editor, choose Homebrew or select a
+bestiary entry. For a saved unit, choose Edit copy and give the copy a
+distinct name. Under Custom portrait, choose a PNG, JPEG or WebP up to 25 MB
+and 50 megapixels. The preview starts with a centered round crop. Use Square
+for full corners or adjust zoom and position. Save creature stores the cropped
+picture for future placements. Existing pieces keep their artwork. Only the
+crop leaves your browser.
+
+Fantasy names. Select a token, tap its name, pick a species and use the dice
+button. Gender and variant are optional. Scroll to Monsters for creature
+styles. For groups, set Quantity above one and change Group naming from
+Letters to Fantasy names. Preview, edit or reroll before placement. Reroll all
+keeps typed names and saved encounter names. Beyond characters use manual
+renaming only.
+
 TABLE CONTROLS
 
 Shift-click tokens or use Multi-select, then Done. Drag a selected token

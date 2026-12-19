@@ -65,6 +65,7 @@ button.primary {
   background: #ffdb9e;
 }
 input,
+.nameDialog textarea,
 select {
   min-width: 0;
   background: #0c141c;
@@ -74,6 +75,7 @@ select {
   accent-color: var(--accent);
 }
 input:focus,
+.nameDialog textarea:focus,
 .field:focus-within {
   outline: 1px solid var(--accent);
 }
@@ -1580,4 +1582,171 @@ label.upload.primary {
   display: block;
   color: var(--accent);
   padding: 4px;
+}
+
+.nameDialog {
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid #435866;
+  width: min(440px, 96vw);
+  margin: auto;
+  border-radius: 16px;
+  box-shadow: 0 16px 70px #0009;
+  overflow: auto;
+  max-height: 94dvh;
+}
+.nameDialog::backdrop {
+  background: #040b12b8;
+}
+.nameDialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  max-height: 93dvh;
+}
+.nameDialog label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: #b9c9d4;
+  font-size: 13px;
+}
+.nameDialog input,
+.nameDialog select {
+  width: 100%;
+  font-size: 16px;
+  color: #f5efe5;
+}
+.nameHeading,
+.nameResult,
+.nameFooter {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.nameHeading {
+  align-items: center;
+  justify-content: space-between;
+}
+.nameHeading h2 {
+  font-size: 23px;
+  font-family: Georgia, serif;
+}
+.nameOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.nameOptions > label:only-of-type {
+  grid-column: 1/-1;
+}
+.nameSpecies {
+  grid-column: 1/-1;
+  position: relative;
+}
+.nameSpecies span {
+  position: relative;
+}
+.nameSpecies span svg {
+  position: absolute;
+  left: 11px;
+  top: 14px;
+  color: var(--accent);
+}
+.nameSpecies input {
+  padding-left: 34px;
+}
+.nameChoices {
+  position: absolute;
+  z-index: 5;
+  inset: auto 0 auto;
+  background: #0b141c;
+  border: 1px solid #455b6a;
+  border-radius: 8px;
+  max-height: min(230px, 40dvh);
+  overflow: auto;
+  padding: 6px;
+  box-shadow: 0 10px 24px #0009;
+}
+.nameChoices strong {
+  display: block;
+  color: var(--accent);
+  padding: 6px;
+}
+.nameChoices button {
+  width: 100%;
+  justify-content: start;
+}
+.nameResults {
+  display: grid;
+  gap: 12px;
+  min-height: 76px;
+  overflow: auto;
+  padding: 3px;
+}
+.nameResult label {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.nameResult button {
+  height: 45px;
+  width: 45px;
+}
+.nameFooter {
+  justify-content: end;
+  align-items: center;
+}
+.nameFooter button:first-child:nth-last-child(3) {
+  margin-right: auto;
+}
+.nameDialog textarea {
+  width: 100%;
+  resize: none;
+  field-sizing: content;
+  font: inherit;
+  font-size: 16px;
+  line-height: 1.35;
+  min-height: 45px;
+  color: #f5efe5;
+}
+.nameDialog textarea[readonly] {
+  color: #a1b7c5;
+}
+.nameDialog small {
+  color: var(--accent);
+}
+@media (max-height: 500px) {
+  .nameDialog form {
+    max-height: none;
+    gap: 8px;
+    padding: 12px;
+  }
+  .nameChoices {
+    max-height: 145px;
+  }
+  .nameResults {
+    max-height: 45dvh;
+  }
+}
+.portraitCrop {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.portraitCrop canvas {
+  width: min(170px, 100%);
+  margin: 8px auto;
+  background: repeating-conic-gradient(#30414e 0 25%, #22313c 0 50%) 0 0/18px
+    18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.portraitCrop .cluster {
+  justify-content: center;
+}
+.combat .portraitCrop input[type="range"] {
+  padding: 0;
+  min-height: 24px;
 }

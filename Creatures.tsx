@@ -1,3 +1,5 @@
+import { NamePicker, type NameTarget } from "./NamePicker";
+import { PortraitCrop } from "./PortraitCrop";
 import React, { useState } from "react";
 import { book } from "./Library";
 import { creature, difficulty, catalog, matchesEdition } from "./bestiary";
@@ -44,8 +46,38 @@ export function Creatures({
   v: View;
   send: (type: string, data: any) => void;
   room: string;
-  place: (key: string, count: number, hidden: boolean) => void;
+  place: (
+    key: string,
+    count: number,
+    hidden: boolean,
+    names?: string[],
+  ) => void;
 }) {
+  const crop = React.useRef<HTMLCanvasElement>(null);
+  const [cropBusy, setCropBusy] = useState(false);
+  const [portraitKey, resetPortrait] = React.useReducer((n) => n + 1, 0);
+  function resetArt() {
+    resetPortrait();
+    setCropBusy(false);
+  }
+  const [fantasy, useFantasy] = useState(false);
+  const [naming, startNaming] = useState<{
+    targets: NameTarget[];
+    apply: (names: string[]) => void;
+    button: string;
+  }>();
+  const namingChoice = (
+    <label>
+      Group naming
+      <select
+        value={fantasy ? "fantasy" : "letters"}
+        onChange={(e) => useFantasy(e.target.value === "fantasy")}
+      >
+        <option value="letters">Letters</option>
+        <option value="fantasy">Fantasy names</option>
+      </select>
+    </label>
+  );
   const storageKey = "waystone:filters:" + room;
   const [initial] = useState(() => savedFilters(storageKey));
   const [books, B] = useState<Record<string, string>>({}),
@@ -61,7 +93,6 @@ export function Creatures({
     [msg, M] = useState(""),
     [count, N] = useState(1),
     [hide, H] = useState(true),
-    [art, A] = useState<File>(),
     [unit, U] = useState<Template>({ name: "", size: 1, base: {} }),
     [levels, L] = useState(
       v.characters?.map((c) => c.level || 1).join(",") || "1,1,1,1",
@@ -198,7 +229,15 @@ export function Creatures({
   async function save() {
     if (!unit.name.trim()) throw Error("Enter a name");
     const form = new FormData();
-    let file: Blob | undefined = art;
+    let file: Blob | undefined;
+    if (crop.current)
+      file = await new Promise<Blob>((resolve, reject) =>
+        crop.current!.toBlob(
+          (image) =>
+            image ? resolve(image) : reject(Error("Could not crop portrait")),
+          "image/png",
+        ),
+      );
     if (
       !file &&
       unit.source !== "Hazard" &&
@@ -242,6 +281,18 @@ export function Creatures({
     .map((e) => e.stats!);
   return (
     <section className="combat">
+      {naming && (
+        <NamePicker
+          targets={naming.targets}
+          existing={v.scene.tokens.map((t) => t.name)}
+          cancel={() => startNaming(undefined)}
+          apply={(names) => {
+            startNaming(undefined);
+            naming.apply(names);
+          }}
+          button={naming.button}
+        />
+      )}
       <h3>Collection</h3>
       <details>
         <summary>Transfer collection</summary>
@@ -300,6 +351,7 @@ export function Creatures({
           />
         </label>
         <button onClick={() => H(!hide)}>{hide ? "Hidden" : "Visible"}</button>
+        {count > 1 && namingChoice}
       </div>
       {!!v.collection?.length && (
         <input
@@ -328,14 +380,22 @@ export function Creatures({
               ))}
             <button
               disabled={!Number.isInteger(count) || count < 1 || count > 30}
-              onClick={() => place(u.asset!, count, hide)}
+              onClick={() =>
+                fantasy && count > 1
+                  ? startNaming({
+                      targets: Array(count).fill(u),
+                      button: "Choose position",
+                      apply: (names) => place(u.asset!, count, hide, names),
+                    })
+                  : place(u.asset!, count, hide)
+              }
             >
               Place {u.name}
             </button>
             <button
               onClick={() => {
                 U(u);
-                A(undefined);
+                resetArt();
               }}
             >
               Edit copy
@@ -472,11 +532,39 @@ export function Creatures({
                 {reason} · {name}
               </p>
             ))}
+            {preview.length > 1 &&
+              preview.some((p) => !p.customName) &&
+              namingChoice}
             <button
               disabled={issues.size > 0 || outside.length > 0}
               onClick={() => {
-                send("prepare", { rows: preview });
-                prepare([]);
+                const submit = (names?: string[]) => {
+                  send("prepare", {
+                    rows: names
+                      ? preview.map((p, i) => ({
+                          ...p,
+                          customName: p.customName ?? names[i],
+                        }))
+                      : preview,
+                  });
+                  prepare([]);
+                };
+                if (
+                  fantasy &&
+                  preview.length > 1 &&
+                  preview.some((p) => !p.customName)
+                )
+                  startNaming({
+                    targets: preview.map((p) => ({
+                      ...p,
+                      kind: v.collection?.find((c) => c.name === p.name)?.kind,
+                    })),
+                    button: conflict
+                      ? "Place with overlaps"
+                      : "Place hidden group",
+                    apply: submit,
+                  });
+                else submit();
               }}
             >
               {conflict && !issues.size && !outside.length
@@ -713,7 +801,7 @@ export function Creatures({
                   key={j}
                   onClick={() => {
                     U(i);
-                    A(undefined);
+                    resetArt();
                   }}
                 >
                   <b>{i.base.cr}</b>
@@ -726,11 +814,17 @@ export function Creatures({
       )}
       <h3>Unit editor</h3>
       <div className="cluster">
-        <button onClick={() => U({ name: "", size: 1, base: {} })}>
+        <button
+          onClick={() => {
+            resetArt();
+            U({ name: "", size: 1, base: {} });
+          }}
+        >
           Homebrew
         </button>
         <button
           onClick={() => {
+            resetArt();
             U({
               name: "Pit trap",
               source: "Hazard",
@@ -747,6 +841,7 @@ export function Creatures({
         </button>
         <button
           onClick={() => {
+            resetArt();
             U({
               name: "Burning ground",
               source: "Hazard",
@@ -843,15 +938,8 @@ export function Creatures({
           U({ ...unit, base: { ...unit.base, notes: e.target.value } })
         }
       />
-      <label>
-        Custom portrait
-        <input
-          type="file"
-          accept="image/*"
-          onChange={(e) => A(e.target.files?.[0])}
-        />
-      </label>
-      <button className="primary" onClick={() => run(save)}>
+      <PortraitCrop key={portraitKey} canvas={crop} busy={setCropBusy} />
+      <button className="primary" disabled={cropBusy} onClick={() => run(save)}>
         Save creature
       </button>
       <output>{msg}</output>

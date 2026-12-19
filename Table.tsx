@@ -1,3 +1,4 @@
+import { NamePicker } from "./NamePicker";
 import { lightingPath, Ranges } from "./Vision";
 import { GameLog } from "./GameLog";
 import { explored } from "./explored";
@@ -164,8 +165,10 @@ function Board({
     [query, search] = useState(""),
     [folder, setFolder] = useState("*"),
     [sel, S] = useState(""),
+    [renaming, rename] = useState(""),
     [deploy, setDeploy] = useState<{
       key: string;
+      names?: string[];
       count: number;
       hidden: boolean;
     }>(),
@@ -318,7 +321,7 @@ function Board({
     const key = (e: KeyboardEvent) => {
       if (
         (e.target as HTMLElement)?.closest(
-          "input,textarea,select,[contenteditable]",
+          "dialog,input,textarea,select,[contenteditable]",
         )
       )
         return;
@@ -775,6 +778,27 @@ function Board({
   );
   return (
     <main className={(dm ? "table" : "table player") + (aim ? " aiming" : "")}>
+      {t && renaming === t.id && (dm || (t.owner === v.me && !t.locked)) && (
+        <NamePicker
+          current={t.name}
+          plain={
+            !!v.characters?.some((c) => c.asset === t.asset) ||
+            !!v.tracker.entries.find((e) => e.id === t.id)?.characterId
+          }
+          existing={s.tokens.map((t) => t.name)}
+          targets={[
+            v.collection?.find((c) => c.asset === t.asset) ?? {
+              name: v.assets.find((a) => a.id === t.asset)?.name || t.name,
+            },
+          ]}
+          cancel={() => rename("")}
+          apply={([name]) => {
+            if (name !== t.name) edit({ name });
+            rename("");
+          }}
+          button="Save"
+        />
+      )}
       {aim && (
         <div className="aimTitle">
           <strong>{aim.name}</strong>
@@ -1474,10 +1498,7 @@ function Board({
                     )}
                   <button
                     disabled={!dm && (t.owner !== v.me || t.locked)}
-                    onClick={() => {
-                      const name = prompt("Token name", t.name);
-                      if (name) edit({ name });
-                    }}
+                    onClick={() => rename(t.id)}
                   >
                     {t.name}
                   </button>
@@ -1848,10 +1869,10 @@ function Board({
               v={v}
               room={room}
               send={send}
-              place={(key, count, hidden) => {
+              place={(key, count, hidden, names) => {
                 mode("Select");
                 A(key);
-                setDeploy({ key, count, hidden });
+                setDeploy({ key, count, hidden, names });
                 P(false);
               }}
             />

@@ -32,6 +32,11 @@ These checks can wait until the equipment or players are available. Work on the 
 - [ ] **Beyond skills.** Compare a proficient skill, expertise and a negative modifier on the signed-in sheet with the dice Waystone offers. Verify a roll leaves the sheet unchanged.
 - [ ] **DM references.** On the smallest DM laptop, expand a ship or trap table with long descriptions. Check the headers, rows and dice buttons remain readable and usable. Review a legendary action with a printed cost and confirm the DM tracks spending manually.
 
+## Portraits and names
+
+- [ ] On the DM laptop, choose a tall phone photo and a wide illustration. Check orientation and framing at different zoom levels, then save round and square versions under distinct names. Compare the preview with the placed pieces on a phone and tablet, including after reconnecting.
+- [ ] Place a hidden group with fantasy names. Edit one, reroll the rest and reveal just one token. Check that players see only the revealed name and artwork. Try renaming an owned upload by touch with the keyboard open. Verify the Beyond sheet name and portrait stay intact.
+
 ## Record a result
 
 | Date | Release and extension | Device, browser and network | Check | Result and steps to reproduce |

@@ -5,11 +5,12 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --import tsx server.ts",
     "build": "tsc && vite build",
-    "test": "tsx --test test.ts home.test.ts combat.test.ts",
+    "test": "tsx --test test.ts home.test.ts combat.test.ts names.test.ts",
     "e2e": "tsx smoke.ts",
     "campaign": "tsx --test campaign.test.ts",
     "dev": "node dev.mjs",
-    "verify": "npm run build && npm test && npm run campaign && npm run e2e",
+    "names": "tsx --test names.browser.ts",
+    "verify": "npm run build && npm test && npm run campaign && npm run e2e && npm run names",
     "extension": "tsx --test extension.test.ts"
   },
   "dependencies": {

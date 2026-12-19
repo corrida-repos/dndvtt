@@ -1763,6 +1763,17 @@ io.on("connection", (sock) => {
                       .min(1)
                       .max(30)
                       .parse(d.count);
+                    const names = z
+                      .array(label)
+                      .length(count)
+                      .optional()
+                      .parse(d.names);
+                    if (names)
+                      check(
+                        new Set(names.map((n) => n.toLowerCase())).size ===
+                          count,
+                        "Choose unique group names",
+                      );
                     const positions = formation(
                       s,
                       point.parse(d),
@@ -1773,7 +1784,11 @@ io.on("connection", (sock) => {
                       positions,
                       "Group does not fit on this map. Reduce the quantity or adjust the grid.",
                     );
-                    return positions.map((pos) => ({ ...pos, spec }));
+                    return positions.map((pos, i) => ({
+                      ...pos,
+                      spec,
+                      customName: names?.[i],
+                    }));
                   })();
             check(
               rows.every(
@@ -1914,7 +1929,7 @@ io.on("connection", (sock) => {
               r.assets.find((a) => a.id === asset)?.name
             );
           },
-          d.type === "prepare",
+          d.type === "prepare" || d.type === "deploy",
         );
       }
       if (before && s.battle) {
