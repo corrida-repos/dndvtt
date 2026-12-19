@@ -2,7 +2,7 @@ import { admit, newFeed, playerRows, batch } from "./game-log.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { combat, tracker, roll, available } from "./combat.ts";
-import type { Scene } from "./shared.ts";
+import { nameNewTokens, type Scene, type Token } from "./shared.ts";
 const dm = { id: "dm", name: "DM", dm: true },
   pc = { id: "pc", name: "Mage", dm: false };
 function scene() {
@@ -1236,4 +1236,64 @@ test("references preserve table rows and expose attack and hit dice for siege eq
     ["Long", "[2d8]"],
   ]);
   assert.deepEqual(ref.tables[0].headers, ["Range", "Damage"]);
+});
+
+test("automatic letters are per creature, independent of placement order and manual names", () => {
+  const tokens: Token[] = [];
+  const place = (...assets: string[]) => {
+    const start = tokens.length;
+    for (const asset of assets) tokens.push({ asset, name: asset } as Token);
+    nameNewTokens(tokens, start, (a) => (a === "Hero" ? undefined : a));
+    return tokens.map((t) => t.name);
+  };
+  assert.deepEqual(place("Wolf"), ["Wolf"]);
+  assert.deepEqual(place("Orc", "Wolf", "Orc", "Hero", "Hero"), [
+    "Wolf A",
+    "Orc A",
+    "Wolf B",
+    "Orc B",
+    "Hero",
+    "Hero",
+  ]);
+  Object.assign(tokens[0], { manualName: true, name: "Wolf" });
+  Object.assign(tokens[2], { manualName: true, name: "Wolf C" });
+  assert.deepEqual(place("Wolf", "Orc").slice(-2), ["Wolf D", "Orc C"]);
+  assert.equal(tokens[0].name, "Wolf");
+  assert.equal(tokens[2].name, "Wolf C");
+  const long = "X".repeat(64);
+  const names = place(long, long).slice(-2);
+  assert.ok(names.every((n) => n.length === 64));
+  assert.notEqual(names[0], names[1]);
+});
+test("conditional defenses and spell usage notes survive bestiary import", () => {
+  const notes = creature({
+    name: "Guard",
+    source: "Sample",
+    resist: [
+      "cold",
+      { resist: ["piercing", "slashing"], note: "from nonmagical attacks" },
+    ],
+    immune: [{ special: "See ward" }],
+    conditionImmune: [
+      { conditionImmune: ["charmed"], note: "with {@spell Mind Blank|XPHB}" },
+    ],
+    legendaryHeader: ["Three actions"],
+    spellcasting: [
+      {
+        recharge: { 5: ["{@spell Web|XPHB}"] },
+        legendary: { 1: ["Fear"] },
+        restLong: { 1: ["Identify"] },
+      },
+    ],
+  }).base.notes!;
+  for (const phrase of [
+    "cold, piercing, slashing from nonmagical attacks",
+    "immune See ward",
+    "charmed with Mind Blank",
+    "Three actions",
+    "recharge 5 · Web",
+    "legendary 1 · Fear",
+    "long rest 1 · Identify",
+  ])
+    assert.ok(notes.includes(phrase), phrase);
 });

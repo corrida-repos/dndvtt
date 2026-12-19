@@ -49,6 +49,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import {
   formation,
+  nameNewTokens,
   onMap,
   playerToken,
   unknownPortrait,
@@ -1563,26 +1564,30 @@ io.on("connection", (sock) => {
           check(dm || t.owner === u.id);
           if (d.type === "remove") s.tokens = s.tokens.filter((x) => x !== t);
           if (d.type === "copy") s.tokens.push({ ...t, id: uid(), x: t.x + 1 });
-          if (d.type === "edit")
-            Object.assign(
-              t,
-              z
-                .object({
-                  name: label,
-                  showLabel: z.boolean().optional(),
-                  ...(dm ? { controller: z.string().max(64).optional() } : {}),
-                  size: z.union([
-                    z.literal(0.5),
-                    z.literal(1),
-                    z.literal(2),
-                    z.literal(3),
-                    z.literal(4),
-                  ]),
-                  angle: num,
-                  locked: dm ? z.boolean() : z.literal(false),
-                })
-                .parse(d),
-            );
+          if (d.type === "edit") {
+            const change = z
+              .object({
+                name: label.optional(),
+                showLabel: z.boolean().optional(),
+                ...(dm ? { controller: z.string().max(64).optional() } : {}),
+                size: z.union([
+                  z.literal(0.5),
+                  z.literal(1),
+                  z.literal(2),
+                  z.literal(3),
+                  z.literal(4),
+                ]),
+                angle: num,
+                locked: dm ? z.boolean() : z.literal(false),
+              })
+              .parse(d);
+            if (
+              change.name !== undefined &&
+              (change.name !== t.name || d.rename === true)
+            )
+              t.manualName = true;
+            Object.assign(t, change);
+          }
         }
         holds.delete(key);
       } else {
@@ -1728,7 +1733,14 @@ io.on("connection", (sock) => {
             const rows =
               d.type === "prepare"
                 ? z
-                    .array(z.object({ name: label, x: num, y: num }))
+                    .array(
+                      z.object({
+                        name: label,
+                        x: num,
+                        y: num,
+                        customName: label.optional(),
+                      }),
+                    )
                     .min(1)
                     .max(100)
                     .parse(d.rows)
@@ -1770,14 +1782,18 @@ io.on("connection", (sock) => {
               "Keep every creature fully on the map",
             );
             const b = (s.battle ??= fresh());
-            for (const [i, row] of rows.entries()) {
+            for (const row of rows) {
               const spec = row.spec!,
                 id = uid();
               s.tokens.push({
                 id,
                 x: row.x,
                 y: row.y,
-                name: spec.name + (rows.length > 1 ? " " + (i + 1) : ""),
+                name:
+                  "customName" in row && row.customName
+                    ? row.customName
+                    : spec.name,
+                manualName: "customName" in row && !!row.customName,
                 asset: spec.asset!,
                 angle: 0,
                 locked: false,
@@ -1885,6 +1901,20 @@ io.on("connection", (sock) => {
           default:
             return;
         }
+      }
+      if (before && s.tokens.length > before.length) {
+        nameNewTokens(
+          s.tokens,
+          before.length,
+          (asset) => {
+            if (r.characters?.some((c) => c.asset === asset)) return;
+            return (
+              r.collection?.find((c) => c.asset === asset)?.name ??
+              r.assets.find((a) => a.id === asset)?.name
+            );
+          },
+          d.type === "prepare",
+        );
       }
       if (before && s.battle) {
         const battle = s.battle;

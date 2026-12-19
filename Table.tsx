@@ -647,7 +647,13 @@ function Board({
   const scale = cam.z * g.size,
     img = (id: string) => imageUrl(room, id);
   const live = v.active === s.id,
-    edit = (change: Partial<Token>) => send("edit", { ...t, ...change });
+    edit = (change: Partial<Token>) =>
+      send("edit", {
+        ...t,
+        ...change,
+        name: change.name,
+        rename: change.name !== undefined,
+      });
   const distance =
     temp && t
       ? feet(temp, t)

@@ -814,11 +814,11 @@ test(
       0,
     );
     await dm.getByText("Roll creatures", { exact: true }).click();
-    await dm.locator(".result").filter({ hasText: "Sentinel 2" }).waitFor();
+    await dm.locator(".result").filter({ hasText: "Sentinel B" }).waitFor();
     assert.equal(await player.getByText(/Sentinel/).count(), 0);
-    await dm.locator(".order button").filter({ hasText: "Sentinel 1" }).click();
+    await dm.locator(".order button").filter({ hasText: "Sentinel A" }).click();
     await dm.getByText("Reveal", { exact: true }).click();
-    await player.locator(".piece[title='Sentinel 1']").waitFor();
+    await player.locator(".piece[title='Sentinel A']").waitFor();
     await dm.getByText("Tools", { exact: true }).click();
     await dm.getByText("Mob", { exact: true }).click();
     await dm.getByLabel("Attackers").fill("2");

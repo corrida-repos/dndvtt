@@ -27,6 +27,7 @@ These checks can wait until the equipment or players are available. Work on the 
 - [ ] **Turn and life status notices.** Run a complete round with several players. Verify the turn reminder follows the controller, Follow turns respects hidden units and each player understands when to act. Check Stable, Dead, Recover and Revive leave HP and death saves alone.
 - [ ] **Private DM rolls.** Roll for a trap or mob and send a status request. Confirm the player can apply the change manually without seeing private dice or another unit's hidden stats.
 - [ ] **Full party and large encounters.** Check the Party overview and group controls on a small laptop. Import a group over occupied squares. Check the gray and gold markers, try moving the preview to clear space, then test a deliberate stack and undo. Check which actions, station orders or attack descriptions the table needs to share.
+- [ ] **Creature names.** Place three copies of a saved creature, name the middle one by hand and add another copy. Check that the new piece gets D and the custom name stays on the map and turn tracker. Export the encounter, import it into an empty scene with the same collection and verify the custom name again.
 
 ## Record a result
 

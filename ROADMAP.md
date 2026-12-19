@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.10.1](https://github.com/corrida-repos/dndvtt/releases/tag/v0.10.1) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.11.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.11.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## Live verification
 
@@ -68,6 +68,10 @@ Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 371
 Players can change stats on tokens they control when Edit own stats is enabled. The DM handles other units. Notify the DM and the affected controller when a change is requested. Keep the target and outcome manual. A roll reminder is a prompt to check what happened. It never means an attack hit or a condition took effect. Preserve private rolls and hidden tokens. For actions outside the log or without a roll, use Combat → Status requests.
 
 ## Recent fixes and regression checks
+
+- [x] Repeated placements use scene-specific letters per creature. Keep manual names on the original token when copying, removing another token or restarting. Preserve custom labels in prepared encounter files. Beyond character names stay separate.
+- [x] Preserve conditional defenses and spell usage restrictions in imported notes. Checked 113 conditional defense and spell usage entries across two core bestiary files. All appeared in the converted notes.
+- [x] The [v0.11.0 checks](https://github.com/corrida-repos/dndvtt/actions/runs/50468586313) covered Windows upgrade and recovery and the unpacked extension. The Windows ZIP includes a copy of the live checklist.
 
 - [x] Waystone Beyond 1.2.1 reconnects through the existing campaign tab. The [release workflow](https://github.com/corrida-repos/dndvtt/actions/runs/50432968779) verified a Windows upgrade from v0.10.0 and an unpacked Chromium extension against sample pages. The original roll appeared once and a new roll arrived after reconnecting.
 

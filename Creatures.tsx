@@ -53,7 +53,9 @@ export function Creatures({
     [problems, setProblems] = useState(indexIssues),
     [filter, F] = useState(initial.filter),
     [caster, C] = useState(initial.caster),
-    [preview, prepare] = useState<{ name: string; x: number; y: number }[]>([]),
+    [preview, prepare] = useState<
+      { name: string; x: number; y: number; customName?: string }[]
+    >([]),
     [collectionSearch, search] = useState(""),
     [query, Q] = useState(initial.query),
     [msg, M] = useState(""),
@@ -164,7 +166,16 @@ export function Creatures({
   }
   const placed = v.scene.tokens.flatMap((t) => {
     const ref = v.collection?.find((u) => u.asset === t.asset);
-    return ref ? [{ name: ref.name, x: t.x, y: t.y }] : [];
+    return ref
+      ? [
+          {
+            name: ref.name,
+            x: t.x,
+            y: t.y,
+            customName: t.manualName ? t.name : undefined,
+          },
+        ]
+      : [];
   });
   function download(rows: typeof placed) {
     const url = URL.createObjectURL(
@@ -433,7 +444,7 @@ export function Creatures({
                 )}
               </div>
             )}
-            <p>{preview.map((p) => p.name).join(", ")}</p>
+            <p>{preview.map((p) => p.customName || p.name).join(", ")}</p>
             {v.collection
               ?.filter(
                 (u) =>
@@ -498,13 +509,22 @@ export function Creatures({
                       typeof p?.name !== "string" ||
                       !p.name.trim() ||
                       p.name.length > 64 ||
+                      (p.customName !== undefined &&
+                        (typeof p.customName !== "string" ||
+                          !p.customName.trim() ||
+                          p.customName.length > 64)) ||
                       !Number.isFinite(p.x) ||
                       !Number.isFinite(p.y),
                   )
                 )
                   throw Error("Invalid encounter");
                 prepare(
-                  rows.map(({ name, x, y }) => ({ name: name.trim(), x, y })),
+                  rows.map(({ name, x, y, customName }) => ({
+                    name: name.trim(),
+                    x,
+                    y,
+                    customName: customName?.trim(),
+                  })),
                 );
                 M("");
               });

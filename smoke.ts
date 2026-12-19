@@ -518,6 +518,33 @@ try {
   await pl.locator(".reviewBell").waitFor();
   for (const watcher of observers)
     assert.equal(await watcher.locator(".reviewBell").count(), 0);
+  // A manually named original keeps its identity when copied, even across a restart.
+  const source = beforeRestart.view.scene.tokens.find(
+    (t: { name: string }) => t.name === "Ranger",
+  );
+  assert.ok(source);
+  const renameHost = await connect(dm);
+  async function changeToken(command: Record<string, unknown>) {
+    const changed = nextView(renameHost);
+    renameHost.sock.emit("act", {
+      scene: beforeRestart.view.scene.id,
+      ...command,
+    });
+    return (await changed).scene.tokens.filter((t) => t.asset === source.asset);
+  }
+  const pair = await changeToken({ type: "copy", id: source.id });
+  assert.deepEqual(
+    pair.map((t) => t.name),
+    ["Ranger A", "Ranger B"],
+  );
+  await changeToken({ ...pair[0], type: "edit", name: "Captain Lark" });
+  const trio = await changeToken({ type: "copy", id: source.id });
+  assert.deepEqual(
+    trio.map((t) => t.name),
+    ["Captain Lark", "Ranger B", "Ranger C"],
+  );
+  await changeToken({ type: "remove", id: pair[1].id });
+  renameHost.sock.close();
   beforeRestart.sock.close();
   for (const watcher of observers) await watcher.close();
   child.kill();
@@ -531,6 +558,20 @@ try {
   await dm.waitForSelector(".piece svg");
   // Keep the same two live sessions while the DM changes every permission.
   const owner = await connect(dm);
+  await dm.locator('.piece[title="Captain Lark"]').waitFor();
+  await dm.locator('.piece[title="Ranger C"]').waitFor();
+  const afterRestart = nextView(owner);
+  owner.sock.emit("act", {
+    scene: owner.view.scene.id,
+    type: "copy",
+    id: source.id,
+  });
+  assert.deepEqual(
+    (await afterRestart).scene.tokens
+      .filter((t) => t.asset === source.asset)
+      .map((t) => t.name),
+    ["Captain Lark", "Ranger C", "Ranger D"],
+  );
   const wizard = await connect(pl);
   const unit = wizard.view.scene.tokens.find(
     (t: { owner: string }) => t.owner === wizard.view.me,
@@ -937,6 +978,10 @@ try {
     t.name.startsWith("Watchman"),
   );
   assert.equal(edgeTokens.length, 100);
+  assert.deepEqual(
+    [0, 25, 26, 99].map((i) => edgeTokens[i].name),
+    ["Watchman A", "Watchman Z", "Watchman AA", "Watchman CV"],
+  );
   assert.ok(
     edgeTokens.every(
       (t) => t.x >= 20 && t.x + t.size <= 30 && t.y >= 10 && t.y + t.size <= 20,
@@ -950,7 +995,7 @@ try {
   );
   const positions = [
     { name: "Watchman", x: 2, y: 3 },
-    { name: "Watchman", x: 5, y: 6 },
+    { name: "Watchman", x: 5, y: 6, customName: "West gate lookout" },
   ];
   await importFile.setInputFiles(file(positions));
   await placeGroup.waitFor();
@@ -983,7 +1028,7 @@ try {
   await dm.getByText("Combat", { exact: true }).click();
   await dm
     .locator("aside .order button")
-    .filter({ hasText: "Watchman 1" })
+    .filter({ hasText: "Watchman A" })
     .click();
   const layerUpdate = nextView(owner);
   const maskedLayer = await sendAndCheck(owner, {
@@ -1061,13 +1106,13 @@ try {
   await dm
     .locator(".result")
     .first()
-    .filter({ hasText: "Watchman 1 · Damage" })
+    .filter({ hasText: "Watchman A · Damage" })
     .waitFor();
   assert.match(
     await dm.locator(".result small").first().innerText(),
     /1d6\+3 ×2 dice/,
   );
-  assert.equal(await pl.getByText(/Watchman 1/).count(), 0);
+  assert.equal(await pl.getByText(/Watchman A/).count(), 0);
   await dm.getByLabel("Dice formula").fill("1d6+3");
   const criticalSynced = Promise.all([nextView(owner), nextView(wizard)]);
   await dm.getByRole("button", { name: "Critical", exact: true }).click();
@@ -1086,7 +1131,7 @@ try {
     ),
   );
   const covert = (await freshHost).scene.tokens.find(
-    (t: { name: string }) => t.name === "Watchman 1",
+    (t: { name: string }) => t.name === "Watchman A",
   );
   assert.ok(covert);
   const portraitReply = await dm.request.post(
@@ -1116,7 +1161,7 @@ try {
   await sendAndCheck(owner, { ...disguise, portrait: map.id }, true);
   await dm
     .locator("aside .order button")
-    .filter({ hasText: "Watchman 1" })
+    .filter({ hasText: "Watchman A" })
     .click();
   await dm.getByLabel("Player-facing alias").fill(disguise.value);
   assert.equal(
@@ -1161,7 +1206,7 @@ try {
   );
   assert.ok(
     (
-      await dm.locator('.piece[title="Watchman 1"] img').getAttribute("src")
+      await dm.locator('.piece[title="Watchman A"] img').getAttribute("src")
     )?.endsWith(covert.asset),
   );
   assert.equal(
@@ -1187,7 +1232,7 @@ try {
   console.log(
     "Anonymous and custom portraits, DM-only artwork, map undo and reveal passed",
   );
-  assert.ok(revealed.tracker.entries.some((e: any) => e.name === "Watchman 1"));
+  assert.ok(revealed.tracker.entries.some((e: any) => e.name === "Watchman A"));
   await sendAndCheck(owner, { type: "combat", op: "hide", id: covert.id });
   const roundAction = (op: string, extra = {}) =>
     sendAndCheck(owner, { type: "combat", op, ...extra });
@@ -1403,8 +1448,10 @@ try {
   await switchTool("Naval");
   await dmTools.getByText("Officers and stations").click();
   const officerSaved = nextView(wizard);
-  await dmTools.getByLabel("Captain").fill("Private skipper");
-  await dmTools.getByLabel("Captain").blur();
+  await dmTools
+    .getByRole("textbox", { name: "Captain", exact: true })
+    .fill("Private skipper");
+  await dmTools.getByRole("textbox", { name: "Captain", exact: true }).blur();
   assert.ok(!JSON.stringify(await officerSaved).includes("Private skipper"));
   await dmTools.getByLabel("Station order").selectOption("Aim");
   await dm.route("**/data/vehicles.json", (route) =>
@@ -1443,7 +1490,9 @@ try {
   await switchTool("Naval");
   await dmTools.getByText("Officers and stations").click();
   assert.equal(
-    await dmTools.getByLabel("Captain").inputValue(),
+    await dmTools
+      .getByRole("textbox", { name: "Captain", exact: true })
+      .inputValue(),
     "Private skipper",
   );
   assert.equal(await dmTools.getByLabel("Station order").inputValue(), "Aim");

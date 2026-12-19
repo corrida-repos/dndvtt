@@ -122,6 +122,9 @@ Creatures lets the DM load a source book, open local 5etools JSON or make
 a unit. Search by exact CR or range. Clear filters resets the saved
 search for this room in your browser. For prepared encounters, each name
 must identify one saved unit. Saved groups start hidden by default. Choose Reveal in Combat.
+A second matching token gives the pair letters such as Wolf A and Wolf B.
+Select a token and click its name to rename it. Copies use the next letter.
+Manual names are saved with the scene and prepared encounter export.
 Combat > Light and senses sets private sight and shared light in feet.
 Enter the total outer radius for dim light. Range guides are private.
 In Combat > Wild Shape, preview a saved creature and share it with the

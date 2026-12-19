@@ -15,6 +15,23 @@ export function formatEntries(data: any): string {
     .replace(/\{@(?:damage|dice) ([^|}]+)[^}]*\}/g, "[$1]")
     .replace(/\{@\w+ ([^|}]+)[^}]*\}/g, "$1");
 }
+function defenseText(key: string, value: any): string {
+  if (Array.isArray(value))
+    return value
+      .map((entry) => defenseText(key, entry))
+      .filter(Boolean)
+      .join(", ");
+  if (!value || typeof value !== "object") return formatEntries(value);
+  return [
+    formatEntries(value.preNote),
+    defenseText(key, value[key]),
+    formatEntries(value.special),
+    formatEntries(value.note),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
 export function creature(m: any) {
   const cr = String(m.cr?.cr ?? m.cr ?? "—"),
     dex = Number(m.dex ?? 10),
@@ -51,15 +68,15 @@ export function creature(m: any) {
     ),
     ...(m.senses || []),
     ...["resist", "immune", "vulnerable", "conditionImmune"].map((k) =>
-      m[k]
-        ? k + " " + m[k].filter((x: any) => typeof x === "string").join(", ")
-        : "",
+      m[k] ? k + " " + defenseText(k, m[k]) : "",
     ),
     ...[
       m.trait,
+      m.actionHeader,
       m.action,
       m.bonus,
       m.reaction,
+      m.legendaryHeader,
       m.legendary,
       m.mythic,
       m.variant,
@@ -67,10 +84,21 @@ export function creature(m: any) {
         a.name,
         a.headerEntries,
         a.will,
-        ...["daily", "spells", "rest"].flatMap((k) =>
+        ...[
+          "daily",
+          "spells",
+          "rest",
+          "restLong",
+          "recharge",
+          "legendary",
+        ].flatMap((k) =>
           Object.entries(a[k] || {}).map(
             ([level, spells]: any) =>
-              k + " " + level + " · " + formatEntries(spells.spells || spells),
+              (k === "restLong" ? "long rest" : k) +
+              " " +
+              level +
+              " · " +
+              formatEntries(spells.spells || spells),
           ),
         ),
         a.footerEntries,

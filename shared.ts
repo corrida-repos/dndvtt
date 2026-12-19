@@ -10,6 +10,8 @@ export type Asset = {
   owner: string;
 };
 export type Token = Point & {
+  nameSlot?: number;
+  manualName?: boolean;
   alias?: string;
   publicAsset?: string;
   id: string;
@@ -22,6 +24,60 @@ export type Token = Point & {
   locked: boolean;
   owner: string;
 };
+// Allocate letters only on insertion. Existing slots belong to their tokens
+// even after a manual rename. Older saves have no slot metadata.
+export function nameNewTokens(
+  tokens: Token[],
+  start: number,
+  baseFor: (asset: string) => string | undefined,
+  imported = false,
+) {
+  const groups = new Map<string, Token[]>();
+  for (const token of tokens.slice(start)) groups.set(token.asset, []);
+  for (const token of tokens.slice(0, start))
+    groups.get(token.asset)?.push(token);
+  for (const [asset, existing] of groups) {
+    const base = baseFor(asset);
+    if (!base) continue;
+    const added = tokens.slice(start).filter((t) => t.asset === asset);
+    let next = existing.reduce((n, t) => Math.max(n, t.nameSlot ?? 0), 0);
+    for (const t of existing) {
+      if (!t.nameSlot) {
+        t.nameSlot = ++next;
+        if (t.name !== base) t.manualName = true;
+      }
+    }
+    const used = new Set(existing.map((t) => t.name));
+    if (imported) for (const t of added) if (t.manualName) used.add(t.name);
+    const label = (index: number) => {
+      let suffix = "";
+      for (let n = index; n > 0; n = Math.floor((n - 1) / 26))
+        suffix = String.fromCharCode(65 + ((n - 1) % 26)) + suffix;
+      return base.slice(0, 63 - suffix.length).trimEnd() + " " + suffix;
+    };
+    if (existing.length + added.length > 1) {
+      for (const t of existing) {
+        if (t.manualName || t.name !== base) continue;
+        while (used.has(label(t.nameSlot!))) t.nameSlot = ++next;
+        t.name = label(t.nameSlot!);
+        used.add(t.name);
+      }
+    }
+    for (const t of added) {
+      if (imported && t.manualName) {
+        t.nameSlot = ++next;
+        continue;
+      }
+      delete t.manualName;
+      do {
+        t.nameSlot = ++next;
+      } while (used.has(label(next)));
+      t.name = next === 1 && added.length === 1 ? base : label(next);
+      used.add(t.name);
+    }
+  }
+}
+
 export const unknownPortrait = "unknown";
 export function imageUrl(room: string, asset: string) {
   return asset === unknownPortrait
@@ -29,8 +85,8 @@ export function imageUrl(room: string, asset: string) {
     : "/api/image/" + room + "/" + asset;
 }
 export function playerToken(t: Token): Token {
-  if (!t.alias) return t;
-  const { publicAsset, ...rest } = t;
+  const { publicAsset, manualName, nameSlot, ...rest } = t;
+  if (!t.alias) return rest;
   return { ...rest, name: t.alias, asset: publicAsset || t.asset };
 }
 export type Stroke = {
