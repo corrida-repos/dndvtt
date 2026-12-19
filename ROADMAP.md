@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.10.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.10.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.10.1](https://github.com/corrida-repos/dndvtt/releases/tag/v0.10.1) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## 1. Real-world multiplayer testing
 
@@ -74,6 +74,8 @@ Run `npm run verify` with Node 24, Chromium and free loopback ports 3377 and 371
 Players can change stats on tokens they control when Edit own stats is enabled. The DM handles other units. Notify the DM and the affected controller when a change is requested. Keep the target and outcome manual. A roll reminder is a prompt to check what happened. It never means an attack hit or a condition took effect. Preserve private rolls and hidden tokens. For actions outside the log or without a roll, use Combat → Status requests.
 
 ## Recent fixes and regression checks
+
+- [x] Waystone Beyond 1.2.1 reconnects through the existing campaign tab. The [release workflow](https://github.com/corrida-repos/dndvtt/actions/runs/50432968779) verified a Windows upgrade from v0.10.0 and an unpacked Chromium extension against sample pages. The original roll appeared once and a new roll arrived after reconnecting.
 
 - [x] Detect 15-foot emanations and 10-foot cylinders instead of defaulting to a 20-foot range.
 - [x] Distinguish normal and long weapon range. Cover the 80, 85, 320 and 325 ft boundaries of an 80/320 ft weapon.
