@@ -152,5 +152,29 @@ test(
       .evaluate((e) => (e.textContent = "11/25"));
     await card.getByText("11/25", { exact: true }).waitFor();
     assert.equal(ctx.pages().filter((p) => p.url().endsWith("/801")).length, 1);
+    assert.deepEqual(
+      ctx
+        .pages()
+        .filter((p) => p.url().endsWith("/300"))
+        .map((p) => p === campaign),
+      [true],
+    );
+    await dm.getByText("Game Log", { exact: true }).click();
+    await dm.getByText(/Connected · 1 visible/).waitFor();
+    assert.equal(await dm.locator(".beyondLog article").count(), 1);
+    await campaign.locator("ol").evaluate((el) => {
+      const row = el.firstElementChild!.cloneNode(true) as HTMLElement;
+      row.dataset.rollId = "two";
+      row.querySelector("time")!.dateTime = new Date().toISOString();
+      row.querySelector(".RollTotal")!.textContent = "12";
+      el.prepend(row);
+    });
+    await dm
+      .locator(".beyondLog article")
+      .filter({ hasText: "Shared" })
+      .locator("b")
+      .filter({ hasText: /^12$/ })
+      .waitFor();
+    assert.equal(await dm.locator(".beyondLog article").count(), 2);
   },
 );

@@ -374,7 +374,8 @@
   logSync();
   let last = "",
     sent = 0,
-    busy = false;
+    busy = false,
+    rereadCampaign = false;
   async function sync() {
     if (busy || !chrome.runtime?.id) return;
     const id = location.pathname.match(
@@ -400,9 +401,34 @@
     } catch {
     } finally {
       busy = false;
+      if (rereadCampaign) refreshCampaign();
     }
   }
+  function refreshCampaign() {
+    // Let an in-flight roster finish before invalidating its cached snapshot.
+    if (busy) {
+      rereadCampaign = true;
+      return;
+    }
+    rereadCampaign = false;
+    last = "";
+    sent = 0;
+    void sync().then(() => {
+      epoch = 0;
+      previous = "";
+      heartbeat = 0;
+      void logSync();
+    });
+  }
   chrome.runtime.onMessage?.addListener((msg, _sender, reply) => {
+    if (
+      msg.type === "readCampaign" &&
+      location.pathname.replace(/\/$/, "") === "/campaigns/" + msg.id
+    ) {
+      reply({ ready: true });
+      refreshCampaign();
+      return;
+    }
     if (
       msg.type !== "readSheet" ||
       !location.pathname.replace(/\/$/, "").endsWith("/characters/" + msg.id)

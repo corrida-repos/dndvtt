@@ -433,8 +433,73 @@ test(
         .waitFor();
     }
     await player.getByText(/Reminders & rules/).tap();
+    const initiative = player.getByLabel("Initiative", { exact: true });
+    const waitForInitiative = async (value: string) =>
+      player.waitForFunction(
+        (expected) =>
+          document.querySelector<HTMLInputElement>(
+            'input[aria-label="Initiative"]',
+          )?.value === expected,
+        value,
+      );
+    await dm.getByText("Game Log", { exact: true }).click();
+    const publicInitiative = async (
+      event: string,
+      total: number,
+      applied: boolean,
+    ) => {
+      await addRoll(event, "Initiative", total, "Everyone");
+      const article = dm
+        .locator(".beyondLog article")
+        .filter({ hasText: "Initiative" })
+        .filter({
+          has: dm
+            .locator("b")
+            .filter({ hasText: new RegExp("^" + total + "$") }),
+        });
+      await article.waitFor({ timeout: 16000 });
+      assert.equal(
+        (await article.innerText()).includes("Initiative applied"),
+        applied,
+      );
+    };
+    await publicInitiative("reroll", 13, true);
+    await waitForInitiative("13");
+    // Use a manual value outside Mira's d20 range to distinguish the next roll.
+    await initiative.fill("31");
+    await initiative.blur();
+    await publicInitiative("after-manual", 17, false);
+    assert.equal(await initiative.inputValue(), "31");
     await player.getByText("Reroll", { exact: true }).tap();
-    await player.getByText("Reroll", { exact: true }).waitFor();
+    await player.waitForFunction(
+      () =>
+        Number(
+          document.querySelector<HTMLInputElement>(
+            'input[aria-label="Initiative"]',
+          )?.value,
+        ) < 31,
+    );
+    const local = await initiative.inputValue();
+    assert.ok(local);
+    await publicInitiative("after-waystone", local === "11" ? 12 : 11, false);
+    assert.equal(await initiative.inputValue(), local);
+    const imported = dm
+      .locator(".beyondLog article")
+      .filter({ hasText: "Initiative" });
+    assert.equal(await imported.count(), 4);
+    await dm.getByText("Party", { exact: true }).click();
+    await dm.getByText("Reconnect campaign").click();
+    await dm.getByText("Roster connected").waitFor();
+    await dm.getByText("Game Log", { exact: true }).click();
+    await dm.getByText(/Connected · /).waitFor({ timeout: 16000 });
+    assert.equal(
+      await dm.getByLabel("Auto-apply public initiative").isChecked(),
+      false,
+    );
+    assert.equal(ctx.pages().filter((p) => p.url().endsWith("/300")).length, 1);
+    assert.equal(await imported.count(), 4);
+    assert.equal(await initiative.inputValue(), local);
+    await dm.getByText("Party", { exact: true }).click();
     await player
       .locator(".actions")
       .getByText("Bonus actions", { exact: true })

@@ -38,7 +38,7 @@ export function GameLog({
               : !status.enabled
                 ? "Open the Game Log on the DM’s Beyond campaign page. Leave that tab open."
                 : !status.last || now - status.last > 65000
-                  ? "Waiting for Waystone Beyond 1.2.0. Refresh the campaign tab and open its Game Log."
+                  ? "Waiting for Waystone Beyond 1.2.1. Refresh the campaign tab and open its Game Log."
                   : !status.open
                     ? "Open Game Log on the Beyond campaign page."
                     : status.recognized

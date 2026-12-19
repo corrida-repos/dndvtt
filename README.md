@@ -165,9 +165,9 @@ Open **Tools** and pick a participant. The DM can keep private records for each 
 
 ### Updating only Waystone Beyond
 
-For Windows v0.1.0, you can update the extension without replacing the host. Extract **Waystone-Beyond.zip** and copy the contents of its **Waystone Beyond** folder into the folder you originally loaded in Chrome. In `chrome://extensions`, click Reload on Waystone Beyond. Refresh the Waystone dashboard and the open Beyond campaign and character tabs in the same profile. Reconnect in **Party** if prompted.
+If you already run Waystone v0.10.0, you can install Waystone Beyond 1.2.1 without replacing the host. Extract **Waystone-Beyond.zip** and copy the contents of its **Waystone Beyond** folder into the folder you originally loaded in Chrome. In `chrome://extensions`, click Reload on Waystone Beyond. Refresh the Waystone dashboard and the open Beyond campaign and character tabs in the same profile. Reconnect in **Party** if prompted.
 
-On connection, Waystone Beyond asks existing campaign sheet tabs to send a fresh snapshot. If an open tab has no active reader, the extension opens a new sheet in the background without reloading the old tab. If stats are still blank, bring the sheet forward and refresh it once.
+Keep one tab open for the campaign. When you reconnect, Waystone Beyond reuses the campaign tab if its reader responds, preserving the expanded Game Log. It asks existing character tabs to send a fresh snapshot. If an open tab has no active reader, the extension opens a new sheet in the background without reloading the old tab. If stats are still blank, bring the sheet forward and refresh it once.
 
 ### D&D Beyond Game Log (experimental)
 

@@ -60,6 +60,25 @@ async function portrait(url) {
   for (const b of bytes) binary += String.fromCharCode(b);
   return btoa(binary);
 }
+// Tabs opened before the extension was installed may have no live reader.
+async function askReader(tabs, path, message) {
+  for (const tab of tabs) {
+    if (!tab.url || tab.id == null) continue;
+    const url = new URL(tab.url);
+    if (
+      url.origin !== "https://www.dndbeyond.com" ||
+      !url.pathname.replace(/\/$/, "").endsWith(path)
+    )
+      continue;
+    try {
+      const reply = await chrome.tabs.sendMessage(tab.id, message);
+      if (reply?.ready) return true;
+    } catch {
+      // Try the next matching tab before opening a fresh one.
+    }
+  }
+  return false;
+}
 async function handle(msg, sender) {
   const page = new URL(sender.url);
   if (msg.type === "pair") {
@@ -72,9 +91,14 @@ async function handle(msg, sender) {
       return;
     const pair = { campaign: msg.campaign, code: msg.code, ids: [] };
     await chrome.storage.local.set({ pair });
-    await chrome.tabs.create({
-      url: "https://www.dndbeyond.com/campaigns/" + msg.campaign,
+    const tabs = await chrome.tabs.query({
+      url: "https://www.dndbeyond.com/*",
     });
+    const path = "/campaigns/" + msg.campaign;
+    if (
+      !(await askReader(tabs, path, { type: "readCampaign", id: msg.campaign }))
+    )
+      await chrome.tabs.create({ url: "https://www.dndbeyond.com" + path });
     return { ok: true };
   }
   if (page.origin !== "https://www.dndbeyond.com") return;
@@ -96,27 +120,12 @@ async function handle(msg, sender) {
         url: "https://www.dndbeyond.com/*",
       });
       for (const id of added) {
-        // A tab can predate installation or still belong to an old extension context.
-        // Leave it untouched and open one fresh sheet only if no reader responds.
-        let listening = false;
-        for (const tab of tabs) {
-          if (!tab.url || tab.id == null) continue;
-          const path = new URL(tab.url).pathname.replace(/\/$/, "");
-          if (!path.endsWith("/characters/" + id)) continue;
-          try {
-            const reply = await chrome.tabs.sendMessage(tab.id, {
-              type: "readSheet",
-              id,
-            });
-            if (reply?.ready) {
-              listening = true;
-              break;
-            }
-          } catch {
-            // Chrome reports no receiving end for tabs without a content script.
-          }
-        }
-        if (!listening)
+        if (
+          !(await askReader(tabs, "/characters/" + id, {
+            type: "readSheet",
+            id,
+          }))
+        )
           await chrome.tabs.create({
             url: "https://www.dndbeyond.com/characters/" + id,
             active: false,

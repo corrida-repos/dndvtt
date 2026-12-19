@@ -428,8 +428,24 @@ test("Beyond only applies fresh public initiative, preserving manual results and
   assert.equal(s.battle?.reviews?.length, 1);
   assert.equal(playerRows(feed).length, 4);
   combat(s, [], dm, { op: "set", id: "pc", value: null });
+  for (const op of ["hide", "exclude"]) {
+    combat(s, [], dm, { op, id: "pc" });
+    add({ event: op, at: 127 });
+    assert.equal(s.battle?.units.pc.initiative, undefined);
+    combat(s, [], dm, { op, id: "pc" });
+  }
+  s.cells = ["1,0"];
+  add({ event: "fog", at: 128 });
+  assert.equal(s.battle?.units.pc.initiative, undefined);
+  s.cells = [];
+  // A roll seen while covered must stay consumed after the reveal.
+  assert.equal(add({ event: "fog", at: 128 }), false);
+  assert.equal(s.battle?.units.pc.initiative, undefined);
+  add({ event: "visible", at: 129, total: 16 });
+  assert.equal(s.battle?.units.pc.initiative, 16);
+  combat(s, [], dm, { op: "set", id: "pc", value: null });
   s.tokens.push({ ...s.tokens[1], id: "copy" });
-  add({ at: 127, event: "ambiguous" });
+  add({ at: 130, event: "ambiguous" });
   assert.equal(s.battle?.units.pc.initiative, undefined);
 });
 
