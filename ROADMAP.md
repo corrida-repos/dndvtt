@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.9.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.9.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+Current release [v0.10.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.10.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## 1. Real-world multiplayer testing
 
@@ -19,7 +19,7 @@ The Windows connection test passed with three simulated guests and a 221 ms ping
 - [ ] **Check physical touch controls.** Rotate a phone and tablet. Pan, pinch to zoom, drag a token twice and tap Rewind once. Only the last move should be undone.
 - [ ] **Check the action menu during play.** Choose a pinned spell, bonus action or reaction on a layered map. The menu should close for targeting. Keep the caster, area of effect and dice controls visible together. Aim, change dice, roll, then return to the action list without losing the selection.
 - [ ] **Check long character names on real devices.** Open Elowen’s card in the DM Party panel and player Character panel. Verify the full name wraps and the portrait, HP, AC, speed, six ability scores, expanded sections and Refresh snapshot button fit without horizontal scrolling.
-- [ ] **Check startup and browser profiles.** Open Waystone in the wrong Chrome profile, switch to the profile with the extension and reopen the dashboard on the running host. Check the recovery instructions when a second launcher encounters port 3377 in use.
+- [ ] **Check startup and browser profiles.** Open Waystone in the wrong Chrome profile, switch to the profile with the extension and reopen the dashboard on the running host. Try **Start with chosen profile.cmd** and paste the printed link into the correct profile. The Windows host test verifies the duplicate-launch instructions and single-use sign-in.
 
 ## Butler comparison and follow-up work
 
@@ -85,6 +85,10 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 
 ## Development evidence
+
+The [v0.10.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50431712906) cover Windows upgrade from v0.9.0, recovery, duplicate launch, one-use profile sign-in and the unpacked extension. The profile test uses separate sessions against the packaged host with automatic browser launch disabled. Actual Chrome profile selection still needs a hardware check.
+
+All 58 unit and host tests, the synthetic campaign and the multiplayer suite passed. Tests fit 100 hidden tokens into a map corner and undo the placement. A pending damage review stays with the live scene while the DM previews another scene. After returning, controller dismissal clears both views without changing HP. A separate reference audit found 24 tables with 136 rows across 225 records. Every row matched its column count and the dice engine accepted all 384 roll choices, including repeated dice in different rows.
 
 The [v0.9.0 release checks](https://github.com/corrida-repos/dndvtt/actions/runs/50431024163) passed the Windows upgrade from v0.8.0, recovery and unpacked extension tests. All 56 unit and host tests, the synthetic campaign and the multiplayer suite passed. Tests check anonymous and custom portraits, denial of original image requests, map undo and redo, explicit reveal, both images in a private scene export, and independent round reminders that leave conditions unchanged.
 
