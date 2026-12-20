@@ -76,6 +76,35 @@ export function admit(
       )
       .digest("hex");
     if (feed.seen.includes(key)) continue;
+    // Collapsing a log entry can remove notation and breakdown from the DOM.
+    // Only reconcile ambiguous IDs when an actual timestamp and matching roll
+    // fields identify a single compatible record; keep explicit IDs distinct.
+    if (!row.event && row.at > 0) {
+      const matches = feed.rows.filter(
+        (item) =>
+          !item.event &&
+          item.at === row.at &&
+          item.character === row.character &&
+          item.who === row.who &&
+          item.label === row.label &&
+          item.total === row.total &&
+          (!item.formula || !row.formula || item.formula === row.formula) &&
+          (!item.detail || !row.detail || item.detail === row.detail),
+      );
+      if (matches.length === 1) {
+        const item = matches[0];
+        if (
+          item.audience === row.audience &&
+          ((!item.formula && row.formula) || (!item.detail && row.detail))
+        ) {
+          item.formula ||= row.formula;
+          item.detail ||= row.detail;
+        }
+        feed.seen.unshift(key);
+        changed = true;
+        continue;
+      }
+    }
     feed.seen.unshift(key);
     const recent =
       !baseline &&

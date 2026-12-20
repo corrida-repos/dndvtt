@@ -1,8 +1,7 @@
 import { test } from "node:test";
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
-import { testEnv, executablePath } from "./test-browser.ts";
+import { startTestServer, executablePath } from "./test-browser.ts";
 import assert from "node:assert/strict";
 import sharp from "sharp";
 
@@ -11,20 +10,8 @@ test(
   { timeout: 110000 },
   async (t) => {
     const password = randomUUID(),
-      url = "http://127.0.0.1:3739",
       dir = "data/names-" + randomUUID();
-    const server = spawn(process.execPath, ["server.ts"], {
-      env: { ...testEnv, PORT: "3739", DATA_DIR: dir, DM_PASSWORD: password },
-    });
-    t.after(() => {
-      server.kill();
-    });
-    await new Promise<void>((ok, fail) => {
-      server.stdout.on("data", (d) => {
-        if (String(d).includes("Server listening")) ok();
-      });
-      server.once("exit", () => fail(Error("Need port 3739")));
-    });
+    const url = await startTestServer(t, dir, password);
     const browser = await chromium.launch({
       executablePath,
       args: ["--no-sandbox", "--enable-unsafe-swiftshader"],

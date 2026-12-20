@@ -1,42 +1,25 @@
 import type { View } from "./shared.ts";
 import { readFile } from "node:fs/promises";
-import { executablePath, testEnv } from "./test-browser.ts";
+import { executablePath, launchTestServer } from "./test-browser.ts";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { io } from "socket.io-client";
 import { once } from "node:events";
 const password = randomUUID(),
-  url = "http://127.0.0.1:3719",
   dir = "data/test-" + randomUUID();
-async function start() {
-  const child = spawn(process.execPath, ["--import", "tsx", "server.ts"], {
-    env: {
-      ...testEnv,
-      PUBLIC_URL: "",
-      CODEX_PREVIEW_HOST: "table.example.test",
-      PORT: "3719",
-      DATA_DIR: dir,
-      DM_PASSWORD: password,
-    },
-    stdio: "inherit",
+async function start(port = "0") {
+  return launchTestServer({
+    CODEX_PREVIEW_HOST: "table.example.test",
+    PORT: port,
+    DATA_DIR: dir,
+    DM_PASSWORD: password,
   });
-  for (let i = 0; i < 80; i++) {
-    if (
-      await fetch(url + "/health").then(
-        (r) => r.ok,
-        () => false,
-      )
-    )
-      return child;
-    await new Promise((r) => setTimeout(r, 150));
-  }
-  child.kill();
-  throw Error("Startup failed");
 }
-let child = await start();
+const started = await start();
+const url = started.url;
+let child = started.server;
 const b = await chromium.launch({
   executablePath,
   args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
@@ -549,7 +532,7 @@ try {
   for (const watcher of observers) await watcher.close();
   child.kill();
   await once(child, "exit");
-  child = await start();
+  child = (await start(new URL(url).port)).server;
   await pl.waitForFunction(() => !document.querySelector(".toast"), undefined, {
     timeout: 15000,
   });

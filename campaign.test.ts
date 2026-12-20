@@ -1,4 +1,8 @@
-import { executablePath, testEnv } from "./test-browser.ts";
+import {
+  executablePath,
+  startTestServer,
+  testExtensionScript,
+} from "./test-browser.ts";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { chromium } from "playwright";
@@ -9,32 +13,38 @@ import type { View } from "./shared.ts";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
-import { spawn } from "node:child_process";
+
+test(
+  "QA servers coexist with separate ports and credentials",
+  { timeout: 15000 },
+  async (t) => {
+    const a = randomUUID(),
+      b = randomUUID();
+    const [first, second] = await Promise.all([
+      startTestServer(t, resolve("data/isolation-" + randomUUID()), a),
+      startTestServer(t, resolve("data/isolation-" + randomUUID()), b),
+    ]);
+    assert.notEqual(first, second);
+    const login = (url: string, password: string) =>
+      fetch(url + "/api/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+    assert.equal((await login(first, a)).status, 200);
+    assert.equal((await login(second, b)).status, 200);
+    assert.equal((await login(second, a)).status, 403);
+  },
+);
 
 test(
   "DM extension pairs a private campaign, syncs stats and admits only its characters",
   { timeout: 260000 },
   async (t) => {
     const dir = resolve("data/campaign-" + randomUUID()),
-      password = randomUUID(),
-      url = "http://127.0.0.1:3377";
+      password = randomUUID();
     const extension = resolve("Waystone Beyond");
-    const server = spawn(process.execPath, ["server.ts"], {
-      env: {
-        ...testEnv,
-        PORT: "3377",
-        DATA_DIR: dir,
-        DM_PASSWORD: password,
-      },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    t.after(() => server.kill());
-    await new Promise<void>((ok, fail) => {
-      server.stdout.on("data", (b) => {
-        if (String(b).includes("Server listening")) ok();
-      });
-      server.on("exit", () => fail(Error("Test needs port 3377")));
-    });
+    const url = await startTestServer(t, dir, password);
     const opts = {
       executablePath,
       args: ["--no-sandbox", "--enable-unsafe-swiftshader"],
@@ -83,13 +93,16 @@ test(
         },
       },
     };
-    vm.runInNewContext(readFileSync(extension + "/worker.js", "utf8"), {
-      chrome,
-      URL,
-      AbortSignal,
-      fetch,
-      console,
-    });
+    vm.runInNewContext(
+      testExtensionScript(readFileSync(extension + "/worker.js", "utf8"), url),
+      {
+        chrome,
+        URL,
+        AbortSignal,
+        fetch,
+        console,
+      },
+    );
     await ctx.exposeBinding(
       "dispatchFixture",
       ({ page }, msg) =>
@@ -108,7 +121,10 @@ test(
         },
       };
     });
-    const localScript = readFileSync(extension + "/local.js", "utf8");
+    const localScript = testExtensionScript(
+      readFileSync(extension + "/local.js", "utf8"),
+      url,
+    );
     await ctx.addInitScript({
       content:
         'window.addEventListener("DOMContentLoaded",()=>{' +

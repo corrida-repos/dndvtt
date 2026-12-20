@@ -449,6 +449,41 @@ test("Beyond only applies fresh public initiative, preserving manual results and
   assert.equal(s.battle?.units.pc.initiative, undefined);
 });
 
+test("Beyond collapse preserves a timestamped roll's breakdown and distinct equal rolls", () => {
+  const s = scene(),
+    feed = { ...newFeed(), enabledAt: 100 };
+  const room = { id: "r" };
+  const row = {
+    event: "",
+    at: 120,
+    who: "Mage",
+    label: "Damage",
+    total: 12,
+    formula: "2d6",
+    detail: "6+6",
+    audience: "everyone",
+  };
+  const add = (extra: object) =>
+    admit(room, s, feed, batch.parse([{ ...row, ...extra }]), 150, false);
+  add({});
+  add({ formula: "", detail: "" });
+  assert.equal(feed.rows.length, 1);
+  assert.equal(feed.rows[0].detail, "6+6");
+  assert.equal(playerRows(feed).length, 1);
+  assert.equal(s.battle?.reviews?.length, 1);
+  add({ at: 121 });
+  add({ event: "distinct-1" });
+  add({ event: "distinct-2" });
+  assert.equal(feed.rows.length, 4);
+  add({ at: 122, formula: "", detail: "" });
+  add({ at: 122 });
+  assert.equal(feed.rows.length, 5);
+  assert.equal(feed.rows[0].detail, "6+6");
+  add({ at: 123, formula: "", detail: "" });
+  add({ at: 123, audience: "private" });
+  assert.equal(playerRows(feed)[0].detail, "");
+});
+
 test("Butler dice choices keep the right d20 and double only damage dice", () => {
   for (const [mode, expected] of [
     ["advantage", 21],

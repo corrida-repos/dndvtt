@@ -148,6 +148,7 @@ export type Permissions = Partial<
 >;
 export type BeyondRoll = {
   key: string;
+  event?: string;
   at: number;
   received: number;
   character?: string;

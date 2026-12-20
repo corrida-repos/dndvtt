@@ -3,36 +3,30 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:https";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  cpSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { spawn, execFileSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { chromium } from "playwright";
-import { testEnv } from "./test-browser.ts";
+import { startTestServer, testExtensionScript } from "./test-browser.ts";
 
 test(
   "Unpacked Chrome extension pairs, refreshes and reconnects with open tabs",
   { timeout: 80000 },
   async (t) => {
-    const password = randomUUID(),
-      url = "http://127.0.0.1:3377";
-    const server = spawn(process.execPath, ["server.ts"], {
-      env: {
-        ...testEnv,
-        PORT: "3377",
-        DATA_DIR: resolve("data/extension-" + randomUUID()),
-        DM_PASSWORD: password,
-      },
-      stdio: ["ignore", "pipe", "inherit"],
-    });
-    t.after(() => server.kill());
-    await new Promise<void>((ok, fail) => {
-      server.stdout.on("data", (b) => {
-        if (String(b).includes("Server listening")) ok();
-      });
-      server.once("exit", () => fail(Error("Extension check needs port 3377")));
-    });
+    const password = randomUUID();
+    const url = await startTestServer(
+      t,
+      resolve("data/extension-" + randomUUID()),
+      password,
+    );
     // Chrome-created tabs can navigate before Playwright installs page routes.
     // Serve those first requests locally as well, with no external DNS fallback.
     const beyond = "https://www.dndbeyond.com";
@@ -90,7 +84,12 @@ test(
         ).publicKey.export({ format: "der", type: "spki" }),
       )
       .digest("base64");
-    const path = resolve("Waystone Beyond");
+    const path = resolve(dir, "extension");
+    cpSync(resolve("Waystone Beyond"), path, { recursive: true });
+    for (const script of ["worker.js", "local.js"]) {
+      const file = resolve(path, script);
+      writeFileSync(file, testExtensionScript(readFileSync(file, "utf8"), url));
+    }
     const ctx = await chromium.launchPersistentContext("", {
       executablePath: chromium.executablePath(),
       channel: "chromium",
