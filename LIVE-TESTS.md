@@ -6,7 +6,7 @@ These checks can wait until the equipment or players are available. Work on the 
 
 One local Chrome session with a signed-in Beyond campaign and a disposable room. Waystone build and extension version were unverified. The numbered notes match the original checklist order. Only fully observed checks are ticked. **21 remain open** across 2 failures, 13 partial checks and 6 blocked checks.
 
-**Start with checks 3 and 4.** Record the host release and the version shown in Chrome’s extension manager. Use one linked campaign tab, open Game Log and start sync. Record the Waystone status before rolling and after a new public roll. If that roll arrives, test automatic initiative on one visible matching character. Keep player devices for the independent checks below. DM preview alone cannot establish what reaches a guest browser.
+**Retest checks 3 and 4 first.** Across three rounds on the same device, restarting sync and refreshing alone left the connection waiting. After the extension update, reconnecting the campaign restored imports. Record both versions and re-enable automatic initiative after reconnect. Compare explicitly public, private and ambiguous rolls with an independent guest. Check that collapsing an entry preserves its breakdown without adding a copy, and that distinct equal rolls remain separate.
 
 ## DM laptop and signed-in Chrome
 
@@ -15,9 +15,9 @@ One local Chrome session with a signed-in Beyond campaign and a disposable room.
 - [ ] **Verify the live Beyond roster.** The DM’s Chrome test found all five characters. Elowen’s stats appeared after refreshing her sheet. Repeat from a cold start and after reconnecting with tabs already open. Record any manual refresh needed. Check updated artwork, multiclass stats, missing sections, spells, slots and removal from the roster. With one campaign tab open, choose Reconnect campaign. Confirm Chrome reuses the tab and the next roll arrives once.
   - **2 · PARTIAL** — All five IDs appeared. All five sheets needed **Refresh snapshot** before stats appeared. Multiclass levels displayed and snapshots survived reconnect. Repeat with one campaign tab and record tab count and time to first automatic snapshot.
 - [ ] **Verify the live Beyond Game Log.** Keep the campaign log expanded on the DM laptop. Roll on Beyond from each player device. Compare the roller, action, formula, breakdown and total in Waystone. Check grouped attacks and damage, private rolls, unclear audiences, refreshes and duplicate entries. Record any missed or incorrectly shared rolls.
-  - **3 · FAIL** — Beyond showed an initiative roll after log sync started, the campaign tab refreshed and Game Log opened. Waystone stayed at “Waiting for Waystone Beyond 1.2.1” with no rolls. Verify the installed extension version independently.
+  - **3 · FAIL** — Partial recovery. Historical rolls and four fresh results arrived. Roller, formula, breakdown and totals matched (12, 3, 5, 6). Initiative became ROLL and Longsword became TO HIT or DAMAGE. Collapsing results duplicated 12, 3 and 5. An earlier zero also appeared twice. All four fresh rolls stayed in DM view. Audience and grouping remain unverified.
 - [ ] **Verify initiative end to end.** Enable automatic initiative, roll and reroll on Beyond, then set a manual value and roll again. Confirm only a unique visible campaign token updates, manual and in-app values win, and a reconnect never replays old rolls into combat.
-  - **4 · FAIL** — The public initiative test never reached Waystone. Local rolling worked and a manual value persisted. Repeat after a new public roll imports successfully, then check overrides and replay.
+  - **4 · FAIL** — With auto-apply enabled, initiative 12 then 3 reached the log but left one visible matching token with no override at ?. Another token retained manual 17. Neither imported roll had a verified public marker. Test again with explicitly public initiative before attributing this to tracker logic.
 
 - [ ] **Character refresh.** Request a new snapshot from a player device. Confirm that only the DM needs the extension. Compare multiclass and Moon druid form guidance with the live sheet for each edition. Check that sharing a form keeps private notes hidden.
   - **5 · PARTIAL** — DM refresh worked for all five. Player requests, forms and notes remain open.
@@ -70,3 +70,4 @@ One local Chrome session with a signed-in Beyond campaign and a disposable room.
 | Date | Release and extension | Device, browser and network | Check | Result and steps to reproduce |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | Both unverified | Local Chrome, one device | 1–22 | 1 pass, 2 failures, 13 partial, 6 blocked. See numbered notes above. |
+| 2026-12-20 | Extension updated, versions unverified | Same local Chrome session | 3–4 | Consolidated retest. Connection recovered after reconnect. Both checks remain open and totals are unchanged. |
