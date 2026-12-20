@@ -6,6 +6,16 @@ Current release [v0.14.0](https://github.com/corrida-repos/dndvtt/releases/tag/v
 
 [Saved live test backlog](LIVE-TESTS.md) · DM laptop, Beyond, remote players and combat. Keep these checks separate from automated results. Add new hardware and live play checks there as they arise. Continue development while they wait.
 
+### Signed-in Chrome findings · 20 December 2026
+
+[Live results](LIVE-TESTS.md#latest-live-results--20-december-2026) cover one device with unverified host and extension versions. Attack follow-ups passed locally. The two observed failures share a missing Game Log import. The cause remains open.
+
+- [ ] **Restore Game Log delivery first** (checks 3–4). Verify the loaded extension version and campaign binding. Distinguish missing or stale updates from a closed log or an unrecognized roll. Confirm a fresh public roll arrives once before checking initiative, manual precedence, privacy and reconnect. [GameLog.tsx](GameLog.tsx) displays a fixed version string when no update has arrived within 65 seconds.
+- [ ] **Check automatic snapshots** (2, 5). Reproduce the five placeholders with existing tabs and a cold start. Confirm stats load without five manual requests and reconnect reuses the campaign tab.
+- [ ] **Allow dice changes during targeting** (12). [AimDice](Aim.tsx) shows fixed text for a single formula. Verify an edited roll keeps the caster, template, audience and pinned action intact without changing stats.
+- [ ] **Keep Invite responsive** (6). The local session stalled at a browser alert. Check successful copying, clipboard fallback and tunnel startup independently. Verify a remote guest can join.
+- [ ] **Finish independent and device checks** (6–11, 13–17, 19–22). Verify fog and private data in fresh guest sessions, physical touch controls, a full round, prepared encounters, skills, reference tables and portrait framing.
+
 ## 1. Real-world multiplayer testing
 
 The Windows connection test passed with three simulated guests and a 221 ms ping. A full session with remote players is still open.

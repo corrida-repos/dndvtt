@@ -2,43 +2,71 @@
 
 These checks can wait until the equipment or players are available. Work on the [roadmap](ROADMAP.md) continues independently. Add new live checks here. Keep each one open until someone records the outcome on real equipment. Use a disposable room and avoid sharing credentials, campaign URLs or invitation links in reports.
 
+## Latest live results · 20 December 2026
+
+One local Chrome session with a signed-in Beyond campaign and a disposable room. Waystone build and extension version were unverified. The numbered notes match the original checklist order. Only fully observed checks are ticked. **21 remain open** across 2 failures, 13 partial checks and 6 blocked checks.
+
+**Start with checks 3 and 4.** Record the host release and the version shown in Chrome’s extension manager. Use one linked campaign tab, open Game Log and start sync. Record the Waystone status before rolling and after a new public roll. If that roll arrives, test automatic initiative on one visible matching character. Keep player devices for the independent checks below. DM preview alone cannot establish what reaches a guest browser.
+
 ## DM laptop and signed-in Chrome
 
 - [ ] **Check startup and browser profiles.** Open Waystone in the wrong Chrome profile, switch to the profile with the extension and reopen the dashboard on the running host. Try **Start with chosen profile.cmd** and paste the printed link into the correct profile. The Windows host test verifies the duplicate-launch instructions and single-use sign-in.
+  - **1 · BLOCKED** — Authenticated dashboard and disposable room worked. Windows launch and profile switching were unavailable.
 - [ ] **Verify the live Beyond roster.** The DM’s Chrome test found all five characters. Elowen’s stats appeared after refreshing her sheet. Repeat from a cold start and after reconnecting with tabs already open. Record any manual refresh needed. Check updated artwork, multiclass stats, missing sections, spells, slots and removal from the roster. With one campaign tab open, choose Reconnect campaign. Confirm Chrome reuses the tab and the next roll arrives once.
+  - **2 · PARTIAL** — All five IDs appeared. All five sheets needed **Refresh snapshot** before stats appeared. Multiclass levels displayed and snapshots survived reconnect. Repeat with one campaign tab and record tab count and time to first automatic snapshot.
 - [ ] **Verify the live Beyond Game Log.** Keep the campaign log expanded on the DM laptop. Roll on Beyond from each player device. Compare the roller, action, formula, breakdown and total in Waystone. Check grouped attacks and damage, private rolls, unclear audiences, refreshes and duplicate entries. Record any missed or incorrectly shared rolls.
+  - **3 · FAIL** — Beyond showed an initiative roll after log sync started, the campaign tab refreshed and Game Log opened. Waystone stayed at “Waiting for Waystone Beyond 1.2.1” with no rolls. Verify the installed extension version independently.
 - [ ] **Verify initiative end to end.** Enable automatic initiative, roll and reroll on Beyond, then set a manual value and roll again. Confirm only a unique visible campaign token updates, manual and in-app values win, and a reconnect never replays old rolls into combat.
+  - **4 · FAIL** — The public initiative test never reached Waystone. Local rolling worked and a manual value persisted. Repeat after a new public roll imports successfully, then check overrides and replay.
 
 - [ ] **Character refresh.** Request a new snapshot from a player device. Confirm that only the DM needs the extension. Compare multiclass and Moon druid form guidance with the live sheet for each edition. Check that sharing a form keeps private notes hidden.
+  - **5 · PARTIAL** — DM refresh worked for all five. Player requests, forms and notes remain open.
 
 ## Remote play and device controls
 
 - [ ] **Play over the public tunnel.** Host on the DM’s Windows laptop. Join the same room from a remote laptop, tablet and phone. Check that moves, drawings and pings agree. Disconnect and rejoin one player and verify the last position persists.
+  - **6 · BLOCKED** — An Invite alert stalled the original tab. Reopening locally preserved state. No independent remote join was available.
 - [ ] **Check permissions and fog.** Have a guest upload and place a token, move another unlocked piece and try a DM-locked piece. Use a fresh guest session to confirm covered artwork and hidden token placements never reach the browser. Reveal an area and check the new view.
+  - **7 · PARTIAL** — DM preview hid four creatures and showed only the one revealed alongside the player character. Guest permissions and payload confidentiality remain unverified.
 - [ ] **Check physical touch controls.** Rotate a phone and tablet. Pan, pinch to zoom, drag a token twice and tap Rewind once. Only the last move should be undone.
+  - **8 · BLOCKED** — No physical touch device available.
 - [ ] **Check long character names on real devices.** Open Elowen’s card in the DM Party panel and player Character panel. Verify the full name wraps and the portrait, HP, AC, speed, six ability scores, expanded sections and Refresh snapshot button fit without horizontal scrolling.
+  - **9 · PARTIAL** — DM view displayed the long name, all six abilities, vitals and refresh control. Check overflow and player layouts.
 - [ ] **Visibility on a large map.** Compare each player's screen with the DM preview for that player around a wall, a window and a manual fog boundary. Check bright and dim light and different senses. Record slow redraws or mismatches.
+  - **10 · BLOCKED** — Only a blank tabletop was used.
 - [ ] **Shared portraits.** Use two creatures with the same artwork. Disguise one, then reveal it. Check the portrait and name before and after the reveal in the tracker and roll list.
+  - **11 · PARTIAL** — One of four identical creatures was revealed in preview. Disguises and player tracker and log consistency remain open.
 
 ## One combat round
 
 - [ ] **Check the action menu during play.** Choose a pinned spell, bonus action or reaction on a layered map. The menu should close for targeting. Keep the caster, area of effect and dice controls visible together. Aim, change dice, roll, then return to the action list without losing the selection.
+  - **12 · PARTIAL** — Pinned Guiding Bolt supported aiming, rolling and returning with the pin intact. The single 4d6 formula was fixed text. Retest editing, layered maps, bonus actions and reactions.
 - [ ] **Check status updates during play.** Send a named condition and a temporary HP request. Confirm only the DM and controller see them, let the controller edit their own HP and check Done clears both views. Check the alert volume during a full combat round. Test a private scene preview while the live scene has pending requests. Each scene currently has its own queue.
+  - **13 · PARTIAL** — Blinded and temporary HP requests persisted on reopen. Check controller visibility, manual edits, dismissal, volume and scene isolation.
 - [ ] **Turn and life status notices.** Run a complete round with several players. Verify the turn reminder follows the controller, Follow turns respects hidden units and each player understands when to act. Check Stable, Dead, Recover and Revive leave HP and death saves alone.
+  - **14 · PARTIAL** — Stable, Dead and Revive preserved HP and death saves. The first turn reminder appeared. Check Recover and a full round with controllers.
 - [ ] **Private DM rolls.** Roll for a trap or mob and send a status request. Confirm the player can apply the change manually without seeing private dice or another unit's hidden stats.
+  - **15 · PARTIAL** — Private rolls were absent from DM player preview. Verify independently with a guest.
 - [ ] **Full party and large encounters.** Check the Party overview and group controls on a small laptop. Import a group over occupied squares. Check the gray and gold markers, try moving the preview to clear space, then test a deliberate stack and undo. Check which actions, station orders or attack descriptions the table needs to share.
+  - **16 · PARTIAL** — All five characters and a three-piece deployment worked. Preview markers were inconclusive. Repeat with an imported group over occupied squares.
 - [ ] **Creature names.** Place three copies of a saved creature, name the middle one by hand and add another copy. Check that the new piece gets D and the custom name stays on the map and turn tracker. Export the encounter, import it into an empty scene with the same collection and verify the custom name again.
-- [ ] **Attack follow-ups.** Give a saved creature two attacks with the same bonus but different damage dice. Put one damage roll on a new line starting with **Hit:**. Roll each attack from the card. Verify that only its own damage and critical choices appear, the chosen audience is respected and HP stays unchanged.
+  - **17 · PARTIAL** — A through D worked and the renamed second piece kept its name on the map and tracker. Only the export and import check remains.
+- [x] **Attack follow-ups.** Give a saved creature two attacks with the same bonus but different damage dice. Put one damage roll on a new line starting with **Hit:**. Roll each attack from the card. Verify that only its own damage and critical choices appear, the chosen audience is respected and HP stays unchanged.
+  - **18 · PASS** — Two attacks with the same bonus offered only their respective 2d6+2 and 1d8+2 damage and critical options, including the separate Hit line. The roll stayed private locally and HP stayed at 20. Independent privacy remains under check 15.
 - [ ] **Beyond skills.** Compare a proficient skill, expertise and a negative modifier on the signed-in sheet with the dice Waystone offers. Verify a roll leaves the sheet unchanged.
+  - **19 · PARTIAL** — All 18 skills imported. Compare the three modifier cases and check that rolling leaves the sheet unchanged.
 - [ ] **DM references.** On the smallest DM laptop, expand a ship or trap table with long descriptions. Check the headers, rows and dice buttons remain readable and usable. Review a legendary action with a printed cost and confirm the DM tracks spending manually.
+  - **20 · BLOCKED** — The session became unreliable before this check.
 
 ## Portraits and names
 
 - [ ] On the DM laptop, choose a tall phone photo and a wide illustration. Check orientation and framing at different zoom levels, then save round and square versions under distinct names. Compare the preview with the placed pieces on a phone and tablet, including after reconnecting.
+  - **21 · BLOCKED** — No suitable photos or second device were available.
 - [ ] Place a hidden group with fantasy names. Edit one, reroll the rest and reveal just one token. Check that players see only the revealed name and artwork. Try renaming an owned upload by touch with the keyboard open. Verify the Beyond sheet name and portrait stay intact.
+  - **22 · PARTIAL** — DM preview respected selective reveal for lettered pieces. Fantasy rerolls, owned uploads, touch keyboard and Beyond identity still need testing.
 
 ## Record a result
 
 | Date | Release and extension | Device, browser and network | Check | Result and steps to reproduce |
 | --- | --- | --- | --- | --- |
-| | | | | |
+| 2026-12-20 | Both unverified | Local Chrome, one device | 1–22 | 1 pass, 2 failures, 13 partial, 6 blocked. See numbered notes above. |
