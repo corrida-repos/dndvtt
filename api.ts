@@ -16,25 +16,14 @@ export async function api(path: string, body?: any) {
   if (!r.ok) throw Error(result.error || "Try again later");
   return result;
 }
-export async function invite(key: string) {
-  let hosting;
-  try {
-    hosting = await api("hosting");
-  } catch {
-    alert("Could not check the player link. Please try again.");
-    return;
-  }
+export async function inviteLink(key: string) {
+  const hosting = await api("hosting").catch(() => {
+    throw Error("Could not check the player link. Please try again.");
+  });
   if (hosting.home && !hosting.origin) {
-    alert(
+    throw Error(
       "The player tunnel is offline or still connecting. Check the Waystone window and try again.",
     );
-    return;
   }
-  const url = (hosting.origin || location.origin) + "/join/" + key;
-  try {
-    await navigator.clipboard.writeText(url);
-    alert("Invite link copied");
-  } catch {
-    prompt("Copy invite link", url);
-  }
+  return (hosting.origin || location.origin) + "/join/" + key;
 }

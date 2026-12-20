@@ -81,6 +81,35 @@ try {
   await dm.getByText("Create room").click();
   await dm.waitForSelector(".board");
   const r = (await (await dm.request.get(url + "/api/rooms")).json())[0];
+  const inviteDialog = dm.getByRole("dialog", { name: "Invite players" });
+  let nativeInviteDialogs = 0;
+  const countDialog = () => nativeInviteDialogs++;
+  dm.on("dialog", countDialog);
+  await dm.evaluate(`Object.defineProperty(navigator.clipboard, "writeText", {
+    configurable: true,
+    value: () => Promise.reject(new Error("Clipboard denied")),
+  })`);
+  await dm.getByRole("button", { name: "Invite", exact: true }).click();
+  await inviteDialog.getByText(/select and copy/i).waitFor();
+  assert.equal(
+    await inviteDialog.getByLabel("Invite link").inputValue(),
+    url + "/join/" + r.invite,
+  );
+  await inviteDialog.getByRole("button", { name: "Close" }).click();
+  assert.equal(nativeInviteDialogs, 0);
+  await dm.route("**/api/hosting", (route) =>
+    route.fulfill({ json: { home: true, origin: null } }),
+  );
+  await dm.getByRole("button", { name: "Invite", exact: true }).click();
+  await inviteDialog.getByText(/tunnel is offline/).waitFor();
+  assert.equal(await inviteDialog.getByLabel("Invite link").count(), 0);
+  await dm.keyboard.press("Escape");
+  await inviteDialog.waitFor({ state: "hidden" });
+  await dm.unroute("**/api/hosting");
+  await dm.evaluate(() => {
+    delete (navigator.clipboard as any).writeText;
+  });
+  dm.off("dialog", countDialog);
   await pl.goto(url + "/join/" + r.invite);
   await pl.locator("#value").fill("Wizard");
   await pl.getByText("Join room").click();

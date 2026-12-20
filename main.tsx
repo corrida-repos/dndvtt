@@ -10,7 +10,6 @@ import {
   ArrowRight,
   Plus,
   Copy,
-  Link2,
   Trash2,
   Pencil,
   RefreshCw,
@@ -24,7 +23,8 @@ import "@fontsource/cinzel/latin-600.css";
 import "./style.css";
 import Landscape from "./Landscape";
 import Table from "./Table";
-import { api, invite } from "./api";
+import { api } from "./api";
+import { InviteButton } from "./Invite";
 function Brand() {
   return (
     <div className="brand">
@@ -314,9 +314,7 @@ function Dashboard() {
                 <a className="primary" href={"/room/" + r.id}>
                   Open room <ArrowRight />
                 </a>
-                <button title="Copy invite" onClick={() => invite(r.invite)}>
-                  <Link2 />
-                </button>
+                <InviteButton invite={r.invite} compact />
                 {[
                   ["rename", Pencil],
                   ["duplicate", Copy],

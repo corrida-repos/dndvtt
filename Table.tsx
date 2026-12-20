@@ -20,7 +20,6 @@ import {
   Eraser,
   CloudFog,
   Radio,
-  Link2,
   PanelRight,
   Grid3X3,
   Magnet,
@@ -62,7 +61,8 @@ import {
   feet,
   terrain,
 } from "./shared";
-import { api, invite } from "./api";
+import { api } from "./api";
+import { InviteButton } from "./Invite";
 import { Tiles } from "./Map";
 const tools = {
   Select: MousePointer2,
@@ -903,12 +903,7 @@ function Board({
               Exit player view
             </button>
           )}
-          {dm && (
-            <button className="primary" onClick={() => invite(v.invite)}>
-              <Link2 />
-              Invite
-            </button>
-          )}
+          {dm && <InviteButton invite={v.invite} />}
           {!dm && !watch && (
             <button
               onClick={async () => {

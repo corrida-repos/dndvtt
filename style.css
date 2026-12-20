@@ -1584,7 +1584,8 @@ label.upload.primary {
   padding: 4px;
 }
 
-.nameDialog {
+.nameDialog,
+.inviteDialog {
   background: var(--panel);
   color: inherit;
   border: 1px solid #435866;
@@ -1595,17 +1596,20 @@ label.upload.primary {
   overflow: auto;
   max-height: 94dvh;
 }
-.nameDialog::backdrop {
+.nameDialog::backdrop,
+.inviteDialog::backdrop {
   background: #040b12b8;
 }
-.nameDialog form {
+.nameDialog form,
+.inviteContent {
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 18px;
   max-height: 93dvh;
 }
-.nameDialog label {
+.nameDialog label,
+.inviteContent label {
   display: grid;
   min-width: 0;
   gap: 5px;
@@ -1613,7 +1617,8 @@ label.upload.primary {
   font-size: 13px;
 }
 .nameDialog input,
-.nameDialog select {
+.nameDialog select,
+.inviteContent input {
   width: 100%;
   font-size: 16px;
   color: #f5efe5;
@@ -1718,7 +1723,8 @@ label.upload.primary {
   color: var(--accent);
 }
 @media (max-height: 500px) {
-  .nameDialog form {
+  .nameDialog form,
+  .inviteContent {
     max-height: none;
     gap: 8px;
     padding: 12px;
