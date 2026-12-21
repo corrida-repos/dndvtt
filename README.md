@@ -8,7 +8,13 @@ A personal virtual tabletop for one DM and invited players. The server persists 
 
 Waystone is for one DM who always hosts on their own computer. Keep DM controls local, store campaigns on that computer and support remote guests by invitation. The default Windows release uses a free Cloudflare Quick Tunnel. The developer server and VPS setup below are optional.
 
-### Windows x64
+### Desktop app in this fork
+
+The Electron shell reuses the existing React dashboard and Node host. For development on Windows, install Node 24, run `npm run desktop:install`, then `npm run desktop`. The install command uses the shipped native prebuilds and downloads Electron without requiring Visual Studio C++ tools. Close any other Waystone host first; the desktop app uses port 3377 and the existing `%LOCALAPPDATA%\Waystone` data and backup folders.
+
+Run `npm run desktop:package` to create a standalone Windows installer. It bundles Node 24 and cloudflared, so players and DMs do not need to install either. Automatic desktop update downloads are enabled by default; toggle **Waystone → Automatically download updates**, or use **Check for updates…** for a manual check. Desktop updates are published by pushing a version-matched `vX.Y.Z` tag. The installer is not code-signed. The app installs Waystone Beyond into `%LOCALAPPDATA%\Waystone\Beyond` and guides you through loading it in Chrome. Use **Waystone → Open dashboard in browser (Beyond extension)** to pair with the extension; the desktop window itself does not load browser extensions.
+
+### Portable Windows launcher
 
 Extract the entire release ZIP, then double-click **Start Waystone.cmd**. No separate Node, Cloudflare account or domain is needed. The launcher opens the browser using a private, one-use link. If you have multiple profiles, use **Start with chosen profile.cmd** instead. It prints a link for you to paste into the profile with Waystone Beyond and skips automatic browser launch. Press Enter in the launcher to sign in again. Anyone with access to that launcher can act as DM. Protect your Windows account.
 
@@ -18,9 +24,13 @@ The dashboard listens on 127.0.0.1 port 3377. A second loopback port receives tr
 
 Data and backups live under `%LOCALAPPDATA%\Waystone` across upgrades. Stop the launcher before copying data. Preserve existing files before restoring a snapshot. Replace the data directory with a copy of a dated backup folder and relaunch. Keep an off-device copy. Each daily backup contains copies of all referenced assets. See the upload limits below.
 
+### Waystone Beyond extension updates
+
+The extension remains free; there is no Chrome Web Store account or fee. The desktop installer includes a copy and places it in the extension folder; it then checks public GitHub Releases for newer versions and updates that same folder. **Automatically check for Waystone Beyond updates** is enabled by default; use **Check for Waystone Beyond updates…** to check immediately. When the app reports that an update is ready, open `chrome://extensions` and click **Reload** beside Waystone Beyond. Chrome does not allow desktop apps to reload unpacked extensions automatically. To publish an extension release, push an `extension-vX.Y.Z` tag matching `Waystone Beyond/manifest.json`; GitHub Actions creates the free release and checksum assets.
+
 ### D&D Beyond campaign setup (optional)
 
-1. On the hosting PC, sign in to D&D Beyond as the campaign DM in Chrome or Edge. Open chrome://extensions or edge://extensions, enable Developer mode, select Load unpacked and choose the extracted Waystone Beyond folder. Repeat on each computer that hosts games. When upgrading, load the folder from the new release.
+1. On the hosting PC, sign in to D&D Beyond as the campaign DM in Chrome or Edge. In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and choose `%LOCALAPPDATA%\Waystone\Beyond`. The desktop app can open this folder from **Waystone → Set up Waystone Beyond in Chrome…**. Repeat on each computer that hosts games.
 2. Reload the local Waystone dashboard in that browser profile. Open a room, choose Party and paste the campaign page URL (for example https://www.dndbeyond.com/campaigns/123). Click Link campaign. Linking ends existing guest sessions.
 3. Keep the campaign and character tabs open. Reload any tabs that were open before installation. Wait for Roster connected and check the names, portraits and stats before sharing the Waystone invite. Use Reconnect campaign after restarting Waystone. Each browser profile syncs one room at a time.
 4. Players choose any free campaign character or paste its sheet URL and tap Join room. In Character, choose Place token and tap the map. On phones open Library first. Players need no extension or DM approval. Only invite trusted people. Anyone with the invitation can see the roster and claim an available character. Waystone does not verify ownership.
@@ -36,6 +46,8 @@ On Linux with Node 24, npm, curl, zip and unzip installed, run `npm ci`, then `b
 Use Node 24 and run `npm ci`. Start `npm run dev` and open http://127.0.0.1:3378 with the temporary password printed in the terminal. The development process keeps rooms in `data/dev/rooms`, rebuilds the client in `data/dev/client` and restarts the server after backend edits. Reload the page after frontend changes. It does not start a tunnel or load the host's .env. To exercise the installed extension manually, stop any other host and start with `DEV_PORT=3377 npm run dev` in Bash. Stop that instance before running campaign tests.
 
 For browser tests use system Chromium at /usr/bin/chromium, set CHROMIUM to the browser executable or run `npx playwright install chromium`. Run `npm run verify` for the build, unit and host tests, campaign integration and multiplayer checks. Browser tests use loopback ports 3377 and 3719 and unique data directories. The campaign test uses synthetic Beyond pages in Chromium and simulates Chrome extension messaging, storage and tabs. It checks two players joining by sheet link and portrait, duplicate and outsider rejection, token placement, HP updates and access removal. It does not require a Beyond account or verify live Beyond markup or extension installation.
+
+On Windows, `npm run desktop:test` exercises extension downloads and desktop host shutdown. After `npm run desktop:package`, run `npm run desktop:package:test` to launch the packaged app and verify its bundled host and extension installation.
 
 ## Run locally
 
@@ -174,7 +186,7 @@ Open **Tools** and choose an activity. Add a prepared feature to start playing i
 
 ### Updating only Waystone Beyond
 
-Extract **Waystone-Beyond.zip** and copy the contents of its **Waystone Beyond** folder into the folder you originally loaded in Chrome. In `chrome://extensions`, click Reload on Waystone Beyond. Refresh the Waystone dashboard and the open Beyond campaign and character tabs in the same profile. Reconnect in **Party** if prompted. Waystone Beyond 1.2.2 and the current host preserve named rolls and distinguish multiple identical results in the same second.
+For the desktop app, it downloads and replaces the extension files for you. In `chrome://extensions`, click **Reload** on Waystone Beyond, then refresh the Waystone dashboard and open Beyond campaign and character tabs in that profile. Reconnect in **Party** if prompted. For portable installs, extract **Waystone-Beyond.zip** and replace the files in the folder originally loaded in Chrome. Waystone Beyond 1.2.2 and the current host preserve named rolls and distinguish multiple identical results in the same second.
 
 Keep one tab open for the campaign. When you reconnect, Waystone Beyond reuses the campaign tab if its reader responds, preserving the expanded Game Log. It asks existing character tabs to send a fresh snapshot. If an open tab has no active reader, the extension opens a new sheet in the background without reloading the old tab. If stats are still blank, bring the sheet forward and refresh it once.
 

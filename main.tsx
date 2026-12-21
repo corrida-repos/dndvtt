@@ -200,22 +200,42 @@ function Login({ onLogin }: { onLogin: (user: Viewer) => void }) {
   );
 }
 function ConnectionCheck() {
-  const [home, setHome] = useState(false),
+  const [hosting, setHosting] = useState<{ home: boolean; origin: string }>(),
+    [hostingError, setHostingError] = useState(""),
     [busy, setBusy] = useState(false),
     [status, setStatus] = useState(
       "Check that two guests can reach your table.",
     );
   useEffect(() => {
-    api("hosting")
-      .then((h) => setHome(h.home))
-      .catch(() => {});
+    let active = true;
+    const refresh = async () => {
+      try {
+        const next = await api("hosting");
+        if (active) {
+          setHosting(next);
+          setHostingError("");
+        }
+      } catch (e) {
+        if (active)
+          setHostingError(
+            e instanceof Error ? e.message : "Could not check the player connection.",
+          );
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 3000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, []);
-  if (!home) return null;
+  if (!hosting?.home && !hostingError) return null;
+  if (hosting && !hosting.home) return null;
   return (
     <section className="networkCheck row">
       <button
         className="on"
-        disabled={busy}
+        disabled={busy || !hosting?.origin}
         onClick={async () => {
           setBusy(true);
           setStatus("Joining through Cloudflare…");
@@ -235,7 +255,16 @@ function ConnectionCheck() {
       >
         {busy ? "Testing…" : "Test connection"}
       </button>
-      <p role="status">{status}</p>
+      <div>
+        <p role="status">
+          {hostingError
+            ? hostingError
+            : hosting?.origin
+              ? "Player connection ready. You can share room invitations."
+              : "Player connection is not ready yet. You can prepare locally while it starts."}
+        </p>
+        <p role="status">{status}</p>
+      </div>
     </section>
   );
 }
