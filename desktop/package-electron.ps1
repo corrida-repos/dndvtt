@@ -35,7 +35,8 @@ try {
   if ((Get-Sha256 $nodeArchive) -ne "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc") {
     throw "Unexpected Node.js archive checksum."
   }
-  Expand-Archive -LiteralPath $nodeArchive -DestinationPath $nodeExtract
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [System.IO.Compression.ZipFile]::ExtractToDirectory($nodeArchive, $nodeExtract)
   $nodeFolder = Join-Path $nodeExtract "node-v24.24.0-win-x64"
   Copy-Item (Join-Path $nodeFolder "node.exe") -Destination $runtime
   Copy-Item (Join-Path $nodeFolder "LICENSE") -Destination (Join-Path $runtime "node-LICENSE.txt")
