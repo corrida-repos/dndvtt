@@ -8,6 +8,22 @@ $nodeExtract = Join-Path $staging "node-extract"
 
 New-Item -ItemType Directory -Path $runtime -Force | Out-Null
 New-Item -ItemType Directory -Path $app -Force | Out-Null
+
+function Get-Sha256($filePath) {
+  $algorithm = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [System.IO.File]::OpenRead($filePath)
+    try {
+      $hash = [System.BitConverter]::ToString($algorithm.ComputeHash($stream))
+      return $hash.Replace("-", "").ToLowerInvariant()
+    } finally {
+      $stream.Dispose()
+    }
+  } finally {
+    $algorithm.Dispose()
+  }
+}
+
 try {
   Copy-Item (Join-Path $root "*.ts") -Destination $runtime
   Copy-Item (Join-Path $root "package.json") -Destination $runtime
@@ -16,7 +32,7 @@ try {
   Copy-Item (Join-Path $root "Waystone Beyond") -Destination $runtime -Recurse
 
   Invoke-WebRequest "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip" -OutFile $nodeArchive
-  if ((Get-FileHash $nodeArchive).Hash -ne "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc") {
+  if ((Get-Sha256 $nodeArchive) -ne "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc") {
     throw "Unexpected Node.js archive checksum."
   }
   Expand-Archive -LiteralPath $nodeArchive -DestinationPath $nodeExtract
@@ -26,7 +42,7 @@ try {
 
   $cloudflared = Join-Path $runtime "cloudflared.exe"
   Invoke-WebRequest "https://github.com/cloudflare/cloudflared/releases/download/2026.12.1/cloudflared-windows-amd64.exe" -OutFile $cloudflared
-  if ((Get-FileHash $cloudflared).Hash -ne "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b") {
+  if ((Get-Sha256 $cloudflared) -ne "a2d069c637a199e208a83fc38247ae7cccd128d90d2335ed74f31224cb83db3b") {
     throw "Unexpected cloudflared checksum."
   }
   Invoke-WebRequest "https://raw.githubusercontent.com/cloudflare/cloudflared/2026.12.1/LICENSE" -OutFile (Join-Path $runtime "cloudflared-LICENSE.txt")
