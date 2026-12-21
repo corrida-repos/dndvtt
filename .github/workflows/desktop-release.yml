@@ -1,0 +1,47 @@
+name: Publish Waystone desktop release
+on:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate release version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+            throw "Release tag must match package.json version: v$version"
+          }
+      - run: npm ci --no-audit --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run build
+      - run: npm test
+      - run: npm run desktop:test
+      - run: npm run desktop:package
+      - run: npm run desktop:package:test
+      - name: Publish update metadata and installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $assets = Get-ChildItem release -File | Where-Object {
+            $_.Name -eq "latest.yml" -or
+            $_.Name -match "^Waystone-.*-Setup\.exe(\.blockmap)?$"
+          }
+          if (!($assets | Where-Object Name -eq "latest.yml") -or
+              !($assets | Where-Object Name -match "-Setup\.exe$")) {
+            throw "The installer or latest.yml update metadata was not generated."
+          }
+          $files = @($assets | ForEach-Object { $_.FullName })
+          gh release create $env:GITHUB_REF_NAME @files --title "Waystone $env:GITHUB_REF_NAME" --generate-notes

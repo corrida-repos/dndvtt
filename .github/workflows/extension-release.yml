@@ -1,0 +1,41 @@
+name: Publish Waystone Beyond release
+on:
+  push:
+    tags:
+      - "extension-v*"
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci --no-audit
+      - run: npx playwright install chromium --no-shell
+      - run: npm run build
+      - run: npm run extension
+      - name: Validate release version
+        run: |
+          version="$(node -p "require('./Waystone Beyond/manifest.json').version")"
+          test "$GITHUB_REF_NAME" = "extension-v$version"
+      - name: Package and publish extension
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/waystone-beyond"
+          cd "Waystone Beyond"
+          zip -qr "$RUNNER_TEMP/waystone-beyond/Waystone-Beyond.zip" .
+          cd "$RUNNER_TEMP/waystone-beyond"
+          sha256sum Waystone-Beyond.zip > Waystone-Beyond.zip.sha256
+          gh release create "$GITHUB_REF_NAME" \
+            Waystone-Beyond.zip \
+            Waystone-Beyond.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Waystone Beyond $GITHUB_REF_NAME" \
+            --generate-notes

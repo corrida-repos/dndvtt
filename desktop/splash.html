@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Starting Waystone</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, "Segoe UI", sans-serif;
+        background: #101714;
+        color: #e7eee9;
+      }
+      body {
+        display: grid;
+        min-height: 100vh;
+        margin: 0;
+        place-items: center;
+      }
+      main {
+        max-width: 420px;
+        padding: 40px;
+        text-align: center;
+      }
+      .mark {
+        color: #94dcc9;
+        font-size: 15px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 16px 0 8px;
+        font-family: Georgia, serif;
+        font-weight: 500;
+      }
+      p {
+        color: #aebbb3;
+        line-height: 1.6;
+      }
+      .spinner {
+        width: 24px;
+        height: 24px;
+        margin: 28px auto;
+        border: 2px solid #36443b;
+        border-top-color: #94dcc9;
+        border-radius: 50%;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="mark">Waystone</div>
+      <h1>Preparing your tabletop</h1>
+      <p>The local host is starting. This window will open your dashboard when it is ready.</p>
+      <div class="spinner" role="status" aria-label="Starting Waystone"></div>
+      <p>You can keep preparing while the player connection comes online.</p>
+    </main>
+  </body>
+</html>
