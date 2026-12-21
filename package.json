@@ -10,7 +10,8 @@
     "campaign": "tsx --test campaign.test.ts",
     "dev": "node dev.mjs",
     "names": "tsx --test names.browser.ts",
-    "verify": "npm run build && npm test && npm run campaign && npm run e2e && npm run names",
+    "kits": "tsx --test kits.browser.ts",
+    "verify": "npm run build && npm test && npm run campaign && npm run e2e && npm run names && npm run kits",
     "extension": "tsx --test extension.test.ts"
   },
   "dependencies": {

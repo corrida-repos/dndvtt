@@ -47,6 +47,7 @@ import { drizzle } from "drizzle-orm/better-sqlite3";
 import { sqliteTable, text } from "drizzle-orm/sqlite-core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { Compendium, validBookPath } from "./compendium.ts";
 import {
   formation,
   nameNewTokens,
@@ -71,6 +72,7 @@ raw.exec(
   "CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, body TEXT, expires INTEGER)",
 );
 const db = drizzle(raw);
+const compendium = new Compendium(raw);
 type Room = {
   feed?: Feed;
   permissions?: import("./shared.ts").Permissions;
@@ -221,6 +223,35 @@ app.get("/health", () => ({ ok: true }));
 app.get("/api/me", (req) => {
   const u = session(req.cookies.sid);
   return u ? { name: u.name, dm: u.dm, room: u.room } : null;
+});
+app.get("/api/compendium", (req) => {
+  check(session(req.cookies.sid)?.dm);
+  return compendium.list();
+});
+app.get("/api/compendium/book", (req, reply) => {
+  check(session(req.cookies.sid)?.dm);
+  const path = (req.query as any).path;
+  check(validBookPath(path));
+  const body = compendium.book(path);
+  if (!body) return reply.code(404).send({ error: "Source not cached" });
+  return reply.type("application/json").send(body);
+});
+app.get("/api/compendium/search", (req) => {
+  check(session(req.cookies.sid)?.dm);
+  return compendium.search(
+    z
+      .string()
+      .max(200)
+      .parse((req.query as any).q ?? ""),
+  );
+});
+app.post("/api/compendium/book", { bodyLimit: 16000000 }, (req) => {
+  check(session(req.cookies.sid)?.dm);
+  const { path, data } = z
+    .object({ path: z.string(), data: z.unknown() })
+    .parse(req.body);
+  check(validBookPath(path));
+  return compendium.save(path, data);
 });
 const restricted = { config: { rateLimit: { max: 10, timeWindow: 60000 } } };
 const dmUser: User = {
@@ -907,7 +938,15 @@ function sharedForms(r: Room, s: Scene, t: Token, id: string) {
   return (r.collection ?? [])
     .filter((f) => f.asset && ids.includes(f.asset))
     .map(({ asset, name, base, size, kind, fly, swim }) => {
-      const { tools, journal, inventory, gold, notes, ...stats } = base;
+      const {
+        tools,
+        journal,
+        inventory,
+        gold,
+        notes,
+        treasureThemes,
+        ...stats
+      } = base;
       return { asset, name, base: stats, size, kind, fly, swim };
     });
 }
@@ -1414,7 +1453,18 @@ io.on("connection", (sock) => {
             check(art.owner === "dm", "Choose a DM portrait");
           }
         }
-        combat(s, r.characters || [], u, d, r.legacy);
+        const usesTreasure =
+          d.op === "treasureGenerate" || d.op === "treasureHoard";
+        if (usesTreasure) check(dm);
+        const loot = usesTreasure ? compendium.book("loot.json") : undefined;
+        combat(
+          s,
+          r.characters || [],
+          u,
+          d,
+          r.legacy,
+          loot ? JSON.parse(loot) : undefined,
+        );
         if (d.op === "alias") {
           // Map undo must never revert an identity change or disclose hidden art.
           const token = s.tokens.find((t) => t.id === d.id)!;

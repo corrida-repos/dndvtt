@@ -1,8 +1,12 @@
 import React, { useState } from "react";
-import { References } from "./References";
+import { SpecialistTools } from "./Kits";
+import { Treasure } from "./TreasureDesk";
+import { CompendiumLibrary } from "./CompendiumLibrary";
+import { toolCategories, type ToolCategory } from "./dm-kits";
 import { reviewKinds, type View } from "./shared";
 import type { Stats } from "./combat";
 const modes = {
+  Siege: [],
   Trap: [
     "Detection DC",
     "Disarm DC",
@@ -63,7 +67,7 @@ export function Tools({
   v: View;
   send: (op: string, data: any) => void;
 }) {
-  const [mode, M] = useState<keyof typeof modes>("Morale"),
+  const [mode, M] = useState<ToolCategory>("Trap"),
     [id, S] = useState("");
   const unit =
     v.tracker.entries.find((e) => e.id === id) || v.tracker.entries[0];
@@ -100,21 +104,6 @@ export function Tools({
       )}
     </label>
   );
-  const privateRoll = (name: string, formula: string) =>
-    act("roll", {
-      label: (name + " · " + unit?.name).slice(0, 100),
-      scope: "dm",
-      mode: "normal",
-      formula,
-    });
-  const path =
-    mode === "Trap"
-      ? "trapshazards"
-      : mode === "Object"
-        ? "objects"
-        : ["Naval", "Vehicle", "Aerial"].includes(mode)
-          ? "vehicles"
-          : "";
   function check(key: string, formula = "1d20", name = mode as string) {
     const mod = n(key);
     return (
@@ -165,21 +154,44 @@ export function Tools({
         </select>
       </label>
       <p>Changes the XP budget and rules guidance. Outcomes stay manual.</p>
-      <div className="cluster">
-        {(Object.keys(modes) as (keyof typeof modes)[]).map((k) => (
+      <CompendiumLibrary
+        prepare={(spec, category) => {
+          send("combat", { op: "kitAdd", spec });
+          M(category);
+        }}
+      />
+      <nav className="dmToolNav" aria-label="DM activities">
+        {toolCategories.map((k) => (
           <button
             key={k}
             className={mode === k ? "on" : ""}
+            aria-label={k}
+            aria-pressed={mode === k}
             onClick={() => M(k)}
           >
             {k}
+            {v.tracker.kits?.some((kit) => kit.spec.category === k) && (
+              <span className="toolCount">
+                {v.tracker.kits.filter((kit) => kit.spec.category === k).length}
+              </span>
+            )}
           </button>
         ))}
-      </div>
-      {!unit ? (
-        <p>Place a token to start tracking.</p>
+      </nav>
+      {mode === "Treasure" ? (
+        <Treasure v={v} send={send} />
       ) : (
-        <>
+        <SpecialistTools
+          key={mode}
+          v={v}
+          send={send}
+          category={mode}
+          onCategory={M}
+        />
+      )}
+      {unit && mode !== "Siege" && (
+        <details className="toolReference tokenSpecific" key={mode}>
+          <summary>Token-specific controls</summary>
           <select
             aria-label="Participant"
             value={unit.id}
@@ -191,7 +203,6 @@ export function Tools({
               </option>
             ))}
           </select>
-          {path && <References key={path} path={path} roll={privateRoll} />}
           <div className="statgrid">
             {modes[mode].map((k) => (
               <label key={unit.id + k}>
@@ -455,43 +466,6 @@ export function Tools({
               {check("Opposition rating", "1d20", "Opposition")}
             </>
           )}
-          <details className="toolReference">
-            <summary>Request a status review</summary>
-            <label>
-              Affected token
-              <select
-                value={recipient}
-                onChange={(e) => choose(e.target.value)}
-              >
-                <option value="">Choose token</option>
-                {v.tracker.entries.map((e) => (
-                  <option key={e.id} value={e.id}>
-                    {e.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Review type
-              <select value={kind} onChange={(e) => request(e.target.value)}>
-                {reviewKinds.map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-            </label>
-            <button
-              disabled={!v.tracker.entries.some((e) => e.id === recipient)}
-              onClick={() => {
-                act("requestReview", { kind, id: recipient });
-                choose("");
-              }}
-            >
-              Notify DM and controller
-            </button>
-            <small>
-              Only the request is shared. Confirm the change manually in Combat.
-            </small>
-          </details>
           <label>
             DM notes · {label}
             <textarea
@@ -503,7 +477,43 @@ export function Tools({
               }
             />
           </label>
-        </>
+        </details>
+      )}
+      {unit && (
+        <details className="toolReference">
+          <summary>Request a status review</summary>
+          <label>
+            Affected token
+            <select value={recipient} onChange={(e) => choose(e.target.value)}>
+              <option value="">Choose token</option>
+              {v.tracker.entries.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Review type
+            <select value={kind} onChange={(e) => request(e.target.value)}>
+              {reviewKinds.map((k) => (
+                <option key={k}>{k}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            disabled={!v.tracker.entries.some((e) => e.id === recipient)}
+            onClick={() => {
+              act("requestReview", { kind, id: recipient });
+              choose("");
+            }}
+          >
+            Notify DM and controller
+          </button>
+          <small>
+            Only the request is shared. Confirm the change manually in Combat.
+          </small>
+        </details>
       )}
       {v.tracker.log.slice(0, mode === "Mob" ? 30 : 8).map((l) => (
         <div className="result" key={l.id}>

@@ -626,17 +626,22 @@ try {
     const seen = await sendAndCheck(owner, { type: "permission", key, value });
     assert.equal(seen.permissions[key], value);
   };
-  function nextView({ sock }: typeof owner) {
+  function nextView(
+    { sock }: typeof owner,
+    matches: (view: View) => boolean = () => true,
+  ) {
     return new Promise<View>((resolve, reject) => {
       function received(view: View) {
+        if (!matches(view)) return;
         clearTimeout(timer);
+        sock.off("view", received);
         resolve(view);
       }
       const timer = setTimeout(() => {
         sock.off("view", received);
         reject(Error("Timed out waiting for room view"));
       }, 5000);
-      sock.once("view", received);
+      sock.on("view", received);
     });
   }
   const requestUpload = () =>
@@ -1414,8 +1419,13 @@ try {
       "?viewer=" + encodeURIComponent(wizard.view.me),
     )) < 50,
   );
+  const observerLeft = nextView(
+    wizard,
+    (view) => !view.people.some((p) => p.id === isolated.view.me),
+  );
   isolated.sock.close();
   await spectator.close();
+  await observerLeft;
   const windowView = await sendAndCheck(owner, {
     type: "stage",
     key: wall.key,
@@ -1501,8 +1511,11 @@ try {
   );
   await dm.getByText("Tools", { exact: true }).click();
   const dmTools = dm.locator("aside .combat");
-  const switchTool = (name: string) =>
-    dmTools.getByRole("button", { name, exact: true }).click();
+  const switchTool = async (name: string) => {
+    await dmTools.getByRole("button", { name, exact: true }).click();
+    await dmTools.getByText("Token-specific controls", { exact: true }).click();
+  };
+  await dmTools.getByText("Token-specific controls", { exact: true }).click();
   await dmTools.getByLabel("Participant").selectOption(unit.id);
   await switchTool("Chase");
   const roleSaved = nextView(wizard);
@@ -1531,15 +1544,20 @@ try {
       },
     }),
   );
-  await dmTools.getByText("5etools reference").click();
-  await dmTools.getByText("Load from 5etools").click();
-  await dmTools.getByLabel("Reference entry").selectOption({ index: 1 });
-  await dmTools
+  const navalCatalogue = dmTools
+    .locator(".readyKits:visible details.toolReference")
+    .filter({
+      has: dm.locator("summary", { hasText: "Naval source catalogue" }),
+    });
+  await navalCatalogue.locator("summary:visible").click();
+  await navalCatalogue.getByText("Load from 5etools", { exact: true }).click();
+  await navalCatalogue.getByLabel("Reference entry").selectOption({ index: 1 });
+  await navalCatalogue
     .locator(".referenceText")
     .filter({ hasText: "HP 40" })
     .waitFor();
   const shipRoll = nextView(wizard);
-  await dmTools.getByText("Roll 1d8", { exact: true }).click();
+  await navalCatalogue.getByText("Roll 1d8", { exact: true }).click();
   assert.ok(!JSON.stringify(await shipRoll).includes("Private cutter"));
   await switchTool("Mass combat");
   const rosterSaved = nextView(wizard);

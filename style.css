@@ -1085,12 +1085,15 @@ label.upload.primary {
 }
 .aimDice strong,
 .aimDice select,
+.aimDice input,
 .aimSize select {
   min-width: 0;
   max-width: 96px;
   flex-shrink: 1;
   width: auto;
 }
+.aimDice input { width: 90px; }
+.aimDice input[aria-invalid="true"] { border-color: #fa957f; }
 .aimDice output {
   font-size: 17px;
   font-weight: 600;
@@ -1108,6 +1111,7 @@ label.upload.primary {
   .aimDice {
     border: 0;
     padding: 0;
+    flex-wrap: wrap;
   }
   .table.aiming .aimDock :is(button, select) {
     padding-inline: 6px;
@@ -1521,6 +1525,123 @@ label.upload.primary {
   background: #0b141a;
   border: 1px solid #31444f;
   border-radius: 8px;
+}
+.readyKits,
+.kitCard[open] {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.dmToolNav {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 5px;
+}
+.dmToolNav button {
+  justify-content: center;
+  min-width: 0;
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  overflow-wrap: normal;
+  word-break: normal;
+  border: 1px solid var(--border);
+  background: #172733;
+  padding: 7px 5px;
+  position: relative;
+}
+.dmToolNav button.on {
+  color: #ffe7c0;
+  background: #344250;
+  border-color: var(--accent);
+}
+.toolCount {
+  border-radius: 12px;
+  background: #704f25;
+  padding: 2px 6px;
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.specialistStart,
+.treasureTotal {
+  display: grid;
+  gap: 9px;
+  padding: 12px;
+  background: #11202b;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.kitState {
+  padding: 8px;
+  border-left: 3px solid var(--accent);
+  background: #223241;
+}
+.kitRules summary {
+  color: #c2d1db;
+}
+.sourceResults {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+}
+.sourceResults button {
+  text-align: left;
+  justify-content: space-between;
+}
+.sourceRaw {
+  max-height: 250px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.kitCard {
+  border: 1px solid var(--border);
+  background: #0c151d;
+  border-radius: 9px;
+  padding: 10px;
+}
+.kitCard summary {
+  color: var(--accent);
+  font-weight: 600;
+}
+.kitGuide {
+  white-space: pre-line;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  max-height: 250px;
+  overflow: auto;
+}
+.kitFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+}
+.kitField {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px;
+}
+.kitField input {
+  width: 100%;
+}
+.kitField .cluster button {
+  flex: 1;
+  background: #263745;
+}
+.kitActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.kitActions button {
+  background: #263745;
+  border: 1px solid var(--border);
+}
+.kitResult {
+  border-left: 2px solid var(--accent);
+  padding-left: 8px;
 }
 .referenceText {
   white-space: pre-line;

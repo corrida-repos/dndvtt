@@ -1,7 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { book } from "./Library";
 import { formatEntries } from "./bestiary";
 import { formulas } from "./Aim";
+import { kitTemplate, type KitTemplate, type ToolCategory } from "./dm-kits";
+import { savedBook, sourceFilePath, storeBook } from "./source-library";
 
 const fields: Record<string, string> = {
   entries: "Description",
@@ -16,6 +18,7 @@ const fields: Record<string, string> = {
   countermeasures: "Countermeasures",
   ac: "AC",
   hp: "HP",
+  hpNote: "Damage effects",
   dt: "Damage threshold",
   mt: "Mishap threshold",
   average: "Average",
@@ -32,6 +35,10 @@ const fields: Record<string, string> = {
   hull: "Hull",
   capCrew: "Crew capacity",
   capPassenger: "Passenger capacity",
+  capCargo: "Cargo capacity",
+  pace: "Travel pace",
+  dimensions: "Dimensions",
+  actionThresholds: "Crew action thresholds",
   crew: "Crew",
   count: "Count",
   control: "Control",
@@ -111,6 +118,8 @@ export function references(data: any) {
           {
             name: String(name),
             source: String(source),
+            kind,
+            record,
             title:
               name +
               " · " +
@@ -128,18 +137,342 @@ export function references(data: any) {
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
+export function referenceKit(
+  reference: ReturnType<typeof references>[number],
+  requestedCategory?: ToolCategory,
+): KitTemplate {
+  const { record, kind } = reference;
+  const siege = record.objectType === "SW";
+  const category =
+    requestedCategory ??
+    (siege
+      ? "Siege"
+      : kind === "vehicle" || kind === "vehicleUpgrade"
+        ? "Vehicle"
+        : kind === "object"
+          ? "Object"
+          : "Trap");
+  const fields: KitTemplate["fields"] = [];
+  const actions: KitTemplate["actions"] = [];
+  const addField = (
+    label: string,
+    value: unknown,
+    min = 0,
+    max = 100000,
+    id?: string,
+  ) => {
+    if (
+      typeof value !== "number" ||
+      !Number.isInteger(value) ||
+      value < min ||
+      value > max
+    )
+      return;
+    const key = id ?? "field" + fields.length;
+    fields.push({ key, label: label.slice(0, 80), initial: value, min, max });
+    return key;
+  };
+  const crewActions = (() => {
+    if (
+      !Number.isInteger(record.capCrew) ||
+      !record.actionThresholds ||
+      typeof record.actionThresholds !== "object"
+    )
+      return;
+    const entries = Object.entries(record.actionThresholds);
+    if (
+      entries.length < 1 ||
+      entries.length > 10 ||
+      entries.some(
+        ([index, crew]) =>
+          Number(index) < 0 ||
+          !Number.isInteger(Number(index)) ||
+          !Number.isInteger(crew) ||
+          Number(crew) < 0,
+      )
+    )
+      return;
+    const thresholds = Array.from(
+      { length: entries.length },
+      (_, i) => record.actionThresholds[i],
+    );
+    if (thresholds.some((crew) => !Number.isInteger(crew))) return;
+    return thresholds as number[];
+  })();
+  if (crewActions) {
+    addField("Crew", record.capCrew, 0, record.capCrew, "crew");
+    addField(
+      "Actions taken this turn",
+      0,
+      0,
+      crewActions.length - 1,
+      "actions",
+    );
+  }
+  const movement = Array.isArray(record.movement) ? record.movement : [];
+  const expand = (items: any[]) =>
+    items.flatMap((item) => {
+      const count = Number.isInteger(item?.count)
+        ? item.count
+        : /each station/i.test(item?.name ?? "")
+          ? Number(String(item.name).match(/^\d+/)?.[0] ?? 1)
+          : 1;
+      if (count < 2 || count > 12) return [item];
+      return Array.from({ length: count }, (_, i) => ({
+        ...item,
+        name:
+          String(item.name || "Station").replace(/^\d+\s+/, "") + " " + (i + 1),
+      }));
+    });
+  const sections = [
+    { ...record, name: record.name },
+    ...(record.hull ? [{ ...record.hull, name: "Hull" }] : []),
+    ...[
+      record.control,
+      movement,
+      record.weapon,
+      record.station,
+      record.actionStation,
+    ].flatMap((items) => (Array.isArray(items) ? expand(items) : [])),
+  ];
+  for (const section of sections) {
+    const name = String(section?.name || "Station");
+    const hp =
+      typeof section?.hp === "number"
+        ? section.hp
+        : (section?.hp?.average ?? section?.hp?.hp);
+    let hpKey: string | undefined;
+    if (typeof hp === "number")
+      hpKey = addField(
+        name + " HP" + (section.ac !== undefined ? " · AC " + section.ac : ""),
+        hp,
+        0,
+        hp,
+      );
+    if (!crewActions && typeof section?.capCrew === "number")
+      addField(name + " crew", section.capCrew);
+    if (typeof section?.capPassenger === "number")
+      addField(name + " passengers", 0, 0, section.capPassenger);
+    const parts =
+      section === sections[0]
+        ? [
+            ...(Array.isArray(section.actionEntries)
+              ? section.actionEntries
+              : []),
+            ...(Array.isArray(section.action) ? section.action : []),
+          ]
+        : Array.isArray(section.entries)
+          ? [{ name, entries: section.entries }]
+          : [];
+    for (const part of parts) {
+      const partName = typeof part?.name === "string" ? part.name : name;
+      const dice = formulas(render(part));
+      for (const formula of dice)
+        actions.push({
+          label: (partName + " · " + formula).slice(0, 80),
+          rolls: [{ label: partName.slice(0, 64), formula }],
+          requires:
+            hpKey && /^1?d20[+-]/.test(formula)
+              ? [{ field: hpKey, min: 1 }]
+              : [],
+        });
+    }
+  }
+  const moveActions: KitTemplate["actions"] = [];
+  const helm = fields.find((f) => /^Helm HP/.test(f.label));
+  for (const component of movement) {
+    const speedEntries = Array.isArray(component?.speed) ? component.speed : [];
+    for (const speed of speedEntries) {
+      const text = render(speed);
+      const matches = [...text.matchAll(/(\d+)\s*ft\b\.?([^;.]*)/gi)];
+      const minCrew = Number(
+        text.match(/requires at least (\d+) crew/i)?.[1] ?? 0,
+      );
+      for (const [index, match] of matches.entries()) {
+        const distance = Number(match[1]);
+        if (!Number.isInteger(distance) || distance < 1 || distance > 1000)
+          continue;
+        const suffix = /into the wind/i.test(match[2])
+          ? " upwind"
+          : /with the wind/i.test(match[2])
+            ? " downwind"
+            : index
+              ? " option " + (index + 1)
+              : "";
+        const componentField = fields.find((f) =>
+          f.label.startsWith(String(component.name) + " HP"),
+        );
+        moveActions.push({
+          label: (
+            String(component.name || "Move") +
+            " " +
+            distance +
+            " ft" +
+            suffix
+          ).slice(0, 80),
+          changes: [
+            { field: "distance", add: distance },
+            ...(crewActions ? [{ field: "actions", add: 1 }] : []),
+          ],
+          requires: [
+            ...(componentField ? [{ field: componentField.key, min: 1 }] : []),
+            ...(crewActions && minCrew
+              ? [{ field: "crew", min: minCrew }]
+              : []),
+            ...(helm ? [{ field: helm.key, min: 1 }] : []),
+          ],
+        });
+      }
+    }
+  }
+  const speed =
+    typeof record.speed === "number"
+      ? record.speed
+      : typeof record.speed?.fly === "number"
+        ? record.speed.fly
+        : (record.speed?.fly?.number ?? record.speed?.walk);
+  if (
+    !moveActions.length &&
+    Number.isInteger(speed) &&
+    speed > 0 &&
+    speed <= 1000
+  )
+    moveActions.push({
+      label: "Move " + speed + " ft",
+      changes: [{ field: "distance", add: speed }],
+    });
+  if (moveActions.length) {
+    addField("Distance travelled (ft)", 0, 0, 100000, "distance");
+    actions.unshift(...moveActions);
+  }
+  if (crewActions) {
+    const sourceActions = Array.isArray(record.action)
+      ? record.action.flatMap((part: any) =>
+          Array.isArray(part?.items) ? part.items : [part],
+        )
+      : [];
+    for (const part of sourceActions)
+      if (typeof part?.name === "string" && !/^move$/i.test(part.name)) {
+        actions.push({
+          label: (part.name + " · spend ship action").slice(0, 80),
+          changes: [{ field: "actions", add: 1 }],
+        });
+      }
+    actions.push({
+      label: "Next ship turn",
+      changes: [{ field: "actions", set: 0 }],
+    });
+  }
+  if (category === "Trap") addField("Activations", 0);
+  if (category === "Trap")
+    actions.push({
+      label: "Mark triggered",
+      changes: [{ field: fields.at(-1)!.key, add: 1 }],
+    });
+  for (const formula of reference.dice)
+    if (
+      !actions.some((action) =>
+        action.rolls?.some((r) => r.formula === formula),
+      )
+    )
+      actions.push({
+        label: "Roll " + formula,
+        rolls: [{ label: "Reference roll", formula }],
+      });
+  for (const table of reference.tables)
+    for (const row of table.rows)
+      for (const formula of formulas(row.join(" "))) {
+        const label = (table.caption + " · " + row[0] + " · " + formula).slice(
+          0,
+          80,
+        );
+        if (!actions.some((a) => a.label === label))
+          actions.push({
+            label,
+            rolls: [
+              { label: (table.caption + " · " + row[0]).slice(0, 64), formula },
+            ],
+          });
+      }
+  if (
+    siege &&
+    /requires load and aim|load(?:ed|ing)?[\s\S]{0,80}aim/i.test(reference.text)
+  ) {
+    const attack = actions.find((action) =>
+      action.rolls?.some((r) => /^1?d20[+-]/.test(r.formula)),
+    );
+    if (attack) {
+      fields.push({
+        key: "stage",
+        label: "State (0 empty, 1 loaded, 2 aimed)",
+        initial: 0,
+        min: 0,
+        max: 2,
+      });
+      actions.splice(
+        actions.indexOf(attack),
+        1,
+        {
+          label: "Load",
+          requires: [{ field: "stage", max: 0 }],
+          changes: [{ field: "stage", set: 1 }],
+        },
+        {
+          label: "Aim",
+          requires: [{ field: "stage", min: 1, max: 1 }],
+          changes: [{ field: "stage", set: 2 }],
+        },
+        {
+          ...attack,
+          label: "Fire · " + attack.rolls![0].formula,
+          requires: [{ field: "stage", min: 2 }],
+          changes: [{ field: "stage", set: 0 }],
+        },
+      );
+    }
+  }
+  return kitTemplate.parse({
+    title: reference.name + " · " + reference.source,
+    category,
+    source: reference.title,
+    guide: reference.text || "Consult the source entry.",
+    crewActions,
+    fields,
+    actions,
+    tables: reference.tables,
+  });
+}
+
 export function References({
   path,
   roll,
+  prepare,
+  category,
 }: {
   path: string;
   roll: (name: string, formula: string) => void;
+  prepare?: (spec: KitTemplate) => void;
+  category?: ToolCategory;
 }) {
   const [rows, setRows] = useState<ReturnType<typeof references>>([]),
     [status, message] = useState(""),
     [query, search] = useState(""),
     [source, filter] = useState(""),
     [selection, select] = useState("");
+  useEffect(() => {
+    let active = true;
+    savedBook(path + ".json")
+      .then((data) => {
+        if (!data || !active) return;
+        const entries = references(data);
+        setRows(entries);
+        message(entries.length + " saved entries");
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [path]);
   async function load(file?: File) {
     message("Loading…");
     try {
@@ -151,6 +484,7 @@ export function References({
       const list = references(data);
       if (!list.length) throw Error("No supported entries in this file.");
       setRows(list);
+      if (file) await storeBook(sourceFilePath(file), data).catch(() => {});
       search("");
       filter("");
       select("");
@@ -161,7 +495,33 @@ export function References({
       message(e instanceof Error ? e.message : "Unable to open source.");
     }
   }
-  const visible = rows.filter(
+  const relevant = rows.filter((r) => {
+    if (category === "Siege") return r.record.objectType === "SW";
+    if (category === "Object")
+      return r.kind === "object" && r.record.objectType !== "SW";
+    const terrain = Array.isArray(r.record.terrain) ? r.record.terrain : [];
+    if (category === "Naval")
+      return (
+        r.kind === "vehicleUpgrade" ||
+        !terrain.length ||
+        terrain.includes("sea")
+      );
+    if (category === "Aerial")
+      return (
+        r.kind === "vehicleUpgrade" ||
+        !terrain.length ||
+        terrain.includes("air") ||
+        terrain.includes("space")
+      );
+    if (category === "Vehicle")
+      return (
+        r.kind === "vehicleUpgrade" ||
+        !terrain.length ||
+        terrain.includes("land")
+      );
+    return true;
+  });
+  const visible = relevant.filter(
     (r) =>
       (!source || r.source === source) &&
       r.title.toLowerCase().includes(query.toLowerCase()),
@@ -169,7 +529,9 @@ export function References({
   const chosen = visible.find((r) => r.title === selection);
   return (
     <details className="toolReference">
-      <summary>5etools reference</summary>
+      <summary>
+        {category ? category + " source catalogue" : "5etools reference"}
+      </summary>
       <button disabled={status === "Loading…"} onClick={() => load()}>
         Load from 5etools
       </button>
@@ -198,7 +560,7 @@ export function References({
             }}
           >
             <option value="">All books</option>
-            {[...new Set(rows.map((r) => r.source))].sort().map((b) => (
+            {[...new Set(relevant.map((r) => r.source))].sort().map((b) => (
               <option key={b}>{b}</option>
             ))}
           </select>
@@ -224,6 +586,25 @@ export function References({
           {chosen && (
             <>
               <strong>{chosen.title}</strong>
+              {prepare && (
+                <button
+                  className="primary"
+                  onClick={() => {
+                    try {
+                      prepare(referenceKit(chosen, category));
+                      message("Prepared in this scene.");
+                    } catch (error) {
+                      message(
+                        error instanceof Error
+                          ? error.message
+                          : "Unable to prepare entry.",
+                      );
+                    }
+                  }}
+                >
+                  Prepare playable card
+                </button>
+              )}
               <div className="cluster">
                 {chosen.dice.map((f) => (
                   <button key={f} onClick={() => roll(chosen.name, f)}>

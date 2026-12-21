@@ -1,4 +1,5 @@
 import type { Stats } from "./combat";
+import { treasureThemes } from "./treasure";
 const sizes: Record<string, number> = { T: 0.5, S: 1, M: 1, L: 2, H: 3, G: 4 };
 export function formatEntries(data: any): string {
   if (!data) return "";
@@ -133,6 +134,12 @@ export function creature(m: any) {
     tremor: sense(/tremorsense\s+(\d+)\s*ft/i),
     devilSight: sense(/devil['’]s sight\s+(\d+)\s*ft/i),
     dex,
+    con: Number.isInteger(m.con) ? m.con : undefined,
+    treasureThemes: Array.isArray(m.treasure)
+      ? m.treasure.filter((t: unknown) =>
+          ["individual", "any", ...treasureThemes].includes(String(t)),
+        )
+      : undefined,
     ac,
     hp,
     maxHp: hp,

@@ -46,6 +46,37 @@ test("brush, polygon and rectangle select bounded cells", () => {
 });
 import { backup } from "./backups";
 import Database from "better-sqlite3";
+import { Compendium, indexBook, validBookPath } from "./compendium";
+
+test("host compendium indexes imported sources and replaces a file atomically", () => {
+  const db = new Database(":memory:");
+  try {
+    const library = new Compendium(db);
+    assert.equal(validBookPath("../etc.json"), false);
+    assert.equal(validBookPath("book/book-test.json"), true);
+    const data = {
+      data: [
+        {
+          name: "First chapter",
+          entries: [{ name: "Trap machinery", entries: ["Fixture"] }],
+        },
+      ],
+    };
+    const index = indexBook("book/book-test.json", data);
+    assert.equal(index.length, 2);
+    library.save("book/book-test.json", data);
+    assert.equal(library.search("trap TEST")[0].name, "Trap machinery");
+    assert.deepEqual(JSON.parse(library.book("book/book-test.json")!), data);
+    library.save("book/book-test.json", { data: [{ name: "New chapter" }] });
+    assert.equal(library.search("trap").length, 0);
+    assert.equal(library.search("New chapter").length, 1);
+    assert.equal(library.list().length, 1);
+    library.save("changelog.json", [{version:"1"}]);
+    assert.deepEqual(JSON.parse(library.book("changelog.json")!), [{version:"1"}]);
+  } finally {
+    db.close();
+  }
+});
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 test("daily snapshot restores artwork and excludes login sessions", async () => {

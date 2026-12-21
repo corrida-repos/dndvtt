@@ -760,6 +760,7 @@ export function CombatPanel({
             {Object.entries({
               bonus: "Init mod",
               dex: "DEX",
+              con: "CON",
               ac: "AC",
               hp: "HP",
               maxHp: "Max HP",
@@ -778,6 +779,28 @@ export function CombatPanel({
               />
             ))}
           </div>
+          {v.dm && !a.party && (
+            <label>
+              Challenge rating
+              <select
+                value={a.cr ?? ""}
+                onChange={(e) => field("cr", e.target.value || null)}
+              >
+                <option value="">Unrated</option>
+                {[
+                  "0",
+                  "1/8",
+                  "1/4",
+                  "1/2",
+                  ...Array.from({ length: 30 }, (_, i) => String(i + 1)),
+                ].map((cr) => (
+                  <option key={cr} value={cr}>
+                    {cr}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <div className="lifeControl">
             <div className="cluster" role="group" aria-label="Life status">
               <span>Life status</span>

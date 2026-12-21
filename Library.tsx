@@ -2,22 +2,34 @@ import React, { useState } from "react";
 import { formatEntries } from "./bestiary";
 import type { Token } from "./shared";
 import { action, type Aim } from "./Aim";
-export const root =
-  "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/";
+import { storeBook, sourceRoot } from "./source-library";
+export const root = sourceRoot;
 export async function book(path: string) {
+  const decoded = path.split("/").map(decodeURIComponent).join("/");
+  const host = await fetch(
+    "/api/compendium/book?path=" + encodeURIComponent(decoded),
+  );
+  if (host.ok) return host.json();
+  const isDm = host.status === 404;
   const url = root + path,
     cache = await window.caches
       ?.open("waystone-books-v1")
       .catch(() => undefined);
   const cached = await cache?.match(url);
-  if (cached) return cached.json();
+  if (cached) {
+    const data = await cached.json();
+    if (isDm) await storeBook(decoded, data).catch(() => {});
+    return data;
+  }
   const r = await fetch(url, {
     credentials: "omit",
     signal: AbortSignal.timeout(22000),
   });
   if (!r.ok) throw Error("Source unavailable. Check your connection.");
   await cache?.put(url, r.clone()).catch(() => {});
-  return r.json();
+  const data = await r.json();
+  if (isDm) await storeBook(decoded, data).catch(() => {});
+  return data;
 }
 export function spellAim(t: Token, s: any, slot: number) {
   const range = s.range?.distance,

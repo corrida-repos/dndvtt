@@ -67,6 +67,8 @@ One local Chrome session with a signed-in Beyond campaign and a disposable room.
 
 ## Record a result
 
+Integrated browser QA on the disposable local host (`npm run dev`, isolated data and port) verified the in-app invitation, creature placement and undo/redo, combat round, player visibility, specialist activity navigation, source-derived Ballista card, and saved rules library. The source sync completed with 546 JSON files (88,001,213 bytes) and 111,587 indexed entries. The separate guest and fixture tests exercise private cards, independent source stations, treasure generation, and the Beyond extension. Real signed-in Beyond, physical devices and the public tunnel still need their own live checks.
+
 | Date | Release and extension | Device, browser and network | Check | Result and steps to reproduce |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | Both unverified | Local Chrome, one device | 1–22 | 1 pass, 2 failures, 13 partial, 6 blocked. See numbered notes above. |

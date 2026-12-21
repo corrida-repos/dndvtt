@@ -59,7 +59,8 @@ export function formulas(line: string) {
         .filter((m) => {
           if (/d/i.test(m[0])) return true;
           const suffix = line.slice(m.index! + m[0].length);
-          if (/^\s+(?:weapon|armor|shield|bonus)\b/i.test(suffix)) return false;
+          if (/^\s+(?:weapon|armor|shield|bonus|ft|feet)\b/i.test(suffix))
+            return false;
           return !explicitAttack || /^\s+to hit\b/i.test(suffix);
         })
         .map(([s]) =>
@@ -334,6 +335,7 @@ export function AimDice({
   send: (type: string, data: unknown) => void;
 }) {
   const [formula, choose] = React.useState(aim.formulas[0]);
+  const [original, selectOriginal] = React.useState(aim.formulas[0]);
   const [scope, share] = React.useState(aim.scope || "public");
   const [mode, setMode] = React.useState(aim.mode || "normal");
   const [request, setRequest] = React.useState("");
@@ -346,7 +348,15 @@ export function AimDice({
     const timer = setTimeout(() => expired(true), 6000);
     return () => clearTimeout(timer);
   }, [request, result]);
-  const test = /^1d20\b/.test(formula);
+  const normalized = formula.replace(/\s/g, "").toLowerCase();
+  const test = /^1d20\b/.test(normalized);
+  const terms = [...normalized.matchAll(/(\d{0,3})d(\d{1,4})/g)];
+  const valid =
+    /^[+-]?(?:\d{0,3}d\d{1,4}|\d{1,5})(?:[+-](?:\d{0,3}d\d{1,4}|\d{1,5})){0,11}$/.test(
+      normalized,
+    ) &&
+    terms.every((t) => Number(t[1] || 1) > 0 && Number(t[2]) >= 2) &&
+    terms.reduce((sum, t) => sum + Number(t[1] || 1), 0) <= 150;
   function roll() {
     const request = crypto.randomUUID();
     expired(false);
@@ -358,7 +368,7 @@ export function AimDice({
       scope,
       mode: test ? mode : "normal",
       label: aim.name,
-      choices: followUps(formula, aim.formulas),
+      choices: test ? followUps(original, aim.formulas) : [],
       request,
     });
   }
@@ -370,19 +380,28 @@ export function AimDice({
         expired(false);
       }}
     >
-      {aim.formulas.length > 1 ? (
+      {aim.formulas.length > 1 && (
         <select
           aria-label="Action dice"
-          value={formula}
-          onChange={(e) => choose(e.target.value)}
+          value={original}
+          onChange={(e) => {
+            selectOriginal(e.target.value);
+            choose(e.target.value);
+          }}
         >
           {aim.formulas.map((f) => (
             <option key={f}>{f}</option>
           ))}
         </select>
-      ) : (
-        <strong>{formula}</strong>
       )}
+      <input
+        aria-label="Roll formula"
+        maxLength={100}
+        value={formula}
+        onChange={(e) => choose(e.target.value)}
+        aria-invalid={!valid}
+        title={valid ? "Edit roll formula" : "Enter valid dice, up to 150 dice"}
+      />
       {test && (
         <select
           aria-label="D20 roll mode"
@@ -406,7 +425,7 @@ export function AimDice({
       <button
         className="primary"
         onClick={roll}
-        disabled={!!request && !result && !timeout}
+        disabled={!valid || (!!request && !result && !timeout)}
       >
         Roll
       </button>

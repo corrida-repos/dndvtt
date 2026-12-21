@@ -1,3 +1,20 @@
+import {
+  kitTemplate,
+  makeKit,
+  kitFieldValue,
+  kitActionValues,
+  kitRollFormula,
+  kitRollCount,
+  kitRollSuccess,
+  type Kit,
+} from "./dm-kits.ts";
+import {
+  treasureTargets,
+  individualTreasure,
+  hoardTreasure,
+  treasureThemes,
+  type TreasureState,
+} from "./treasure.ts";
 import { crosses } from "./scenery.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -30,6 +47,10 @@ const fields = z
     ac: value,
     speed: value,
     dex: value,
+    con: value,
+    treasureThemes: z
+      .array(z.enum(["individual", "any", ...treasureThemes]))
+      .max(6),
     bonus: value,
     tie: value,
     mode: z.enum(["normal", "advantage", "disadvantage"]),
@@ -115,6 +136,8 @@ export function reviewHealth(
   if (reasons.length) remind(b, reasons.join(" · "), id, true);
 }
 export type Battle = {
+  kits?: Kit[];
+  treasure?: TreasureState;
   reviews?: Review[];
 
   travel?: { key: string; dash: boolean; steps: Point[] };
@@ -138,6 +161,8 @@ export type Entry = {
   hidden?: boolean;
 };
 export type Tracker = {
+  kits?: Kit[];
+  treasure?: TreasureState;
   reviews?: Review[];
   movement?: { spent: number; speed?: number; dash: boolean };
   entries: Entry[];
@@ -219,6 +244,7 @@ function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
               ac: c.ac,
               speed: c.speed,
               dex: c.scores.DEX,
+              con: c.scores.CON,
               bonus: c.initiative,
               mode: c.initiativeMode,
             }
@@ -288,12 +314,22 @@ export function tracker(
           ? { ...e, permittedForms: b.units[e.id]?.permittedForms }
           : {
               ...e,
-              stats: { ...e.stats, tools: undefined, journal: undefined },
+              stats: {
+                ...e.stats,
+                tools: undefined,
+                journal: undefined,
+                treasureThemes: undefined,
+              },
               overrides: e.overrides?.filter(
                 (k) =>
-                  !["journal", "tools", ...rangeKeys, "tie", "party"].includes(
-                    k,
-                  ),
+                  ![
+                    "journal",
+                    "tools",
+                    "treasureThemes",
+                    ...rangeKeys,
+                    "tie",
+                    "party",
+                  ].includes(k),
               ),
             }
         : { id: e.id, name: e.name, initiative: e.initiative },
@@ -304,6 +340,8 @@ export function tracker(
     travel?.steps.reduce((n, p, i, a) => (i ? n + feet(p, a[i - 1]) : n), 0) ||
     0;
   return {
+    kits: u.dm ? b.kits : undefined,
+    treasure: u.dm ? b.treasure : undefined,
     movement: active?.stats
       ? { spent, speed: active.stats.speed, dash: !!travel?.dash }
       : undefined,
@@ -360,6 +398,7 @@ export function combat(
   u: Actor,
   d: any,
   legacy = false,
+  lootTables?: unknown,
 ) {
   const b = (s.battle ??= fresh()),
     all = entries(s, chars, legacy),
@@ -581,7 +620,16 @@ export function combat(
       .parse(d.key);
     requireAccess(
       u.dm ||
-        !["xp", "tie", "party", ...rangeKeys, "tools", "journal"].includes(k),
+        ![
+          "xp",
+          "cr",
+          "tie",
+          "party",
+          ...rangeKeys,
+          "tools",
+          "journal",
+          "treasureThemes",
+        ].includes(k),
     );
     const old = all.find((e) => e.id === t.id)?.stats;
     if (d.value === null) delete unit(t.id).manual[k as keyof Stats];
@@ -613,6 +661,154 @@ export function combat(
   } else {
     requireAccess(u.dm);
     switch (d.op) {
+      case "treasureGenerate": {
+        const existing = b.treasure?.awards ?? [];
+        const generated = treasureTargets(all).filter(
+          (entry) =>
+            !existing.some(
+              (a) => a.kind === "individual" && a.token === entry.id,
+            ),
+        );
+        const awards = generated.map((entry) =>
+          individualTreasure(
+            entry,
+            legacy,
+            lootTables,
+            (sides) => randomInt(1, sides + 1),
+            randomUUID(),
+          ),
+        );
+        b.treasure = { awards: [...existing, ...awards] };
+        break;
+      }
+      case "treasureHoard": {
+        const entry = treasureTargets(all).find((e) => e.id === d.id);
+        requireAccess(entry);
+        const existing = b.treasure?.awards ?? [];
+        requireAccess(
+          !existing.some((a) => a.kind === "hoard" && a.token === entry.id),
+        );
+        const theme = z.enum(treasureThemes).optional().parse(d.theme);
+        const award = hoardTreasure(
+          entry,
+          legacy,
+          lootTables,
+          (sides) => randomInt(1, sides + 1),
+          randomUUID(),
+          theme,
+        );
+        b.treasure = { awards: [...existing, award] };
+        break;
+      }
+      case "treasureCollect": {
+        const award = b.treasure?.awards.find((a) => a.id === d.award);
+        requireAccess(award);
+        award.collected = z.boolean().parse(d.value);
+        break;
+      }
+      case "treasureDiscard": {
+        requireAccess(b.treasure?.awards.some((a) => a.id === d.award));
+        b.treasure!.awards = b.treasure!.awards.filter((a) => a.id !== d.award);
+        break;
+      }
+      case "kitAdd": {
+        const spec = kitTemplate.parse(d.spec);
+        requireAccess((b.kits?.length ?? 0) < 40);
+        for (const action of spec.actions)
+          for (const die of action.rolls)
+            roll(die.formula, "normal", false, () => 1);
+        (b.kits ??= []).push(makeKit(spec, randomUUID()));
+        break;
+      }
+      case "kitField":
+      case "kitAdjust":
+      case "kitNotes":
+      case "kitReset":
+      case "kitRemove":
+      case "kitAction": {
+        const kit = b.kits?.find((k) => k.id === d.kit);
+        requireAccess(kit);
+        switch (d.op) {
+          case "kitField": {
+            const key = z.string().parse(d.key);
+            kit.values[key] = kitFieldValue(
+              kit,
+              key,
+              z.number().parse(d.value),
+            );
+            break;
+          }
+          case "kitAdjust": {
+            const key = z.string().parse(d.key);
+            const field = kit.spec.fields.find((f) => f.key === key);
+            requireAccess(field);
+            const direction = z
+              .union([z.literal(-1), z.literal(1)])
+              .parse(d.direction);
+            kit.values[key] = kitFieldValue(
+              kit,
+              key,
+              kit.values[key] + direction * field.step,
+            );
+            break;
+          }
+          case "kitNotes":
+            kit.notes = z.string().max(2000).parse(d.value);
+            break;
+          case "kitReset":
+            kit.values = makeKit(kit.spec, kit.id).values;
+            delete kit.last;
+            break;
+          case "kitRemove":
+            b.kits = b.kits!.filter((k) => k.id !== kit.id);
+            break;
+          case "kitAction": {
+            const index = z.number().int().min(0).parse(d.action);
+            const action = kit.spec.actions[index];
+            const values = kitActionValues(kit, index);
+            requireAccess(action && values);
+            const dice = action.rolls.flatMap((die) => {
+              const count = kitRollCount(kit, die);
+              return Array.from({ length: count }, (_, i) => ({
+                die,
+                label: die.label + (count > 1 ? " " + (i + 1) : ""),
+                formula: kitRollFormula(kit, die),
+              }));
+            });
+            requireAccess(dice.length <= 30);
+            for (const die of dice) roll(die.formula, "normal", false, () => 1);
+            let successes = 0,
+              compared = 0;
+            const results = dice.map((die) => {
+              write(
+                (kit.spec.title + " · " + die.label).slice(0, 100),
+                die.formula,
+                "normal",
+                "dm",
+              );
+              const { total, formula, detail } = b.log[0];
+              const success = kitRollSuccess(kit, die.die, total);
+              if (success !== undefined) {
+                compared++;
+                if (success) successes++;
+              }
+              return { label: die.label, total, formula, detail };
+            });
+            kit.values = values;
+            if (results.length)
+              kit.last = {
+                action: action.label,
+                rolls: results,
+                opposed: action.opposed,
+                summary: compared
+                  ? successes + " of " + compared + " successful"
+                  : undefined,
+              };
+            break;
+          }
+        }
+        break;
+      }
       case "alias": {
         requireAccess(
           t && t.owner === "dm" && !chars.some((c) => c.asset === t.asset),

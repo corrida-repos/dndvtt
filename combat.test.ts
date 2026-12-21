@@ -143,6 +143,10 @@ test("action roll choices distinguish modifiers, combined dice and distances", (
     "2d8+4+1d6",
   ]);
   assert.deepEqual(formulas("Save DC 15 · 20 ft radius"), []);
+  assert.deepEqual(
+    formulas("Damage effects -5 ft. speed per 25 damage taken"),
+    [],
+  );
   assert.deepEqual(formulas("Cone [1d20-1] [2d6 + 4]"), ["1d20-1", "2d6+4"]);
   const a = action(
     "pc",
@@ -1003,7 +1007,444 @@ test("linked druid keeps 2024 HP, sheet identity and manual overrides while tran
   unit.manual.hp = 2;
   assert.equal(entry().stats?.hp, 2);
 });
-import { references } from "./References";
+import { references, referenceKit } from "./References";
+import {
+  starterKits,
+  kitTemplate,
+  kitActionValues,
+  makeKit,
+  massCombatAdvice,
+  battleRating,
+} from "./dm-kits";
+import { scenePreset } from "./Kits";
+import {
+  individualTreasure,
+  hoardTreasure,
+  coinTotalCp,
+  lootDice,
+  type TreasureAward,
+} from "./treasure";
+
+test("encounter treasure derives CR bands, preserves coin denominations and never awards token inventory", () => {
+  const s = scene();
+  s.tokens.push({ ...s.tokens[0], id: "ogre", name: "Ogre" });
+  s.tokens.push({ ...s.tokens[0], id: "unknown", name: "Scenery" });
+  for (const [id, cr] of [
+    ["dm", "1/4"],
+    ["ogre", "5"],
+    ["pc", "20"],
+  ]) {
+    combat(s, [], dm, { op: "field", id, key: "cr", value: cr });
+  }
+  const before = structuredClone(s.battle!.units);
+  const source = {
+    individual: [
+      {
+        source: "XDMG",
+        page: 120,
+        crMin: 0,
+        crMax: 4,
+        table: [{ min: 1, max: 100, coins: { gp: "10" } }],
+      },
+      {
+        source: "XDMG",
+        page: 120,
+        crMin: 5,
+        crMax: 10,
+        table: [{ min: 1, max: 100, coins: { gp: "90" } }],
+      },
+    ],
+  };
+  assert.throws(() =>
+    combat(s, [], pc, { op: "treasureGenerate" }, false, source),
+  );
+  combat(s, [], dm, { op: "treasureGenerate" }, false, source);
+  const first = structuredClone(s.battle!.treasure!.awards);
+  assert.deepEqual(first.map((a) => [a.token, a.coins]).sort(), [
+    ["dm", { gp: 10 }],
+    ["ogre", { gp: 90 }],
+  ]);
+  combat(s, [], dm, { op: "treasureGenerate" }, false, source);
+  assert.deepEqual(s.battle!.treasure!.awards, first);
+  assert.deepEqual(s.battle!.units, before);
+  assert.equal(tracker(s, [], s.tokens, pc).treasure, undefined);
+  combat(s, [], dm, { op: "treasureCollect", award: first[0].id, value: true });
+  assert.equal(s.battle!.treasure!.awards[0].collected, true);
+  assert.deepEqual(s.battle!.units, before);
+  const fixture = { id: "test", name: "Creature", stats: { cr: "11" } };
+  assert.deepEqual(
+    individualTreasure(fixture, false, undefined, () => 10, "id").coins,
+    { pp: 200 },
+  );
+  const sequence = [100, 6];
+  assert.deepEqual(
+    individualTreasure(
+      { ...fixture, stats: { cr: "1/8" } },
+      true,
+      undefined,
+      () => sequence.shift()!,
+      "id",
+    ).coins,
+    { pp: 6 },
+  );
+  assert.equal(coinTotalCp({ cp: 1, sp: 1, ep: 1, gp: 1, pp: 1 }), 1161);
+  assert.equal(
+    lootDice("2d6*100", () => 3),
+    600,
+  );
+});
+
+test("hoard generation uses the creature theme and the 5etools rarity and item tables", () => {
+  const source = {
+    hoard: [
+      {
+        source: "XDMG",
+        page: 120,
+        crMin: 0,
+        crMax: 4,
+        coins: { gp: "2d4*100" },
+        table: [
+          {
+            min: 1,
+            max: 100,
+            magicItems: [{ type: "randomByLevel", amount: "1d4-1" }],
+          },
+        ],
+      },
+    ],
+    magicItems: [
+      {
+        source: "XDMG",
+        type: "byLevel.1-4",
+        table: [
+          { min: 1, max: 100, choose: { fromMatching: { rarity: "common" } } },
+        ],
+      },
+      {
+        source: "XDMG",
+        type: "arcana.common",
+        table: [{ min: 1, max: 100, item: "{@item Fixture talisman|TEST}" }],
+      },
+    ],
+  };
+  const entry = {
+    id: "goblin",
+    name: "Goblin",
+    stats: { cr: "1/2", treasureThemes: ["arcana"] as const },
+  };
+  const award = hoardTreasure(
+    {
+      ...entry,
+      stats: {
+        ...entry.stats,
+        treasureThemes: [...entry.stats.treasureThemes],
+      },
+    },
+    false,
+    source,
+    (sides) => (sides === 4 ? 2 : 1),
+    "fixture",
+  );
+  assert.deepEqual(award.coins, { gp: 400 });
+  assert.deepEqual(award.items, [
+    { name: "Fixture talisman", quantity: 1, gp: undefined },
+  ]);
+});
+
+test("prepared naval and mob controls enforce crew and compare rolls without altering tokens", () => {
+  const s = scene(),
+    before = structuredClone(s.tokens);
+  const presets = starterKits(false, 0);
+  for (const category of ["Naval", "Mob"] as const)
+    combat(s, [], dm, {
+      op: "kitAdd",
+      spec: presets.find((k) => k.category === category),
+    });
+  const [ship, mob] = s.battle!.kits!;
+  combat(s, [], dm, { op: "kitField", kit: ship.id, key: "crew", value: 3 });
+  combat(s, [], dm, { op: "kitAction", kit: ship.id, action: 0 });
+  assert.throws(() =>
+    combat(s, [], dm, { op: "kitAction", kit: ship.id, action: 0 }),
+  );
+  combat(s, [], dm, {
+    op: "kitField",
+    kit: mob.id,
+    key: "attackers",
+    value: 8,
+  });
+  combat(s, [], dm, { op: "kitAction", kit: mob.id, action: 0 });
+  assert.equal(mob.last!.rolls.length, 8);
+  assert.match(mob.last!.summary!, /^\d+ of 8 successful$/);
+  assert.deepEqual(s.tokens, before);
+  assert.equal(tracker(s, [], s.tokens, pc).log.length, 0);
+});
+
+test("ready kits work in a scene without tokens and keep card state private", () => {
+  const s = scene();
+  s.tokens = [];
+  for (const legacy of [false, true]) {
+    for (let tier = 0; tier < 4; tier++) {
+      for (const raw of starterKits(legacy, tier)) {
+        const spec = kitTemplate.parse(raw);
+        for (const action of spec.actions)
+          for (const die of action.rolls)
+            roll(die.formula, "normal", false, () => 1);
+      }
+    }
+  }
+  const spec = starterKits(false, 0).find((k) => k.title === "Ballista")!;
+  const run = (op: string, extra: object = {}, actor = dm) =>
+    combat(s, [], actor, { op, ...extra });
+  assert.throws(() => run("kitAdd", { spec }, pc));
+  run("kitAdd", { spec });
+  const kit = s.battle!.kits![0];
+  const perform = (label: string, actor = dm) =>
+    run(
+      "kitAction",
+      {
+        kit: kit.id,
+        action: kit.spec.actions.findIndex((a) => a.label === label),
+      },
+      actor,
+    );
+  assert.throws(() => perform("Fire"));
+  perform("Load");
+  assert.equal(kit.values.ammo, 9);
+  assert.throws(() => perform("Load"));
+  assert.throws(() => perform("Aim", pc));
+  perform("Aim");
+  perform("Fire");
+  assert.equal(kit.values.stage, 0);
+  assert.equal(kit.last!.rolls[0].formula, "1d20+6");
+  perform("Roll damage on confirmed hit");
+  assert.equal(kit.last!.rolls[0].formula, "3d10");
+  assert.deepEqual(s.battle!.units, {});
+  assert.equal(tracker(s, [], [], pc).kits, undefined);
+  assert.equal(tracker(s, [], [], pc).log.length, 0);
+  run("kitNotes", { kit: kit.id, value: "Secret firing position" });
+  run("kitAdd", { spec });
+  assert.equal(s.battle!.kits![1].values.ammo, 10);
+  run("kitReset", { kit: kit.id });
+  assert.equal(kit.values.ammo, 10);
+  assert.equal(kit.notes, "Secret firing position");
+  assert.equal(kit.last, undefined);
+  const restored = JSON.parse(JSON.stringify(s)) as Scene;
+  assert.deepEqual(restored.battle!.kits![0].values, kit.values);
+  assert.equal(restored.battle!.kits![0].notes, "Secret firing position");
+});
+
+test("chase actions track distance, extra Dashes and opposed formations independently", () => {
+  const s = scene();
+  const before = structuredClone(s.tokens);
+  const run = (op: string, extra: object = {}) =>
+    combat(s, [], dm, { op, ...extra });
+  const presets = starterKits(false, 0);
+  for (const category of ["Chase", "Mass combat"] as const)
+    run("kitAdd", { spec: presets.find((k) => k.category === category) });
+  const [chase, battle] = s.battle!.kits!;
+  const action = (kit: typeof chase, label: string) =>
+    run("kitAction", {
+      kit: kit.id,
+      action: kit.spec.actions.findIndex((a) => a.label === label),
+    });
+  action(chase, "Quarry move");
+  action(chase, "Quarry Dash");
+  action(chase, "Pursuer move");
+  assert.equal(chase.values.lead, 60);
+  assert.equal(chase.values.quarryDashes, 1);
+  action(battle, "Allies attack");
+  assert.equal(battle.last!.rolls.length, 2);
+  assert.equal(battle.values.aBr, 10);
+  assert.equal(battle.values.bBr, 10);
+  action(battle, "Review opposition heavy losses −5 BR");
+  assert.equal(battle.values.bBr, 5);
+  assert.match(massCombatAdvice(20, 9), /DC 10 morale/);
+  assert.match(massCombatAdvice(20, 10), /BR loss: 2/);
+  assert.deepEqual(s.tokens, before);
+});
+
+test("a referenced vessel becomes a card with independent hull, weapon and station counters", () => {
+  const [reference] = references({
+    vehicle: [
+      {
+        name: "Fixture ship",
+        source: "TEST",
+        hull: { ac: 15, hp: 300, dt: 15 },
+        control: [{ name: "Helm", ac: 14, hp: 50 }],
+        weapon: [
+          {
+            name: "Bolt engine",
+            ac: 15,
+            hp: 50,
+            entries: ["{@hit 6} to hit, {@damage 3d10}"],
+          },
+          {
+            name: "Stone engine",
+            ac: 15,
+            hp: 100,
+            entries: ["{@hit 5} to hit, {@damage 5d10}"],
+          },
+        ],
+      },
+    ],
+  });
+  const spec = kitTemplate.parse(referenceKit(reference));
+  assert.equal(spec.category, "Vehicle");
+  assert.deepEqual(
+    spec.fields.map((f) => f.initial),
+    [300, 50, 50, 100],
+  );
+  assert.ok(
+    spec.actions.some(
+      (a) => a.label.includes("Bolt engine") && a.rolls[0].formula === "3d10",
+    ),
+  );
+  assert.ok(
+    spec.actions.some(
+      (a) => a.label.includes("Stone engine") && a.rolls[0].formula === "5d10",
+    ),
+  );
+  const kit = makeKit(spec, "fixture");
+  assert.deepEqual(kitActionValues(kit, 0), kit.values);
+});
+test("source ships retain repeated batteries, movement choices and crew-limited actions", () => {
+  const [reference] = references({
+    vehicle: [
+      {
+        name: "Fixture warship",
+        source: "TEST",
+        capCrew: 40,
+        actionThresholds: { 0: 0, 1: 3, 2: 10, 3: 20 },
+        hull: { ac: 15, hp: 500 },
+        control: [{ name: "Helm", hp: 50 }],
+        movement: [
+          {
+            name: "Oars",
+            hp: 100,
+            speed: [
+              {
+                mode: "water",
+                entries: ["20 ft. (requires at least 20 crew)"],
+              },
+            ],
+          },
+          {
+            name: "Sails",
+            hp: 100,
+            speed: [
+              {
+                mode: "water",
+                entries: [
+                  "35 ft.; 15 ft. while sailing into the wind; 50 ft. while sailing with the wind.",
+                ],
+              },
+            ],
+          },
+        ],
+        weapon: [
+          {
+            name: "Ballistas",
+            count: 2,
+            hp: 50,
+            ac: 15,
+            entries: ["{@hit 6} to hit, {@damage 3d10}"],
+          },
+        ],
+        action: [
+          "Three actions",
+          {
+            type: "list",
+            items: [
+              { name: "Fire Ballistas", entry: "Fire both weapons" },
+              { name: "Move", entry: "Use the helm" },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  const kit = makeKit(
+    kitTemplate.parse(referenceKit(reference, "Naval")),
+    "warship",
+  );
+  const key = (label: string) =>
+    kit.spec.fields.find((f) => f.label.startsWith(label))!.key;
+  const button = (label: string) =>
+    kit.spec.actions.findIndex((a) => a.label === label);
+  const act = (label: string) => kitActionValues(kit, button(label));
+  assert.notEqual(key("Ballistas 1 HP"), key("Ballistas 2 HP"));
+  kit.values[key("Ballistas 1 HP")] = 0;
+  assert.equal(act("Ballistas 1 · 1d20+6"), undefined);
+  assert.ok(act("Ballistas 2 · 1d20+6"));
+  kit.values.crew = 3;
+  assert.equal(act("Oars 20 ft"), undefined);
+  const moved = act("Sails 15 ft upwind");
+  assert.ok(moved);
+  kit.values = moved;
+  assert.equal(kit.values.distance, 15);
+  assert.equal(act("Fire Ballistas · spend ship action"), undefined);
+  kit.values = act("Next ship turn")!;
+  assert.equal(act("Fire Ballistas · spend ship action")!.actions, 1);
+  kit.values[key("Helm HP")] = 0;
+  assert.equal(act("Sails 50 ft downwind"), undefined);
+});
+test("scene-driven chase, mob and mass battle presets use the selected creature statistics", () => {
+  const s = scene();
+  s.tokens.push({ ...s.tokens[0], id: "second", x: 4 });
+  s.tokens[1].x = 7;
+  const entries = [
+    {
+      id: "dm",
+      name: "Ogre A",
+      stats: {
+        cr: "2",
+        speed: 40,
+        con: 16,
+        notes: "Club [1d20+6] [2d8+4]",
+        party: false,
+      },
+    },
+    {
+      id: "second",
+      name: "Ogre B",
+      stats: {
+        cr: "2",
+        speed: 40,
+        con: 16,
+        notes: "Club [1d20+6] [2d8+4]",
+        party: false,
+      },
+    },
+    {
+      id: "pc",
+      name: "Scout",
+      stats: { ac: 17, cr: "3", speed: 35, con: 8, party: true },
+    },
+  ];
+  const v = { scene: s, tracker: { entries, round: 0, active: "", log: [] } };
+  const prepared = (category: string) =>
+    makeKit(
+      kitTemplate.parse(
+        scenePreset(
+          starterKits(false, 0).find((k) => k.category === category)!,
+          v,
+          entries[0],
+          entries[2],
+        ),
+      ),
+      category,
+    ).values;
+  assert.equal(prepared("Chase").lead, 35);
+  assert.equal(prepared("Chase").quarrySpeed, 40);
+  assert.equal(prepared("Chase").pursuerCon, -1);
+  assert.equal(prepared("Mob").attackers, 2);
+  assert.equal(prepared("Mob").attackBonus, 6);
+  assert.equal(prepared("Mob").ac, 17);
+  assert.equal(prepared("Mass combat").aBr, 2);
+  assert.equal(prepared("Mass combat").bBr, 2);
+  assert.equal(battleRating("1/4", 19), 1);
+  assert.equal(battleRating("1/4", 20), 2);
+});
 test("mob saves are capped and private with one manual review and no changes to units", () => {
   const s = scene();
   for (const [key, value] of [

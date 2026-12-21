@@ -151,13 +151,14 @@ Check the edition, druid level, circle, CR and movement limits before applying. 
 
 ### DM tools
 
-Open **Tools** and pick a participant. The DM can keep private records for each token, including chase roles, driver, officers, station orders, commander and formation roster. Changes save when you leave a text field. The selected participant is the subject of these records. Select the affected token separately when asking for a status review.
+Open **Tools** and choose an activity. Add a prepared feature to start playing immediately, including on an empty scene. Cards save their counters, notes and last result with the scene, and can be copied or exported for other games. Expand **Setup and overrides** only when a value needs changing. **Token-specific controls** retain the private records for selected tokens.
 
-- **Trap**, **Object**, **Vehicle**, **Naval** and **Aerial** include a 5etools reference. Load the relevant catalog from the public mirror or choose a local JSON file with trap, hazard, object, vehicle or vehicleUpgrade entries. Filter by source book and search by name. Tables keep their columns and offer private rolls beside the relevant entries. Check the original book for special rules and complex entries. Reference selections are temporary.
-- **Mob** rolls up to 30 individual attacks or saving throws privately. Use the displayed DC and modifiers to adjudicate rolls. The 2014/2024 setting also changes XP and mob attack guidance.
-- **Vehicle** offers mishap and impact rolls. Enter the distance moved in feet to choose impact dice. **Naval** includes crew, station attack and full speed rolls. **Mass combat** keeps the formation, orders and commander together. The map stays at five feet per square.
-- **Request a status review** lets the DM choose a token and type of change. The controller and DM receive the request in Combat. Private tool rolls and notes stay with the DM. Use Combat for exact amounts, named conditions and manual edits. No roll spends resources, applies damage or decides success.
-- **Morale**, **Treasure** and inventory remain manual. No D&D Life Manager connection is required.
+- **Source library** can sync the 5etools JSON catalog to the host, or import a local JSON file or directory of permitted sources. Search names across the saved books and inspect the original records offline. Preparing a trap, object, siege weapon or vehicle opens its specialist activity. The cache and search endpoints are private to the DM.
+- **Trap**, **Siege** and **Object** offer prepared traps by party tier, siege loading and aiming, and structural HP counters. Their source catalogues preserve the original descriptions, dice, and tables.
+- **Vehicle**, **Naval** and **Aerial** include component HP, separate stations, crew, movement and private rolls from the source record. A prepared ship can track the number of actions its remaining crew can take.
+- **Chase**, **Mob** and **Mass combat** can use selected scene creatures to initialize speed and Constitution, group size and target AC, or the 2017 UA challenge-rating battle ratings. Review the proposed setup. Track Dashes, group roll successes, battle rounds and morale on the cards.
+- **Treasure** prepares individual treasure from each non-party creature's challenge rating once per scene. Generate a hoard for a chosen creature, review coin totals and party shares, copy the award, and mark it collected. The edition controls the loot tables. Loot stays private until awarded by the DM.
+- **Request a status review** sends a request to the DM and affected controller. Rolls and card actions do not alter token HP, conditions, resources or inventory.
 
 ## Playing and switching hosts
 

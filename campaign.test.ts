@@ -711,6 +711,15 @@ test(
     await player.getByLabel("Action dice").selectOption("2d8+4");
     assert.equal(await player.locator(".aimDice output").textContent(), "—");
     assert.equal(await player.getByLabel("D20 roll mode").count(), 0);
+    await player.getByLabel("Roll formula").fill("999d8");
+    assert.equal(await player.locator(".aimDice button").isEnabled(), false);
+    await player.getByLabel("Roll formula").fill("1d4+12");
+    await player.locator(".aimDice button").tap();
+    await player.locator(".aimDice output[title^='1d4+12']").waitFor();
+    assert.equal(
+      await player.getByLabel("Share action roll").inputValue(),
+      "private",
+    );
     await player.getByText("Back", { exact: true }).tap();
     await dm.locator("aside").getByText("Combat", { exact: true }).click();
     await dm.getByText("Start combat", { exact: true }).click();
@@ -837,6 +846,7 @@ test(
     await player.locator(".piece[title='Sentinel A']").waitFor();
     await dm.getByText("Tools", { exact: true }).click();
     await dm.getByText("Mob", { exact: true }).click();
+    await dm.getByText("Token-specific controls", { exact: true }).click();
     await dm.getByLabel("Attackers").fill("2");
     await dm.getByLabel("Attackers").blur();
     await dm.getByText("Roll up to 30 attacks").click();
@@ -922,6 +932,7 @@ test(
     ];
     for (const [mode, key, value, checks] of exercises) {
       await tools.getByRole("button", { name: mode, exact: true }).click();
+      await tools.getByText("Token-specific controls", { exact: true }).click();
       await enter(key, value);
       if (mode === "Treasure") {
         await enter("Shares", 4);
@@ -945,9 +956,15 @@ test(
       }
     }
     await tools.getByRole("button", { name: "Trap", exact: true }).click();
+    await tools.getByText("Token-specific controls", { exact: true }).click();
     assert.equal(await tools.getByLabel("Damage dice").inputValue(), "3");
-    await tools.getByText("5etools reference").click();
-    await tools.getByLabel("Open local JSON").setInputFiles({
+    const trapCatalogue = tools
+      .locator(".readyKits:visible details.toolReference")
+      .filter({
+        has: dm.locator("summary", { hasText: "Trap source catalogue" }),
+      });
+    await trapCatalogue.locator("summary:visible").click();
+    await trapCatalogue.getByLabel("Open local JSON").setInputFiles({
       name: "traps.json",
       mimeType: "application/json",
       buffer: Buffer.from(
@@ -970,10 +987,12 @@ test(
         }),
       ),
     });
-    await tools.getByLabel("Reference book").selectOption("TEST");
-    await tools.getByLabel("Find reference").fill("pit");
-    await tools.getByLabel("Reference entry").selectOption({ index: 1 });
-    await tools
+    await trapCatalogue.getByLabel("Reference book").selectOption("TEST");
+    await trapCatalogue.getByLabel("Find reference").fill("pit");
+    await trapCatalogue
+      .getByLabel("Reference entry")
+      .selectOption({ index: 1 });
+    await trapCatalogue
       .getByRole("row")
       .filter({ hasText: "High" })
       .getByText("Roll 4d6")
@@ -983,7 +1002,7 @@ test(
       .first()
       .filter({ hasText: "Secret pit · High" })
       .waitFor();
-    await tools.getByText("Roll 2d6", { exact: true }).click();
+    await trapCatalogue.getByText("Roll 2d6", { exact: true }).click();
     await tools
       .locator(".result")
       .first()
