@@ -75,7 +75,33 @@ try {
     if (request.isNavigationRequest()) navigations++;
   });
   await dm.locator("#value").fill(password);
+  await dm.route("**/api/hosting", (route) =>
+    route.fulfill({
+      json: { home: true, origin: "https://table.example.test" },
+    }),
+  );
+  let connectionAttempts = 0;
+  await dm.route("**/api/check", (route) => {
+    connectionAttempts++;
+    return connectionAttempts === 1
+      ? route.fulfill({
+          status: 400,
+          json: {
+            error:
+              "The public tunnel address has not resolved yet. Wait a minute and test again.",
+          },
+        })
+      : route.fulfill({ json: { relay: 46, players: 3, reconnected: true } });
+  });
   await dm.getByText("Sign in", { exact: true }).click();
+  await dm.getByText(/Player tunnel registered/).waitFor();
+  await dm.getByRole("button", { name: "Test connection" }).click();
+  await dm.getByText(/address has not resolved yet/).waitFor();
+  await dm.getByRole("button", { name: "Test connection" }).click();
+  await dm.getByText(/Player connection verified/).waitFor();
+  await dm.getByText(/Three guests verified movement/).waitFor();
+  await dm.unroute("**/api/hosting");
+  await dm.unroute("**/api/check");
   await dm.getByPlaceholder("New room name").fill("Lost valley");
   assert.equal(navigations, 0);
   await dm.getByText("Create room").click();

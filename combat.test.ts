@@ -513,6 +513,23 @@ test("Beyond collapse preserves a timestamped roll's breakdown and distinct equa
   add({ at: 0, occurrence: 0 });
   add({ at: 0, occurrence: 0, formula: "", detail: "" });
   assert.equal(feed.rows.filter((r) => r.at === 0).length, 1);
+  add({ at: 125, label: "Longsword · to hit", occurrence: 0 });
+  add({ at: 125, label: "TO HIT", formula: "", detail: "" });
+  assert.equal(feed.rows.filter((r) => r.at === 125).length, 1);
+  assert.equal(
+    feed.rows.find((r) => r.at === 125)?.label,
+    "Longsword · to hit",
+  );
+  add({ at: 126, event: "explicit-expanded", formula: "", detail: "" });
+  add({ at: 126, event: "explicit-expanded" });
+  assert.equal(
+    feed.rows.filter((r) => r.event === "explicit-expanded").length,
+    1,
+  );
+  assert.equal(
+    feed.rows.find((r) => r.event === "explicit-expanded")?.detail,
+    "6+6",
+  );
 });
 
 test("Butler dice choices keep the right d20 and double only damage dice", () => {
@@ -1034,7 +1051,12 @@ test("linked druid keeps 2024 HP, sheet identity and manual overrides while tran
   unit.manual.hp = 2;
   assert.equal(entry().stats?.hp, 2);
 });
-import { references, referenceKit, sourceChasePreset } from "./References";
+import {
+  references,
+  referenceKit,
+  sourceChasePreset,
+  sourceMobPreset,
+} from "./References";
 import {
   starterKits,
   kitTemplate,
@@ -1043,6 +1065,7 @@ import {
   massCombatAdvice,
   battleRating,
   kitRollTable,
+  mobEstimate,
 } from "./dm-kits";
 import { scenePreset } from "./Kits";
 import {
@@ -1177,6 +1200,72 @@ test("hoard generation uses the creature theme and the 5etools rarity and item t
   assert.deepEqual(award.items, [
     { name: "Fixture talisman", quantity: 1, gp: undefined },
   ]);
+});
+test("treasure resolves magic item groups and eligible concrete equipment from saved catalogs", () => {
+  const data = {
+    hoard: [
+      {
+        source: "DMG",
+        page: 100,
+        crMin: 0,
+        crMax: 4,
+        coins: { gp: "10" },
+        table: [
+          {
+            min: 1,
+            max: 100,
+            magicItems: [
+              { type: "B", amount: "1" },
+              { type: "F", amount: "1" },
+            ],
+          },
+        ],
+      },
+    ],
+    magicItems: [
+      {
+        source: "DMG",
+        type: "B",
+        table: [
+          { min: 1, max: 100, choose: { fromGroup: ["Resistance elixir"] } },
+        ],
+      },
+      {
+        source: "DMG",
+        type: "F",
+        table: [
+          { min: 1, max: 100, choose: { fromGeneric: ["Magic weapon"] } },
+        ],
+      },
+    ],
+    itemGroup: [
+      { name: "Resistance elixir", source: "DMG", items: ["Fire elixir|DMG"] },
+    ],
+    magicvariant: [
+      {
+        name: "Magic weapon",
+        inherits: { source: "DMG", namePrefix: "+1 " },
+        requires: [{ weapon: true }],
+        excludes: { net: true },
+      },
+    ],
+    baseitem: [
+      { name: "Net", source: "PHB", weapon: true, net: true },
+      { name: "New sword", source: "XPHB", weapon: true },
+      { name: "Longsword", source: "PHB", weapon: true },
+    ],
+  };
+  const award = hoardTreasure(
+    { id: "test", name: "Creature", stats: { cr: "1" } },
+    true,
+    data,
+    () => 1,
+    "fixture",
+  );
+  assert.deepEqual(
+    award.items.map((item) => item.name),
+    ["Fire elixir", "+1 Longsword"],
+  );
 });
 
 test("prepared naval and mob controls enforce crew and compare rolls without altering tokens", () => {
@@ -1518,6 +1607,58 @@ test("published chase complication cards use the correct edition die and resolve
     s.battle!.kits![0].last!.summary!,
     /Urban Chase Complications · (First incident|Clear route)/,
   );
+});
+test("published mob table uses group size and advantage without requiring each roll", () => {
+  const data = {
+    bookData: [
+      {
+        entries: [
+          {
+            type: "table",
+            caption: "Mob Results",
+            colLabelRows: [
+              ["Roll needed", "Successes"],
+              [
+                "Normal",
+                "Advantage",
+                "Disadvantage",
+                "Out of 4",
+                "Out of 5",
+                "Out of 6",
+                "Out of 8",
+                "Out of 10",
+              ],
+            ],
+            rows: [
+              ["15", "18", "10", "1/4", "2/5", "2/6", "2/8", "3/10"],
+              ["18", "—", "13", "1/4", "1/5", "1/6", "1/8", "2/10"],
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const spec = kitTemplate.parse(sourceMobPreset(data, false)!);
+  const table = spec.tables[0];
+  assert.equal(table.headers.length, 8);
+  assert.equal(mobEstimate(table, 8, 15)?.successes, 2);
+  assert.equal(mobEstimate(table, 12, 18)?.successes, 2);
+  assert.equal(mobEstimate(table, 10, 18, 1)?.successes, 3);
+  assert.equal(mobEstimate(table, 8, 21, 0, false)?.successes, 0);
+  const legacy = kitTemplate.parse(
+    sourceMobPreset(
+      {
+        table: {
+          type: "table",
+          caption: "Mob Attacks",
+          colLabels: ["Roll needed", "Attackers"],
+          rows: [["15-16", "4"]],
+        },
+      },
+      true,
+    )!,
+  );
+  assert.equal(mobEstimate(legacy.tables[0], 8, 15)?.successes, 2);
 });
 test("mob saves are capped and private with one manual review and no changes to units", () => {
   const s = scene();

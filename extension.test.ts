@@ -129,6 +129,7 @@ test(
     await dm.getByText("Game Log", { exact: true }).click();
     await dm.getByText("Start log sync").click();
     await dm.getByText(/Connected · No completed/).waitFor();
+    await dm.getByText(/Reporting reader: Waystone Beyond 1\.2\.3/).waitFor();
     const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
     await campaign
       .locator("ol")

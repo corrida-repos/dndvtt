@@ -446,7 +446,7 @@ export function chasePreset(legacy: boolean): KitTemplate {
     title: "Foot chase",
     category: "Chase",
     source: `Dungeon Master's Guide · Chases (${legacy ? "2014" : "2024"})`,
-    guide: `Start 30 ft apart, set each speed and Constitution modifier if different. Each Dash button records the additional movement after the move. Free Dashes: 3 + CON modifier. Further Dashes require a DC 10 Constitution ${legacy ? "check" : "save"}. Review exhaustion on the original sheet; use the optional route complication roll and resolve escape or capture by judgment.`,
+    guide: `Use the scene tokens' lead, speed and Constitution. The default lead and speeds are 30 ft. Each Dash button records additional movement after the move. Free Dashes: 3 + CON modifier. Further Dashes require a DC 10 Constitution ${legacy ? "check" : "save"}. Review exhaustion on the original sheet; use the optional route complication roll and resolve escape or capture by judgment.`,
     fields: [
       f("round", "Round", 1, 1, 9999),
       f("lead", "Quarry lead (ft)", 30, -100000, 100000, 5),
@@ -752,7 +752,7 @@ function groundVehicle(): KitTemplate {
     ],
   };
 }
-function mobPreset(): KitTemplate {
+export function mobPreset(): KitTemplate {
   return {
     title: "Mob attack and saves",
     category: "Mob",
@@ -794,6 +794,54 @@ function mobPreset(): KitTemplate {
         ],
       },
     ],
+  };
+}
+export function mobEstimate(
+  table: KitSpec["tables"][number],
+  count: number,
+  needed: number,
+  mode = 0,
+  attack = true,
+) {
+  if (!attack && needed <= 1) return { successes: count, basis: "All succeed" };
+  if (!attack && needed > 20) return { successes: 0, basis: "None succeed" };
+  const target = Math.max(1, Math.min(20, needed));
+  const inRange = (cell: string) => {
+    const range = cell?.trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);
+    return (
+      range &&
+      target >= Number(range[1]) &&
+      target <= Number(range[2] ?? range[1])
+    );
+  };
+  if (table.caption === "Mob Attacks") {
+    if (!attack) return;
+    const row = table.rows.find((row) => inRange(row[0]));
+    const group = Number(row?.[1]);
+    return group > 0
+      ? {
+          successes: Math.floor(count / group),
+          basis: `1 hit per ${group} attackers`,
+        }
+      : undefined;
+  }
+  if (table.caption !== "Mob Results") return;
+  const row = table.rows.find((row) =>
+    inRange(row[mode === 1 ? 1 : mode === -1 ? 2 : 0]),
+  );
+  if (!row)
+    return { successes: 0, basis: "No successes indicated by the table" };
+  const choices = [4, 5, 6, 8, 10];
+  const divisor =
+    choices.find((n) => count === n) ??
+    [...choices].reverse().find((n) => count % n === 0) ??
+    [...choices].sort((a, b) => Math.abs(a - count) - Math.abs(b - count))[0];
+  const cell = row[3 + choices.indexOf(divisor)];
+  const numerator = Number(cell?.split("/")[0]);
+  if (!Number.isFinite(numerator)) return;
+  return {
+    successes: Math.round((count * numerator) / divisor),
+    basis: `${numerator}/${divisor} of the group`,
   };
 }
 function moralePreset(): KitTemplate {

@@ -71,6 +71,10 @@ Integrated browser QA on the disposable local host (`npm run dev`, isolated data
 
 The signed-in Chrome campaign log showed 21 rendered results with timestamps and no explicit message IDs or audience markers. Initiative and Longsword were in action elements the old reader missed. The 1.2.2 reader and host now recognize that markup, preserve breakdowns across collapse, and distinguish equal same-second results. The extension fixture passed. The installed extension still needs an end-to-end live import check with explicit public and private rolls.
 
+After the Electron merge, the isolated Windows desktop tests and packaged-app test passed. The package started with its bundled Node dependencies, installed the extension, and shut down its host. The integrated browser also rolled the published 2024 urban chase table from the saved library. A 3,600-hoard randomized local audit covered both edition tables and generated concrete equipment variants without errors. A transient Windows directory rename failure during backup and transfer testing led to bounded retries and a regression check.
+
+On 21 December, the signed-in Chrome profile paired the real five-character roster with a new disposable host on port 3377. All five character snapshots loaded automatically, and a reconnect preserved all five existing campaign tabs and updated the stats without manually refreshing each sheet. Historical dice imported but the active campaign reader still produced generic ROLL, TO HIT and DAMAGE labels despite the newer files on disk. Reloading the installed extension is required before verifying named live imports. The public Cloudflare tunnel also passed the real three-guest movement, visibility and reconnect diagnostic at 46 ms ping after its DNS address resolved. Independent physical phones and tablets remain open.
+
 | Date | Release and extension | Device, browser and network | Check | Result and steps to reproduce |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | Both unverified | Local Chrome, one device | 1–22 | 1 pass, 2 failures, 13 partial, 6 blocked. See numbered notes above. |

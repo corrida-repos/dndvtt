@@ -15,7 +15,7 @@
 - [ ] **QA-03 · Verify initiative eligibility.** Imported 12 and 3 left the tracker unset. Reproduce with confirmed public initiative and one visible matching token. Verify rerolls, zero, hidden and duplicate matches, manual and in-app precedence and historical replay.
 - [ ] **QA-04 · Verify audiences and grouping.** All four samples appeared in DM view without confirmed public markers. Check named attack and damage grouping with an independent guest. Keep private and ambiguous rolls restricted. No disclosure was observed.
 
-- [ ] **QA-05 · Check automatic snapshots** (2, 5). Reproduce the five placeholders with existing tabs and a cold start. Confirm stats load without five manual requests and reconnect reuses the campaign tab.
+- [x] **QA-05 · Check automatic snapshots** (2, 5). A new disposable host paired with the actual signed-in campaign and all five snapshots appeared automatically. Reconnect reused the five existing campaign tabs. Player-initiated refreshes and physical devices remain on the live checklist.
 - [x] **QA-06 · Allow dice changes during targeting** (12). [AimDice](Aim.tsx) accepts a modified formula, rejects out-of-range dice, retains the selected audience and uses the original pinned action. The campaign browser regression passes. Physical-device review remains under live check 12.
 - [ ] **Keep Invite responsive** (6). The local session stalled at a browser alert. Check successful copying, clipboard fallback and tunnel startup independently. Verify a remote guest can join.
 - [ ] **Finish independent and device checks** (6–11, 13–17, 19–22). Verify fog and private data in fresh guest sessions, physical touch controls, a full round, prepared encounters, skills, reference tables and portrait framing.

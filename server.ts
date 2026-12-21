@@ -297,10 +297,14 @@ app.post("/api/check", async (req) => {
   });
   try {
     return await testPlayers(home.inviteOrigin, invite, id, board);
-  } catch {
+  } catch (error) {
+    const cause = (error as Error & { cause?: NodeJS.ErrnoException })?.cause;
+    req.log.warn({ err: error }, "Public player connection test failed");
     check(
       false,
-      "Could not verify the guest connection, move, visibility or reconnect. Check the launcher and try again in a minute.",
+      ["ENOTFOUND", "EAI_AGAIN"].includes(cause?.code ?? "")
+        ? "The public tunnel address has not resolved yet. Wait a minute and test again."
+        : "Could not verify the guest connection, move, visibility or reconnect. Check the launcher and try again in a minute.",
     );
   } finally {
     rooms.delete(id);
@@ -333,7 +337,7 @@ app.post("/api/login", restricted, async (req, reply) => {
 const links = new WeakMap<Room, string>();
 const monitoring = new WeakMap<
   Room,
-  { last: number; open: boolean; recognized: number }
+  { last: number; open: boolean; recognized: number; readerVersion?: string }
 >();
 const pendingSync = new WeakSet<Character>();
 const offline = new WeakSet<Room>();
@@ -489,7 +493,17 @@ app.post("/api/bridge", async (req) => {
       now,
       !prev?.open || !open || now - prev.last > 90000,
     );
-    monitoring.set(r, { last: now, open, recognized: rows.length });
+    const readerVersion =
+      typeof log.readerVersion === "string" &&
+      /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(log.readerVersion)
+        ? log.readerVersion
+        : undefined;
+    monitoring.set(r, {
+      last: now,
+      open,
+      recognized: rows.length,
+      readerVersion,
+    });
     if (changed) save(r);
     broadcast(r.id);
     return { enabled: f.enabledAt };
@@ -1457,14 +1471,18 @@ io.on("connection", (sock) => {
           d.op === "treasureGenerate" || d.op === "treasureHoard";
         if (usesTreasure) check(dm);
         const loot = usesTreasure ? compendium.book("loot.json") : undefined;
-        combat(
-          s,
-          r.characters || [],
-          u,
-          d,
-          r.legacy,
-          loot ? JSON.parse(loot) : undefined,
-        );
+        const lootData = loot ? JSON.parse(loot) : undefined;
+        if (lootData && d.op === "treasureHoard") {
+          for (const [file, field] of [
+            ["items.json", "itemGroup"],
+            ["items-base.json", "baseitem"],
+            ["magicvariants.json", "magicvariant"],
+          ]) {
+            const catalog = compendium.book(file);
+            if (catalog) lootData[field] = JSON.parse(catalog)[field];
+          }
+        }
+        combat(s, r.characters || [], u, d, r.legacy, lootData);
         if (d.op === "alias") {
           // Map undo must never revert an identity change or disclose hidden art.
           const token = s.tokens.find((t) => t.id === d.id)!;
@@ -2065,7 +2083,7 @@ if (home || env.PUBLIC_URL || env.BACKUP_DIR) {
     if (running) return;
     running = true;
     try {
-      await backup(raw, dir, env.BACKUP_DIR);
+      await backup(raw, dir, env.BACKUP_DIR || undefined);
     } catch (err) {
       app.log.error(err);
     } finally {

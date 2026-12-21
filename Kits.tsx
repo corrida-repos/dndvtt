@@ -9,11 +9,12 @@ import {
   srdAttribution,
   shipActionAllowance,
   battleRating,
+  mobEstimate,
   type Kit,
   type KitTemplate,
   type ToolCategory,
 } from "./dm-kits";
-import { References, sourceChasePreset } from "./References";
+import { References, sourceChasePreset, sourceMobPreset } from "./References";
 import { savedBook } from "./source-library";
 import { book } from "./Library";
 import { feet, type View } from "./shared";
@@ -82,9 +83,12 @@ export function scenePreset(
   };
 }
 
+function cardJson(spec: KitTemplate) {
+  return JSON.stringify({ format: "waystone-kit-1", spec }, null, 2);
+}
 function download(spec: KitTemplate) {
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify({ format: "waystone-kit-1", spec }, null, 2)], {
+    new Blob([cardJson(spec)], {
       type: "application/json",
     }),
   );
@@ -102,12 +106,37 @@ function Card({
   kit: Kit;
   send: (op: string, extra?: object) => void;
 }) {
+  const [copyState, setCopyState] = useState<"" | "copied" | "manual">("");
   const action = (op: string, data: object = {}) =>
     send(op, { kit: kit.id, ...data });
   const chase =
     kit.spec.category === "Chase" &&
     kit.spec.fields.some((f) => f.key === "quarryDashes");
   const mass = kit.last?.opposed && kit.last.rolls.length === 2;
+  const mobTable =
+    kit.spec.category === "Mob"
+      ? kit.spec.tables.find(
+          (t) => t.caption === "Mob Results" || t.caption === "Mob Attacks",
+        )
+      : undefined;
+  const attacks = mobTable
+    ? mobEstimate(
+        mobTable,
+        kit.values.attackers,
+        kit.values.ac - kit.values.attackBonus,
+        kit.values.mobMode,
+        true,
+      )
+    : undefined;
+  const saves = mobTable
+    ? mobEstimate(
+        mobTable,
+        kit.values.savers,
+        kit.values.dc - kit.values.saveBonus,
+        kit.values.mobMode,
+        false,
+      )
+    : undefined;
   const fieldEditor = (f: Kit["spec"]["fields"][number]) => (
     <div key={f.key} className="kitField">
       <label>
@@ -191,6 +220,40 @@ function Card({
             : ""}
         </p>
       )}
+      {mobTable && (
+        <div className="kitResult">
+          {kit.values.mobMode !== undefined && (
+            <label>
+              Group roll mode
+              <select
+                value={kit.values.mobMode}
+                onChange={(e) =>
+                  action("kitField", {
+                    key: "mobMode",
+                    value: Number(e.target.value),
+                  })
+                }
+              >
+                <option value={0}>Normal</option>
+                <option value={1}>Advantage</option>
+                <option value={-1}>Disadvantage</option>
+              </select>
+            </label>
+          )}
+          {attacks && (
+            <p role="status">
+              Suggested hits: {attacks.successes} of {kit.values.attackers} ·{" "}
+              {attacks.basis}
+            </p>
+          )}
+          {saves && (
+            <p role="status">
+              Suggested successful saves: {saves.successes} of{" "}
+              {kit.values.savers} · {saves.basis}
+            </p>
+          )}
+        </div>
+      )}
       <div className="kitActions">
         {kit.spec.actions.map((a, i) => {
           const movement = a.changes.find((c) => c.damagePenalty);
@@ -210,7 +273,7 @@ function Card({
       </div>
       <div className="kitFields">
         {kit.spec.fields
-          .filter((f) => !f.setup && f.key !== "stage")
+          .filter((f) => !f.setup && f.key !== "stage" && f.key !== "mobMode")
           .map(fieldEditor)}
       </div>
       {kit.spec.fields.some((f) => f.setup || f.key === "stage") && (
@@ -247,29 +310,32 @@ function Card({
         </section>
       )}
       {kit.spec.tables.map((t, i) => (
-        <div className="referenceText" key={i}>
-          <table>
-            <caption>{t.caption}</caption>
-            <thead>
-              <tr>
-                {t.headers.map((h, j) => (
-                  <th key={j} scope="col">
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {t.rows.map((row, j) => (
-                <tr key={j}>
-                  {row.map((cell, k) => (
-                    <td key={k}>{cell}</td>
+        <details className="kitRules" key={i}>
+          <summary>{t.caption}</summary>
+          <div className="referenceText">
+            <table>
+              <caption>{t.caption}</caption>
+              <thead>
+                <tr>
+                  {t.headers.map((h, j) => (
+                    <th key={j} scope="col">
+                      {h}
+                    </th>
                   ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {t.rows.map((row, j) => (
+                  <tr key={j}>
+                    {row.map((cell, k) => (
+                      <td key={k}>{cell}</td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       ))}
       <label>
         DM notes
@@ -288,9 +354,33 @@ function Card({
           Add a fresh copy
         </button>
         <button onClick={() => download(kit.spec)}>Export card</button>
+        <button
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(cardJson(kit.spec));
+              setCopyState("copied");
+            } catch {
+              setCopyState("manual");
+            }
+          }}
+        >
+          Copy card
+        </button>
         <button onClick={() => action("kitReset")}>Reset counters</button>
         <button onClick={() => action("kitRemove")}>Remove card</button>
       </div>
+      {copyState === "copied" && <output>Card copied.</output>}
+      {copyState === "manual" && (
+        <label>
+          Copy this card JSON
+          <textarea
+            rows={3}
+            readOnly
+            value={cardJson(kit.spec)}
+            onFocus={(e) => e.target.select()}
+          />
+        </label>
+      )}
     </details>
   );
 }
@@ -348,39 +438,43 @@ export function SpecialistTools({
     [firstId, setFirst] = useState(""),
     [secondId, setSecond] = useState(""),
     [status, setStatus] = useState(""),
-    [chaseSource, setChaseSource] = useState<{
+    [pasted, setPasted] = useState(""),
+    [publishedSource, setPublishedSource] = useState<{
       path: string;
       spec?: KitTemplate;
     }>(),
-    [chaseLoading, setChaseLoading] = useState(false);
-  const chasePath = `book/book-${v.legacy ? "dmg" : "xdmg"}.json`;
+    [sourceLoading, setSourceLoading] = useState(false);
+  const bookPath = `book/book-${v.legacy ? "dmg" : "xdmg"}.json`;
+  const sourceActivity = category === "Chase" || category === "Mob";
+  const sourcePreset =
+    category === "Chase" ? sourceChasePreset : sourceMobPreset;
   useEffect(() => {
-    if (category !== "Chase") return;
+    if (category !== "Chase" && category !== "Mob") return;
     let active = true;
-    savedBook(chasePath)
+    savedBook(bookPath)
       .then((data) => {
         if (active)
-          setChaseSource({
-            path: chasePath,
-            spec: sourceChasePreset(data, !!v.legacy),
+          setPublishedSource({
+            path: bookPath,
+            spec: sourcePreset(data, !!v.legacy),
           });
       })
       .catch(() => {
-        if (active) setChaseSource({ path: chasePath });
+        if (active) setPublishedSource({ path: bookPath });
       });
     return () => {
       active = false;
     };
-  }, [category, chasePath]);
+  }, [category, bookPath]);
   const available = starterKits(!!v.legacy, tier).filter(
     (spec) => spec.category === category,
   );
   if (
-    category === "Chase" &&
-    chaseSource?.path === chasePath &&
-    chaseSource.spec
+    sourceActivity &&
+    publishedSource?.path === bookPath &&
+    publishedSource.spec
   )
-    available[0] = chaseSource.spec;
+    available[0] = publishedSource.spec;
   const config = describe[category];
   const usesTokens = ["Chase", "Mob", "Mass combat"].includes(category);
   const entries = v.tracker.entries;
@@ -406,6 +500,24 @@ export function SpecialistTools({
   const act = (op: string, extra: object = {}) =>
     send("combat", { op, ...extra });
   const add = (spec: KitTemplate) => act("kitAdd", { spec });
+  const importCard = (json: string) => {
+    try {
+      if (json.length > 500000)
+        throw Error("Choose a card smaller than 500 KB");
+      const data = JSON.parse(json);
+      if (data.format !== "waystone-kit-1")
+        throw Error("Choose a Waystone card");
+      const spec = kitTemplate.parse(data.spec);
+      if (spec.category === "Reference")
+        throw Error("Choose a specialist card");
+      add(spec);
+      setStatus("Card imported into this scene.");
+      setPasted("");
+      onCategory(spec.category);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Unable to read card");
+    }
+  };
   const privateRoll = (label: string, formula: string) =>
     act("roll", {
       label: label.slice(0, 100),
@@ -494,33 +606,46 @@ export function SpecialistTools({
             </div>
           )}
           <p>{spec.guide}</p>
-          {category === "Chase" &&
-            (chaseSource?.path === chasePath && chaseSource.spec ? (
-              <small>Published urban and wilderness complications ready.</small>
+          {usesTokens && first && second && (
+            <small>
+              {category === "Chase"
+                ? `Starting lead ${spec.fields.find((f) => f.key === "lead")?.initial} ft`
+                : category === "Mob"
+                  ? `${spec.fields.find((f) => f.key === "attackers")?.initial} attackers · target AC ${spec.fields.find((f) => f.key === "ac")?.initial}`
+                  : `Allies BR ${spec.fields.find((f) => f.key === "aBr")?.initial} · opposition BR ${spec.fields.find((f) => f.key === "bBr")?.initial}`}
+            </small>
+          )}
+          {sourceActivity &&
+            (publishedSource?.path === bookPath && publishedSource.spec ? (
+              <small>
+                {category === "Chase"
+                  ? "Published urban and wilderness complications ready."
+                  : "Published mob results ready."}
+              </small>
             ) : (
               <button
-                disabled={chaseLoading}
+                disabled={sourceLoading}
                 onClick={async () => {
-                  setChaseLoading(true);
+                  setSourceLoading(true);
                   try {
-                    const loaded = sourceChasePreset(
-                      await book(chasePath),
+                    const loaded = sourcePreset(
+                      await book(bookPath),
                       !!v.legacy,
                     );
-                    setChaseSource({ path: chasePath, spec: loaded });
-                    setStatus(
-                      loaded ? "" : "Published chase tables unavailable.",
-                    );
+                    setPublishedSource({ path: bookPath, spec: loaded });
+                    setStatus(loaded ? "" : "Published tables unavailable.");
                   } catch {
-                    setStatus("Published chase tables unavailable.");
+                    setStatus("Published tables unavailable.");
                   } finally {
-                    setChaseLoading(false);
+                    setSourceLoading(false);
                   }
                 }}
               >
-                {chaseLoading
-                  ? "Loading published chase tables…"
-                  : "Load published chase tables"}
+                {sourceLoading
+                  ? "Loading published tables…"
+                  : category === "Chase"
+                    ? "Load published chase tables"
+                    : "Load published mob table"}
               </button>
             ))}
           <button
@@ -556,15 +681,7 @@ export function SpecialistTools({
               try {
                 if (file.size > 500000)
                   throw Error("Choose a card smaller than 500 KB");
-                const data = JSON.parse(await file.text());
-                if (data.format !== "waystone-kit-1")
-                  throw Error("Choose a Waystone card");
-                const spec = kitTemplate.parse(data.spec);
-                if (spec.category === "Reference")
-                  throw Error("Choose a specialist card");
-                add(spec);
-                setStatus("Card imported into this scene.");
-                onCategory(spec.category);
+                importCard(await file.text());
               } catch (error) {
                 setStatus(
                   error instanceof Error
@@ -575,6 +692,18 @@ export function SpecialistTools({
             }}
           />
         </label>
+        <label>
+          Paste prepared card
+          <textarea
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            maxLength={500000}
+            rows={3}
+          />
+        </label>
+        <button disabled={!pasted.trim()} onClick={() => importCard(pasted)}>
+          Prepare pasted card
+        </button>
         <output>{status}</output>
       </details>
       {category === "Trap" && (

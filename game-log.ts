@@ -59,6 +59,31 @@ export function admit(
   now: number,
   baseline: boolean,
 ) {
+  const richerLabel = (named: string, generic: string) =>
+    (/^initiative(?: check)?$/i.test(named) && /^roll$/i.test(generic)) ||
+    (/^(roll|to hit|damage|check|save|saving throw)$/i.test(generic) &&
+      named.toLowerCase().endsWith(" · " + generic.toLowerCase()));
+  const compatible = (item: BeyondRoll, row: z.infer<typeof roll>) =>
+    item.character === row.character &&
+    item.who === row.who &&
+    item.total === row.total &&
+    (item.label.toLowerCase() === row.label.toLowerCase() ||
+      richerLabel(row.label, item.label) ||
+      richerLabel(item.label, row.label)) &&
+    (!item.formula || !row.formula || item.formula === row.formula) &&
+    (!item.detail || !row.detail || item.detail === row.detail);
+  function enrich(item: BeyondRoll, row: z.infer<typeof roll>) {
+    if (item.audience !== row.audience || !compatible(item, row)) return false;
+    const before = [item.label, item.formula, item.detail];
+    if (richerLabel(row.label, item.label)) item.label = row.label;
+    item.formula ||= row.formula;
+    item.detail ||= row.detail;
+    return (
+      before[0] !== item.label ||
+      before[1] !== item.formula ||
+      before[2] !== item.detail
+    );
+  }
   let changed = false;
   for (const row of [...rows].reverse().sort((a, b) => a.at - b.at)) {
     const key = createHash("sha256")
@@ -77,38 +102,25 @@ export function admit(
         ),
       )
       .digest("hex");
-    if (feed.seen.includes(key)) continue;
+    if (feed.seen.includes(key)) {
+      const item = feed.rows.find((i) => i.key === key);
+      if (item && enrich(item, row)) changed = true;
+      continue;
+    }
     // Collapsing a log entry can remove notation and breakdown from the DOM.
     // Only reconcile ambiguous IDs when an actual timestamp and matching roll
     // fields identify a single compatible record; keep explicit IDs distinct.
     if (!row.event && (row.at > 0 || row.occurrence !== undefined)) {
-      const compatibleLabel = (label: string) =>
-        label === row.label ||
-        (/^initiative(?: check)?$/i.test(row.label) && /^roll$/i.test(label)) ||
-        (/^(roll|to hit|damage|check|save|saving throw)$/i.test(label) &&
-          row.label.toLowerCase().endsWith(" · " + label.toLowerCase()));
       const matches = feed.rows.filter(
         (item) =>
           !item.event &&
           item.at === row.at &&
-          item.character === row.character &&
-          item.who === row.who &&
           (item.occurrence ?? 0) === (row.occurrence ?? 0) &&
-          compatibleLabel(item.label) &&
-          item.total === row.total &&
-          (!item.formula || !row.formula || item.formula === row.formula) &&
-          (!item.detail || !row.detail || item.detail === row.detail),
+          compatible(item, row),
       );
       if (matches.length === 1) {
         const item = matches[0];
-        if (item.audience === row.audience) item.label = row.label;
-        if (
-          item.audience === row.audience &&
-          ((!item.formula && row.formula) || (!item.detail && row.detail))
-        ) {
-          item.formula ||= row.formula;
-          item.detail ||= row.detail;
-        }
+        enrich(item, row);
         feed.seen.unshift(key);
         changed = true;
         continue;

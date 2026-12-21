@@ -373,7 +373,11 @@
       if (epoch && previous === json && Date.now() - heartbeat < 20000) return;
       const response = await chrome.runtime.sendMessage({
         type: "gameLog",
-        log: { epoch, ...data },
+        log: {
+          epoch,
+          ...data,
+          readerVersion: chrome.runtime.getManifest?.().version,
+        },
       });
       const next = response?.enabled || 0;
       previous = next === epoch ? json : "";

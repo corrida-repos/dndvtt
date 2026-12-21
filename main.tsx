@@ -203,8 +203,9 @@ function ConnectionCheck() {
   const [hosting, setHosting] = useState<{ home: boolean; origin: string }>(),
     [hostingError, setHostingError] = useState(""),
     [busy, setBusy] = useState(false),
+    [verifiedOrigin, setVerifiedOrigin] = useState(""),
     [status, setStatus] = useState(
-      "Check that two guests can reach your table.",
+      "Check that three guests can reach your table.",
     );
   useEffect(() => {
     let active = true;
@@ -218,7 +219,9 @@ function ConnectionCheck() {
       } catch (e) {
         if (active)
           setHostingError(
-            e instanceof Error ? e.message : "Could not check the player connection.",
+            e instanceof Error
+              ? e.message
+              : "Could not check the player connection.",
           );
       }
     };
@@ -238,9 +241,11 @@ function ConnectionCheck() {
         disabled={busy || !hosting?.origin}
         onClick={async () => {
           setBusy(true);
+          setVerifiedOrigin("");
           setStatus("Joining through Cloudflare…");
           try {
             const r = await api("check", {});
+            setVerifiedOrigin(hosting?.origin || "");
             setStatus(
               "Three guests verified movement, fog and reconnection. Ping took " +
                 r.relay +
@@ -260,7 +265,9 @@ function ConnectionCheck() {
           {hostingError
             ? hostingError
             : hosting?.origin
-              ? "Player connection ready. You can share room invitations."
+              ? verifiedOrigin === hosting.origin
+                ? "Player connection verified. You can share room invitations."
+                : "Player tunnel registered. Test the connection to verify guests can reach it."
               : "Player connection is not ready yet. You can prepare locally while it starts."}
         </p>
         <p role="status">{status}</p>

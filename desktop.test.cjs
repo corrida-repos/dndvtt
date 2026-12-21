@@ -25,14 +25,17 @@ test(
   async (t) => {
     const data = path.join(os.tmpdir(), "waystone-electron-" + randomUUID());
     mkdirSync(data, { recursive: true });
-    const extensionSource = path.join(data, "extension-1.2.3");
+    const extensionSource = path.join(data, "next-extension");
     const extensionArchive = path.join(data, "Waystone-Beyond.zip");
     const extensionDirectory = path.join(data, "installed-extension");
     const bundledExtension = path.resolve("Waystone Beyond");
     cpSync(bundledExtension, extensionSource, { recursive: true });
     const manifestPath = path.join(extensionSource, "manifest.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-    manifest.version = "1.2.3";
+    const parts = manifest.version.split(".").map(Number);
+    parts[parts.length - 1]++;
+    const nextVersion = parts.join(".");
+    manifest.version = nextVersion;
     writeFileSync(manifestPath, JSON.stringify(manifest), "utf8");
     execFileSync(
       "powershell.exe",
@@ -41,7 +44,9 @@ test(
         "-Command",
         "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory(" +
           quotePowerShell(extensionSource) +
-          ", " + quotePowerShell(extensionArchive) + ")",
+          ", " +
+          quotePowerShell(extensionArchive) +
+          ")",
       ],
       { stdio: "pipe" },
     );
@@ -58,7 +63,7 @@ test(
         response.end(
           JSON.stringify([
             {
-              tag_name: "extension-v1.2.3",
+              tag_name: "extension-v" + nextVersion,
               draft: false,
               prerelease: false,
               assets: [
@@ -125,7 +130,7 @@ test(
         existsSync(path.join(extensionDirectory, "manifest.json")) &&
         JSON.parse(
           readFileSync(path.join(extensionDirectory, "manifest.json"), "utf8"),
-        ).version === "1.2.3"
+        ).version === nextVersion
       ) {
         break;
       }
@@ -135,7 +140,7 @@ test(
       JSON.parse(
         readFileSync(path.join(extensionDirectory, "manifest.json"), "utf8"),
       ).version,
-      "1.2.3",
+      nextVersion,
       "the desktop app should download and install the latest extension release",
     );
     assert.ok(requests.includes("/releases"));

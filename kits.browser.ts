@@ -173,6 +173,23 @@ test(
         .inputValue(),
       "50",
     );
+    await dm.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await ship
+      .first()
+      .getByRole("button", { name: "Copy card", exact: true })
+      .click();
+    await ship.first().getByText("Card copied.", { exact: true }).waitFor();
+    const copied = await dm.evaluate(() => navigator.clipboard.readText());
+    await dm.getByLabel("Paste prepared card").fill(copied);
+    await dm.getByRole("button", { name: "Prepare pasted card" }).click();
+    await ship.nth(2).waitFor();
+    assert.equal(
+      await ship
+        .nth(2)
+        .getByLabel("Deck gun HP · AC 15", { exact: true })
+        .inputValue(),
+      "50",
+    );
     await dm.setViewportSize({ width: 412, height: 850 });
     const activityWidths = await dm
       .locator(".dmToolNav button")

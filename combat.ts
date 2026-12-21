@@ -782,10 +782,16 @@ export function combat(
               compared = 0;
             const tableResults: string[] = [];
             const results = dice.map((die) => {
+              const mode =
+                kit.spec.category === "Mob" && kit.values.mobMode === 1
+                  ? "advantage"
+                  : kit.spec.category === "Mob" && kit.values.mobMode === -1
+                    ? "disadvantage"
+                    : "normal";
               write(
                 (kit.spec.title + " · " + die.label).slice(0, 100),
                 die.formula,
-                "normal",
+                mode,
                 "dm",
               );
               const { total, formula, detail } = b.log[0];

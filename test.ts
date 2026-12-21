@@ -71,14 +71,27 @@ test("host compendium indexes imported sources and replaces a file atomically", 
     assert.equal(library.search("trap").length, 0);
     assert.equal(library.search("New chapter").length, 1);
     assert.equal(library.list().length, 1);
-    library.save("changelog.json", [{version:"1"}]);
-    assert.deepEqual(JSON.parse(library.book("changelog.json")!), [{version:"1"}]);
+    library.save("changelog.json", [{ version: "1" }]);
+    assert.deepEqual(JSON.parse(library.book("changelog.json")!), [
+      { version: "1" },
+    ]);
   } finally {
     db.close();
   }
 });
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
+import { renameRetryDelay } from "./file-move.ts";
+test("Windows backup and transfer moves retry transient locks within a bounded interval", () => {
+  assert.deepEqual(
+    Array.from({ length: 6 }, (_, attempt) =>
+      renameRetryDelay({ code: "EPERM" }, attempt, "win32"),
+    ),
+    [50, 100, 200, 400, 800, undefined],
+  );
+  assert.equal(renameRetryDelay({ code: "ENOENT" }, 0, "win32"), undefined);
+  assert.equal(renameRetryDelay({ code: "EPERM" }, 0, "linux"), undefined);
+});
 test("daily snapshot restores artwork and excludes login sessions", async () => {
   const dir = "data/backup-" + randomUUID();
   await mkdir(dir, { recursive: true });
@@ -115,6 +128,10 @@ test("campaign transfer rotates invites, skips sessions and protects existing ga
   db.prepare("insert into rooms values (?)").run(
     JSON.stringify({ id: "room", invite: "old", assets: [{ id }] }),
   );
+  const sourceLibrary = new Compendium(db);
+  sourceLibrary.save("fixture.json", {
+    object: [{ name: "Private source gate", source: "TEST", hp: 30 }],
+  });
   db.close();
   const art = await sampleArt();
   await writeFile(dir + "/" + id, art);
@@ -129,6 +146,22 @@ test("campaign transfer rotates invites, skips sessions and protects existing ga
       .pluck()
       .get(),
     "old",
+  );
+  assert.equal(
+    snapshot
+      .prepare("SELECT name FROM compendium_index WHERE path=?")
+      .pluck()
+      .get("fixture.json"),
+    "Private source gate",
+  );
+  assert.match(
+    String(
+      snapshot
+        .prepare("SELECT body FROM compendium_books WHERE path=?")
+        .pluck()
+        .get("fixture.json"),
+    ),
+    /Private source gate/,
   );
   snapshot.close();
   assert.deepEqual(await readFile(dest + "/" + id), art);

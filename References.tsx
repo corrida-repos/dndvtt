@@ -4,6 +4,7 @@ import { formatEntries } from "./bestiary";
 import { formulas } from "./Aim";
 import {
   chasePreset,
+  mobPreset,
   kitTemplate,
   type KitTemplate,
   type ToolCategory,
@@ -89,7 +90,7 @@ function render(value: any, depth = 0, tables: ReferenceTable[] = []): string {
       typeof value.caption === "string"
         ? formatEntries(value.caption)
         : "Table " + (tables.length + 1);
-    const headers = row(value.colLabels);
+    const headers = row(value.colLabels ?? value.colLabelRows?.at(-1));
     const rows = value.rows
       .map((r: any) => row(r?.row ?? r))
       .filter((r: string[]) => r.length);
@@ -145,6 +146,46 @@ export function sourceChasePreset(
           },
         ],
       })),
+    ],
+  });
+}
+export function sourceMobPreset(
+  data: unknown,
+  legacy: boolean,
+): KitTemplate | undefined {
+  const caption = legacy ? "Mob Attacks" : "Mob Results";
+  const tables: ReferenceTable[] = [];
+  function collect(value: any) {
+    if (!value || typeof value !== "object") return;
+    if (value.type === "table" && value.caption === caption) {
+      render(value, 0, tables);
+      return;
+    }
+    for (const child of Object.values(value)) collect(child);
+  }
+  collect(data);
+  if (tables.length !== 1) return;
+  const spec = mobPreset();
+  return kitTemplate.parse({
+    ...spec,
+    source: `Dungeon Master's Guide · ${caption} (${legacy ? "2014" : "2024"})`,
+    guide:
+      spec.guide +
+      " Use the published table estimate to resolve a group without rolling each die.",
+    tables,
+    fields: [
+      ...spec.fields,
+      ...(!legacy
+        ? [
+            {
+              key: "mobMode",
+              label: "Group roll mode",
+              initial: 0,
+              min: -1,
+              max: 1,
+            },
+          ]
+        : []),
     ],
   });
 }
