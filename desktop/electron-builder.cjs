@@ -1,3 +1,5 @@
+const path = require("node:path");
+
 module.exports = {
   appId: "com.corrida.waystone",
   productName: "Waystone",
@@ -10,6 +12,10 @@ module.exports = {
     {
       from: process.env.WAYSTONE_RUNTIME_DIR,
       to: "waystone",
+    },
+    {
+      from: path.join(process.env.WAYSTONE_RUNTIME_DIR, "node_modules"),
+      to: "waystone/node_modules",
     },
   ],
   publish: [

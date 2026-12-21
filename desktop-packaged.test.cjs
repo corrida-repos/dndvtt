@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
+const { execFileSync } = require("node:child_process");
 const {
   existsSync,
   mkdirSync,
@@ -12,25 +13,46 @@ const path = require("node:path");
 const { test } = require("node:test");
 const { _electron } = require("playwright");
 
+const packagedDirectory = path.resolve("release", "win-unpacked");
+const executablePath = path.join(packagedDirectory, "Waystone.exe");
+
 test(
-  "packaged desktop starts the bundled host and installs its extension",
+  "packaged desktop contains its host dependencies and installs its extension",
   {
-    skip:
-      process.platform !== "win32" ||
-      !existsSync(path.resolve("release", "win-unpacked", "Waystone.exe")),
+    skip: process.platform !== "win32" || !existsSync(executablePath),
     timeout: 45000,
   },
   async (t) => {
     const data = path.join(os.tmpdir(), "waystone-packaged-" + randomUUID());
     const userData = path.join(data, "user-data");
     const extensionDirectory = path.join(data, "Beyond");
-    const packagedCloudflared = path.resolve(
-      "release",
-      "win-unpacked",
+    const runtimeDirectory = path.join(
+      packagedDirectory,
       "resources",
       "waystone",
-      "cloudflared.exe",
     );
+    let desktop;
+    t.after(async () => {
+      if (desktop) await desktop.close();
+      rmSync(data, { recursive: true, force: true });
+    });
+    mkdirSync(data, { recursive: true });
+    assert.ok(
+      existsSync(
+        path.join(runtimeDirectory, "node_modules", "tsx", "package.json"),
+      ),
+      "the packaged host should include its tsx runtime dependency",
+    );
+    execFileSync(
+      path.join(runtimeDirectory, "node.exe"),
+      ["--import", "tsx", "-e", ""],
+      {
+        cwd: runtimeDirectory,
+        env: { ...process.env, NODE_PATH: "" },
+        timeout: 15000,
+      },
+    );
+    const packagedCloudflared = path.join(runtimeDirectory, "cloudflared.exe");
     assert.ok(existsSync(packagedCloudflared));
     mkdirSync(userData, { recursive: true });
     writeFileSync(
@@ -41,16 +63,12 @@ test(
         lastExtensionCheckAt: 0,
       }),
     );
-    let desktop;
-    t.after(async () => {
-      if (desktop) await desktop.close();
-      rmSync(data, { recursive: true, force: true });
-    });
 
     desktop = await _electron.launch({
-      executablePath: path.resolve("release", "win-unpacked", "Waystone.exe"),
+      executablePath,
       env: {
         ...process.env,
+        NODE_PATH: "",
         WAYSTONE_PORT: "0",
         WAYSTONE_DATA_DIR: path.join(data, "data"),
         WAYSTONE_BACKUP_DIR: path.join(data, "backups"),
