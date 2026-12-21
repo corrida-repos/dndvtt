@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - "extension-v*"
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -23,7 +24,12 @@ jobs:
       - name: Validate release version
         run: |
           version="$(node -p "require('./Waystone Beyond/manifest.json').version")"
-          test "$GITHUB_REF_NAME" = "extension-v$version"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            test "$GITHUB_REF_NAME" = main
+          else
+            test "$GITHUB_REF_NAME" = "extension-v$version"
+          fi
+          echo "RELEASE_TAG=extension-v$version" >> "$GITHUB_ENV"
       - name: Package and publish extension
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -33,9 +39,11 @@ jobs:
           zip -qr "$RUNNER_TEMP/waystone-beyond/Waystone-Beyond.zip" .
           cd "$RUNNER_TEMP/waystone-beyond"
           sha256sum Waystone-Beyond.zip > Waystone-Beyond.zip.sha256
-          gh release create "$GITHUB_REF_NAME" \
+          gh release create "$RELEASE_TAG" \
             Waystone-Beyond.zip \
             Waystone-Beyond.zip.sha256 \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Waystone Beyond $GITHUB_REF_NAME" \
+            --target "$GITHUB_SHA" \
+            --latest=false \
+            --title "Waystone Beyond $RELEASE_TAG" \
             --generate-notes

@@ -37,6 +37,9 @@ test(
       rmSync(data, { recursive: true, force: true });
     });
     mkdirSync(data, { recursive: true });
+    const updateConfiguration = readFileSync(path.join(packagedDirectory, "resources", "app-update.yml"), "utf8");
+    assert.match(updateConfiguration, /^owner: corrida-repos$/m);
+    assert.match(updateConfiguration, /^repo: dndvtt$/m);
     assert.ok(
       existsSync(
         path.join(runtimeDirectory, "node_modules", "tsx", "package.json"),

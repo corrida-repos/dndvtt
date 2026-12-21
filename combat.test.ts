@@ -1034,7 +1034,7 @@ test("linked druid keeps 2024 HP, sheet identity and manual overrides while tran
   unit.manual.hp = 2;
   assert.equal(entry().stats?.hp, 2);
 });
-import { references, referenceKit } from "./References";
+import { references, referenceKit, sourceChasePreset } from "./References";
 import {
   starterKits,
   kitTemplate,
@@ -1042,6 +1042,7 @@ import {
   makeKit,
   massCombatAdvice,
   battleRating,
+  kitRollTable,
 } from "./dm-kits";
 import { scenePreset } from "./Kits";
 import {
@@ -1358,6 +1359,7 @@ test("source ships retain repeated batteries, movement choices and crew-limited 
           {
             name: "Sails",
             hp: 100,
+            hpNote: "-10 ft. speed per 25 damage taken",
             speed: [
               {
                 mode: "water",
@@ -1413,7 +1415,10 @@ test("source ships retain repeated batteries, movement choices and crew-limited 
   kit.values = act("Next ship turn")!;
   assert.equal(act("Fire Ballistas · spend ship action")!.actions, 1);
   kit.values[key("Helm HP")] = 0;
-  assert.equal(act("Sails 50 ft downwind"), undefined);
+  kit.values[key("Sails HP")] = 75;
+  assert.equal(act("Sails 50 ft downwind")!.distance, 55);
+  kit.values[key("Sails HP")] = 50;
+  assert.equal(act("Sails 15 ft upwind"), undefined);
 });
 test("scene-driven chase, mob and mass battle presets use the selected creature statistics", () => {
   const s = scene();
@@ -1471,6 +1476,48 @@ test("scene-driven chase, mob and mass battle presets use the selected creature 
   assert.equal(prepared("Mass combat").bBr, 2);
   assert.equal(battleRating("1/4", 19), 1);
   assert.equal(battleRating("1/4", 20), 2);
+});
+test("published chase complication cards use the correct edition die and resolve the selected table row", () => {
+  const data = {
+    bookData: [
+      {
+        entries: [
+          ...["Urban", "Wilderness"].map((name) => ({
+            type: "table",
+            caption: name + " Chase Complications",
+            colLabels: ["d12", "Complication"],
+            rows: [
+              ["1", "First incident"],
+              ["2–12", "Clear route"],
+            ],
+          })),
+        ],
+      },
+    ],
+  };
+  const spec = kitTemplate.parse(sourceChasePreset(data, false)!);
+  const kit = makeKit(spec, "chase");
+  const index = spec.actions.findIndex(
+    (a) => a.label === "Roll urban chase complications",
+  );
+  assert.equal(spec.actions[index].rolls[0].formula, "1d12");
+  assert.equal(
+    kitRollTable(kit, spec.actions[index].rolls[0], 12),
+    "Urban Chase Complications · Clear route",
+  );
+  const legacy = kitTemplate.parse(sourceChasePreset(data, true)!);
+  assert.equal(legacy.actions[index].rolls[0].formula, "1d20");
+  const s = scene();
+  combat(s, [], dm, { op: "kitAdd", spec });
+  combat(s, [], dm, {
+    op: "kitAction",
+    kit: s.battle!.kits![0].id,
+    action: index,
+  });
+  assert.match(
+    s.battle!.kits![0].last!.summary!,
+    /Urban Chase Complications · (First incident|Clear route)/,
+  );
 });
 test("mob saves are capped and private with one manual review and no changes to units", () => {
   const s = scene();

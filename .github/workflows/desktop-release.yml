@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
@@ -20,9 +21,12 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
-          if ("v$version" -ne $env:GITHUB_REF_NAME) {
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch") {
+            if ($env:GITHUB_REF_NAME -ne "main") { throw "Publish desktop releases from main." }
+          } elseif ("v$version" -ne $env:GITHUB_REF_NAME) {
             throw "Release tag must match package.json version: v$version"
           }
+          "RELEASE_TAG=v$version" >> $env:GITHUB_ENV
       - run: npm ci --no-audit --ignore-scripts
       - run: node node_modules/electron/install.js
       - run: npm run build
@@ -44,4 +48,4 @@ jobs:
             throw "The installer or latest.yml update metadata was not generated."
           }
           $files = @($assets | ForEach-Object { $_.FullName })
-          gh release create $env:GITHUB_REF_NAME @files --title "Waystone $env:GITHUB_REF_NAME" --generate-notes
+          gh release create $env:RELEASE_TAG @files --target $env:GITHUB_SHA --latest --title "Waystone $env:RELEASE_TAG" --generate-notes

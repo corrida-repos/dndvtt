@@ -30,3 +30,18 @@ jobs:
           path: data/**/failure.png
           if-no-files-found: ignore
           retention-days: 7
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: npm run build
+      - run: npm run desktop:test

@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.14.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.14.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+[Releases](https://github.com/corrida-repos/dndvtt/releases) · [Portable Windows v0.14.0](https://github.com/corrida-repos/dndvtt/releases/download/v0.14.0/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## Live verification
 

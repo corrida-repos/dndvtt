@@ -2,7 +2,12 @@ import React, { useEffect, useState } from "react";
 import { book } from "./Library";
 import { formatEntries } from "./bestiary";
 import { formulas } from "./Aim";
-import { kitTemplate, type KitTemplate, type ToolCategory } from "./dm-kits";
+import {
+  chasePreset,
+  kitTemplate,
+  type KitTemplate,
+  type ToolCategory,
+} from "./dm-kits";
 import { savedBook, sourceFilePath, storeBook } from "./source-library";
 
 const fields: Record<string, string> = {
@@ -101,6 +106,47 @@ function render(value: any, depth = 0, tables: ReferenceTable[] = []): string {
   ]
     .filter(Boolean)
     .join("\n");
+}
+export function sourceChasePreset(
+  data: unknown,
+  legacy: boolean,
+): KitTemplate | undefined {
+  const tables: ReferenceTable[] = [];
+  function collect(value: any) {
+    if (!value || typeof value !== "object") return;
+    if (
+      value.type === "table" &&
+      /^(Urban|Wilderness) Chase Complications$/i.test(value.caption ?? "")
+    ) {
+      render(value, 0, tables);
+      return;
+    }
+    for (const child of Object.values(value)) collect(child);
+  }
+  collect(data);
+  if (tables.length !== 2) return;
+  const spec = chasePreset(legacy);
+  return kitTemplate.parse({
+    ...spec,
+    guide: spec.guide.replace(
+      "the optional route complication roll",
+      "the published urban or wilderness complication roll",
+    ),
+    tables,
+    actions: [
+      ...spec.actions.filter((a) => a.label !== "Roll complication"),
+      ...tables.map((table, index) => ({
+        label: "Roll " + table.caption.toLowerCase(),
+        rolls: [
+          {
+            label: table.caption,
+            formula: legacy ? "1d20" : "1d12",
+            table: index,
+          },
+        ],
+      })),
+    ],
+  });
 }
 export function references(data: any) {
   return ["trap", "hazard", "object", "vehicle", "vehicleUpgrade"]
@@ -279,7 +325,6 @@ export function referenceKit(
     }
   }
   const moveActions: KitTemplate["actions"] = [];
-  const helm = fields.find((f) => /^Helm HP/.test(f.label));
   for (const component of movement) {
     const speedEntries = Array.isArray(component?.speed) ? component.speed : [];
     for (const speed of speedEntries) {
@@ -302,6 +347,20 @@ export function referenceKit(
         const componentField = fields.find((f) =>
           f.label.startsWith(String(component.name) + " HP"),
         );
+        const penalty =
+          typeof component.hpNote === "string" &&
+          component.hpNote.match(/-(\d+)\s*ft\.?\s*speed per (\d+) damage/i);
+        const damagePenalty =
+          componentField &&
+          penalty &&
+          Number(penalty[1]) > 0 &&
+          Number(penalty[2]) > 0
+            ? {
+                field: componentField.key,
+                loss: Number(penalty[1]),
+                per: Number(penalty[2]),
+              }
+            : undefined;
         moveActions.push({
           label: (
             String(component.name || "Move") +
@@ -311,7 +370,7 @@ export function referenceKit(
             suffix
           ).slice(0, 80),
           changes: [
-            { field: "distance", add: distance },
+            { field: "distance", add: distance, damagePenalty },
             ...(crewActions ? [{ field: "actions", add: 1 }] : []),
           ],
           requires: [
@@ -319,7 +378,6 @@ export function referenceKit(
             ...(crewActions && minCrew
               ? [{ field: "crew", min: minCrew }]
               : []),
-            ...(helm ? [{ field: helm.key, min: 1 }] : []),
           ],
         });
       }

@@ -39,11 +39,9 @@ test(
       [
         "-NoProfile",
         "-Command",
-        "$ErrorActionPreference = 'Stop'; Compress-Archive -Path " +
-          quotePowerShell(path.join(extensionSource, "*")) +
-          " -DestinationPath " +
-          quotePowerShell(extensionArchive) +
-          " -Force",
+        "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory(" +
+          quotePowerShell(extensionSource) +
+          ", " + quotePowerShell(extensionArchive) + ")",
       ],
       { stdio: "pipe" },
     );

@@ -23,13 +23,21 @@ const change = z
     add: quantity.optional(),
     from: key.optional(),
     factor: z.union([z.literal(-1), z.literal(1)]).optional(),
+    damagePenalty: z
+      .object({
+        field: key,
+        per: z.number().int().positive(),
+        loss: z.number().int().positive(),
+      })
+      .optional(),
   })
   .refine(
     (c) =>
       Number(c.set !== undefined) +
         Number(c.add !== undefined) +
         Number(c.from !== undefined) ===
-      1,
+        1 &&
+      (!c.damagePenalty || (c.add !== undefined && c.add > 0)),
   );
 const die = z.object({
   label: z.string().min(1).max(64),
@@ -37,6 +45,7 @@ const die = z.object({
   modifier: key.optional(),
   repeat: key.optional(),
   threshold: key.optional(),
+  table: z.number().int().min(0).max(11).optional(),
   attack: z.boolean().optional(),
 });
 const kitAction = z.object({
@@ -94,10 +103,17 @@ export const kitTemplate = z
         (a) =>
           a.requires.some((r) => !keys.has(r.field)) ||
           a.changes.some(
-            (c) => !keys.has(c.field) || (c.from && !keys.has(c.from)),
+            (c) =>
+              !keys.has(c.field) ||
+              (c.from && !keys.has(c.from)) ||
+              (c.damagePenalty && !keys.has(c.damagePenalty.field)),
           ) ||
-          a.rolls.some((r) =>
-            [r.modifier, r.repeat, r.threshold].some((k) => k && !keys.has(k)),
+          a.rolls.some(
+            (r) =>
+              [r.modifier, r.repeat, r.threshold].some(
+                (k) => k && !keys.has(k),
+              ) ||
+              (r.table !== undefined && r.table >= spec.tables.length),
           ),
       )
     ) {
@@ -153,10 +169,9 @@ export function kitActionValues(kit: Kit, index: number) {
     return;
   const values = { ...kit.values };
   for (const change of action.changes) {
-    const next =
-      change.set ??
-      values[change.field] +
-        (change.add ?? kit.values[change.from!] * (change.factor ?? 1));
+    const delta = kitChangeDelta(kit, change);
+    if (change.damagePenalty && !delta) return;
+    const next = change.set ?? values[change.field] + delta;
     try {
       values[change.field] = kitFieldValue(kit, change.field, next);
     } catch {
@@ -170,6 +185,21 @@ export function kitActionValues(kit: Kit, index: number) {
   )
     return;
   return values;
+}
+export function kitChangeDelta(
+  kit: Kit,
+  change: KitSpec["actions"][number]["changes"][number],
+) {
+  const delta =
+    change.add ??
+    (change.from ? kit.values[change.from] * (change.factor ?? 1) : 0);
+  if (!change.damagePenalty) return delta;
+  const { field, per, loss } = change.damagePenalty;
+  const max = kit.spec.fields.find((f) => f.key === field)!.max;
+  return Math.max(
+    0,
+    delta - Math.floor((max - kit.values[field]) / per) * loss,
+  );
 }
 export function shipActionAllowance(kit: Kit) {
   return (
@@ -202,6 +232,23 @@ export function kitRollSuccess(
   if (die.attack && d20 === 1) return false;
   if (die.attack && d20 === 20) return true;
   return total >= kit.values[die.threshold];
+}
+export function kitRollTable(
+  kit: Kit,
+  die: KitSpec["actions"][number]["rolls"][number],
+  total: number,
+) {
+  if (die.table === undefined) return;
+  const table = kit.spec.tables[die.table];
+  const row = table.rows.find((row) => {
+    const range = row[0]?.trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);
+    return (
+      range &&
+      total >= Number(range[1]) &&
+      total <= Number(range[2] ?? range[1])
+    );
+  });
+  return row ? table.caption + " · " + row.slice(1).join(" · ") : undefined;
 }
 export function massCombatAdvice(attacker: number, defender: number) {
   const margin = attacker - defender;

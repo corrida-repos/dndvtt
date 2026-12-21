@@ -8,11 +8,11 @@ A personal virtual tabletop for one DM and invited players. The server persists 
 
 Waystone is for one DM who always hosts on their own computer. Keep DM controls local, store campaigns on that computer and support remote guests by invitation. The default Windows release uses a free Cloudflare Quick Tunnel. The developer server and VPS setup below are optional.
 
-### Desktop app in this fork
+### Waystone desktop app
 
 The Electron shell reuses the existing React dashboard and Node host. For development on Windows, install Node 24, run `npm run desktop:install`, then `npm run desktop`. The install command uses the shipped native prebuilds and downloads Electron without requiring Visual Studio C++ tools. Close any other Waystone host first; the desktop app uses port 3377 and the existing `%LOCALAPPDATA%\Waystone` data and backup folders.
 
-Run `npm run desktop:package` to create a standalone Windows installer. It bundles Node 24 and cloudflared, so players and DMs do not need to install either. Automatic desktop update downloads are enabled by default; toggle **Waystone → Automatically download updates**, or use **Check for updates…** for a manual check. Desktop updates are published by pushing a version-matched `vX.Y.Z` tag. The installer is not code-signed. The app installs Waystone Beyond into `%LOCALAPPDATA%\Waystone\Beyond` and guides you through loading it in Chrome. Use **Waystone → Open dashboard in browser (Beyond extension)** to pair with the extension; the desktop window itself does not load browser extensions.
+Run `npm run desktop:package` to create a standalone Windows installer. It bundles Node 24 and cloudflared, so players and DMs do not need to install either. Automatic desktop update downloads are enabled by default. Toggle **Waystone → Automatically download updates**, or use **Check for updates…** for a manual check. Desktop and extension updates are published in [corrida-repos/dndvtt Releases](https://github.com/corrida-repos/dndvtt/releases). If you installed v0.15.3 or earlier from the desktop fork, install the first desktop release from the main repository once to switch update channels. The installer is not code-signed. The app installs Waystone Beyond into `%LOCALAPPDATA%\Waystone\Beyond` and guides you through loading it in Chrome. Use **Waystone → Open dashboard in browser (Beyond extension)** to pair with the extension. The desktop window itself does not load browser extensions.
 
 ### Portable Windows launcher
 
@@ -26,7 +26,7 @@ Data and backups live under `%LOCALAPPDATA%\Waystone` across upgrades. Stop the 
 
 ### Waystone Beyond extension updates
 
-The extension remains free; there is no Chrome Web Store account or fee. The desktop installer includes a copy and places it in the extension folder; it then checks public GitHub Releases for newer versions and updates that same folder. **Automatically check for Waystone Beyond updates** is enabled by default; use **Check for Waystone Beyond updates…** to check immediately. When the app reports that an update is ready, open `chrome://extensions` and click **Reload** beside Waystone Beyond. Chrome does not allow desktop apps to reload unpacked extensions automatically. To publish an extension release, push an `extension-vX.Y.Z` tag matching `Waystone Beyond/manifest.json`; GitHub Actions creates the free release and checksum assets.
+The extension remains free. The desktop installer includes a copy and places it in the extension folder, then checks GitHub Releases for newer versions. **Automatically check for Waystone Beyond updates** is enabled by default. Use **Check for Waystone Beyond updates…** to check immediately. When the app reports that an update is ready, open `chrome://extensions` and click **Reload** beside Waystone Beyond. Chrome does not allow desktop apps to reload unpacked extensions automatically. To publish a desktop or extension release, run the corresponding publish workflow from `main` or push a version-matched `vX.Y.Z` or `extension-vX.Y.Z` tag. The workflows test the build and attach the release assets. Extension releases leave the latest desktop release selected.
 
 ### D&D Beyond campaign setup (optional)
 

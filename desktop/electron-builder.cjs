@@ -21,8 +21,8 @@ module.exports = {
   publish: [
     {
       provider: "github",
-      owner: "diogocorreia98",
-      repo: "dndvtt-electron",
+      owner: "corrida-repos",
+      repo: "dndvtt",
       releaseType: "release",
     },
   ],

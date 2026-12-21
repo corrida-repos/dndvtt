@@ -1,7 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   kitTemplate,
   kitActionValues,
+  kitChangeDelta,
   massCombatAdvice,
   starterKits,
   tierLabels,
@@ -12,7 +13,9 @@ import {
   type KitTemplate,
   type ToolCategory,
 } from "./dm-kits";
-import { References } from "./References";
+import { References, sourceChasePreset } from "./References";
+import { savedBook } from "./source-library";
+import { book } from "./Library";
 import { feet, type View } from "./shared";
 import { actionRows, formulas } from "./Aim";
 import type { Entry } from "./combat";
@@ -169,6 +172,13 @@ function Card({
           {shipActionAllowance(kit)}
         </p>
       )}
+      {kit.spec.fields.some(
+        (f) => /^Helm HP/.test(f.label) && kit.values[f.key] === 0,
+      ) && (
+        <p role="status">
+          Helm destroyed. Review turning restrictions in the source rules.
+        </p>
+      )}
       {chase && (
         <p role="status">
           Quarry free Dashes remaining{" "}
@@ -182,15 +192,21 @@ function Card({
         </p>
       )}
       <div className="kitActions">
-        {kit.spec.actions.map((a, i) => (
-          <button
-            key={i}
-            disabled={!kitActionValues(kit, i)}
-            onClick={() => action("kitAction", { action: i })}
-          >
-            {a.label}
-          </button>
-        ))}
+        {kit.spec.actions.map((a, i) => {
+          const movement = a.changes.find((c) => c.damagePenalty);
+          const label = movement
+            ? a.label.replace(/\d+ ft/, kitChangeDelta(kit, movement) + " ft")
+            : a.label;
+          return (
+            <button
+              key={i}
+              disabled={!kitActionValues(kit, i)}
+              onClick={() => action("kitAction", { action: i })}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
       <div className="kitFields">
         {kit.spec.fields
@@ -331,10 +347,40 @@ export function SpecialistTools({
     [index, choose] = useState(0),
     [firstId, setFirst] = useState(""),
     [secondId, setSecond] = useState(""),
-    [status, setStatus] = useState("");
+    [status, setStatus] = useState(""),
+    [chaseSource, setChaseSource] = useState<{
+      path: string;
+      spec?: KitTemplate;
+    }>(),
+    [chaseLoading, setChaseLoading] = useState(false);
+  const chasePath = `book/book-${v.legacy ? "dmg" : "xdmg"}.json`;
+  useEffect(() => {
+    if (category !== "Chase") return;
+    let active = true;
+    savedBook(chasePath)
+      .then((data) => {
+        if (active)
+          setChaseSource({
+            path: chasePath,
+            spec: sourceChasePreset(data, !!v.legacy),
+          });
+      })
+      .catch(() => {
+        if (active) setChaseSource({ path: chasePath });
+      });
+    return () => {
+      active = false;
+    };
+  }, [category, chasePath]);
   const available = starterKits(!!v.legacy, tier).filter(
     (spec) => spec.category === category,
   );
+  if (
+    category === "Chase" &&
+    chaseSource?.path === chasePath &&
+    chaseSource.spec
+  )
+    available[0] = chaseSource.spec;
   const config = describe[category];
   const usesTokens = ["Chase", "Mob", "Mass combat"].includes(category);
   const entries = v.tracker.entries;
@@ -448,6 +494,35 @@ export function SpecialistTools({
             </div>
           )}
           <p>{spec.guide}</p>
+          {category === "Chase" &&
+            (chaseSource?.path === chasePath && chaseSource.spec ? (
+              <small>Published urban and wilderness complications ready.</small>
+            ) : (
+              <button
+                disabled={chaseLoading}
+                onClick={async () => {
+                  setChaseLoading(true);
+                  try {
+                    const loaded = sourceChasePreset(
+                      await book(chasePath),
+                      !!v.legacy,
+                    );
+                    setChaseSource({ path: chasePath, spec: loaded });
+                    setStatus(
+                      loaded ? "" : "Published chase tables unavailable.",
+                    );
+                  } catch {
+                    setStatus("Published chase tables unavailable.");
+                  } finally {
+                    setChaseLoading(false);
+                  }
+                }}
+              >
+                {chaseLoading
+                  ? "Loading published chase tables…"
+                  : "Load published chase tables"}
+              </button>
+            ))}
           <button
             className="primary"
             disabled={(v.tracker.kits?.length ?? 0) >= 40}

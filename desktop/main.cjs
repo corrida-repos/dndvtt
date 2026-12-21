@@ -551,7 +551,7 @@ function startHost() {
     bundledExtensionDirectory,
     releasesUrl:
       process.env.WAYSTONE_EXTENSION_RELEASES_URL ||
-      "https://api.github.com/repos/diogocorreia98/dndvtt-electron/releases?per_page=100",
+      "https://api.github.com/repos/corrida-repos/dndvtt/releases?per_page=100",
   });
   let newExtensionInstalled;
   try {
