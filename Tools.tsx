@@ -182,7 +182,7 @@ export function Tools({
         <Treasure v={v} send={send} />
       ) : (
         <SpecialistTools
-          key={mode}
+          key={"activity-" + mode}
           v={v}
           send={send}
           category={mode}
@@ -190,7 +190,10 @@ export function Tools({
         />
       )}
       {unit && mode !== "Siege" && (
-        <details className="toolReference tokenSpecific" key={mode}>
+        <details
+          className="toolReference tokenSpecific"
+          key={"token-controls-" + mode}
+        >
           <summary>Token-specific controls</summary>
           <select
             aria-label="Participant"

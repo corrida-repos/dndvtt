@@ -328,6 +328,14 @@ test(
       );
     }
     await dm.getByRole("button", { name: "Tools", exact: true }).click();
+    for (const activity of ["Naval", "Chase", "Trap", "Treasure", "Trap"]) {
+      await dm.getByRole("button", { name: activity, exact: true }).click();
+      assert.equal(
+        await dm.locator(".readyKits").count(),
+        1,
+        activity + " left a previous activity mounted",
+      );
+    }
     await dm.getByRole("button", { name: "Treasure", exact: true }).click();
     const rewards = dm.locator(".treasureDesk .kitCard summary");
     await rewards.filter({ hasText: /^Goblin · CR 1\/4$/ }).waitFor();
