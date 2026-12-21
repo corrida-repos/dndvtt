@@ -486,6 +486,33 @@ test("Beyond collapse preserves a timestamped roll's breakdown and distinct equa
   add({ at: 123, formula: "", detail: "" });
   add({ at: 123, audience: "private" });
   assert.equal(playerRows(feed)[0].detail, "");
+  add({ at: 124, label: "roll", total: 0, occurrence: 0 });
+  add({
+    at: 124,
+    label: "Initiative",
+    total: 0,
+    occurrence: 0,
+    formula: "",
+    detail: "",
+  });
+  add({ at: 124, label: "Initiative", total: 0, occurrence: 1 });
+  add({
+    at: 124,
+    label: "Initiative",
+    total: 0,
+    occurrence: 1,
+    formula: "",
+    detail: "",
+  });
+  assert.equal(feed.rows.filter((r) => r.at === 124).length, 2);
+  assert.ok(
+    feed.rows
+      .filter((r) => r.at === 124)
+      .every((r) => r.label === "Initiative" && r.detail === "6+6"),
+  );
+  add({ at: 0, occurrence: 0 });
+  add({ at: 0, occurrence: 0, formula: "", detail: "" });
+  assert.equal(feed.rows.filter((r) => r.at === 0).length, 1);
 });
 
 test("Butler dice choices keep the right d20 and double only damage dice", () => {

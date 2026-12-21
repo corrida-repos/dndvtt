@@ -5,6 +5,7 @@ import type { Scene, Character, BeyondRoll } from "./shared.ts";
 
 const roll = z.object({
   event: z.string().max(160),
+  occurrence: z.number().int().min(0).max(39).optional(),
   at: z.number().int().min(0).max(8640000000000000),
   character: z
     .string()
@@ -71,6 +72,7 @@ export function admit(
             row.formula,
             row.detail,
             row.total,
+            ...(row.occurrence ? [row.occurrence] : []),
           ],
         ),
       )
@@ -79,20 +81,27 @@ export function admit(
     // Collapsing a log entry can remove notation and breakdown from the DOM.
     // Only reconcile ambiguous IDs when an actual timestamp and matching roll
     // fields identify a single compatible record; keep explicit IDs distinct.
-    if (!row.event && row.at > 0) {
+    if (!row.event && (row.at > 0 || row.occurrence !== undefined)) {
+      const compatibleLabel = (label: string) =>
+        label === row.label ||
+        (/^initiative(?: check)?$/i.test(row.label) && /^roll$/i.test(label)) ||
+        (/^(roll|to hit|damage|check|save|saving throw)$/i.test(label) &&
+          row.label.toLowerCase().endsWith(" · " + label.toLowerCase()));
       const matches = feed.rows.filter(
         (item) =>
           !item.event &&
           item.at === row.at &&
           item.character === row.character &&
           item.who === row.who &&
-          item.label === row.label &&
+          (item.occurrence ?? 0) === (row.occurrence ?? 0) &&
+          compatibleLabel(item.label) &&
           item.total === row.total &&
           (!item.formula || !row.formula || item.formula === row.formula) &&
           (!item.detail || !row.detail || item.detail === row.detail),
       );
       if (matches.length === 1) {
         const item = matches[0];
+        if (item.audience === row.audience) item.label = row.label;
         if (
           item.audience === row.audience &&
           ((!item.formula && row.formula) || (!item.detail && row.detail))

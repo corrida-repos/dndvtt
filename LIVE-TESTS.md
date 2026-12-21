@@ -69,6 +69,8 @@ One local Chrome session with a signed-in Beyond campaign and a disposable room.
 
 Integrated browser QA on the disposable local host (`npm run dev`, isolated data and port) verified the in-app invitation, creature placement and undo/redo, combat round, player visibility, specialist activity navigation, source-derived Ballista card, and saved rules library. The source sync completed with 546 JSON files (88,001,213 bytes) and 111,587 indexed entries. The separate guest and fixture tests exercise private cards, independent source stations, treasure generation, and the Beyond extension. Real signed-in Beyond, physical devices and the public tunnel still need their own live checks.
 
+The signed-in Chrome campaign log showed 21 rendered results with timestamps and no explicit message IDs or audience markers. Initiative and Longsword were in action elements the old reader missed. The 1.2.2 reader and host now recognize that markup, preserve breakdowns across collapse, and distinguish equal same-second results. The extension fixture passed. The installed extension still needs an end-to-end live import check with explicit public and private rolls.
+
 | Date | Release and extension | Device, browser and network | Check | Result and steps to reproduce |
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | Both unverified | Local Chrome, one device | 1–22 | 1 pass, 2 failures, 13 partial, 6 blocked. See numbered notes above. |

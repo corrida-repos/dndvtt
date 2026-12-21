@@ -175,5 +175,54 @@ test(
       .filter({ hasText: /^12$/ })
       .waitFor();
     assert.equal(await dm.locator(".beyondLog article").count(), 2);
+    const now = new Date().toISOString();
+    const sample = (
+      action: string,
+      type: string,
+      total: number,
+      visibility = "",
+    ) =>
+      `<li class="tss-17y30t1-GameLogEntry-Other-Flex" data-character-name="Mira" ${visibility}><time datetime="${now}"></time><div class="tss-24rg5g-DiceResultContainer-Flex"><span class="tss-cx78hg-Action">${action}</span><span class="tss-1xoxte4-RollType">${type}</span><div class="tss-1wcf5kt-Line-Notation">1d20+2</div><div class="tss-16k6xf2-Line-Breakdown">10+2</div><div class="tss-1jo3bnd-TotalContainer-Flex"><div class="tss-g7hcg-Total-Other-Flex"><span>${total}</span></div></div></div></li>`;
+    await campaign
+      .locator("ol")
+      .evaluate(
+        (el, html) => el.insertAdjacentHTML("afterbegin", html),
+        sample("Initiative", "roll", 0) +
+          sample("Longsword", "to hit", 12) +
+          sample("Longsword", "to hit", 12) +
+          sample("Longsword", "damage", 12, 'data-visibility="private"'),
+      );
+    const articles = dm.locator(".beyondLog article");
+    await articles
+      .filter({ hasText: "Initiative" })
+      .filter({ has: dm.locator("b", { hasText: /^0$/ }) })
+      .waitFor();
+    await articles
+      .filter({ hasText: "Longsword · damage" })
+      .filter({ hasText: "Private" })
+      .waitFor();
+    assert.equal(
+      await articles.filter({ hasText: "Longsword · to hit" }).count(),
+      2,
+    );
+    await campaign.locator("ol").evaluate(
+      (el, marker) => {
+        el.querySelectorAll(
+          '[class*="Line-Notation"],[class*="Line-Breakdown"]',
+        ).forEach((n) => n.remove());
+        el.insertAdjacentHTML("afterbegin", marker);
+      },
+      sample("Perception", "check", 14),
+    );
+    await articles.filter({ hasText: "Perception · check" }).waitFor();
+    await dm.getByText(/Connected · 7 visible results/).waitFor();
+    assert.equal(await articles.count(), 7);
+    assert.ok(
+      (
+        await articles
+          .filter({ hasText: "Longsword · to hit" })
+          .allTextContents()
+      ).every((t) => t.includes("10+2")),
+    );
   },
 );

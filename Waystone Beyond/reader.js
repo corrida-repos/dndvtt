@@ -295,7 +295,7 @@
         const field = (selector) =>
           find(selector) || (groups.length <= 1 ? read(selector) : "");
         const action = field(
-          '[class*="RollAction"],[class*="DiceMessage_Action"],[class*="-ActionName"],[data-testid="roll-action"]',
+          '[class*="RollAction"],[class*="DiceMessage_Action"],[class*="-ActionName"],[class$="-Action"],[class*="-Action "],[data-testid="roll-action"]',
         );
         const type = field(
           '[class*="-RollType"],[class*="DiceMessage_RollType"],[data-testid="roll-type"]',
@@ -336,6 +336,22 @@
       }
       if (rows.length === 40) break;
     }
+    // Older entries have no message ID. Count equal results from oldest to
+    // newest so a later identical roll gets its own identity without changing
+    // an existing row when the dice breakdown is expanded or collapsed.
+    const occurrences = new Map();
+    for (const row of [...rows].reverse()) {
+      if (row.event) continue;
+      const signature = JSON.stringify([
+        row.at,
+        row.character,
+        row.who,
+        row.label,
+        row.total,
+      ]);
+      row.occurrence = occurrences.get(signature) || 0;
+      occurrences.set(signature, row.occurrence + 1);
+    }
     return { open: !!root || entries.length > 0, rows };
   }
   let epoch = 0,
@@ -375,7 +391,8 @@
   let last = "",
     sent = 0,
     busy = false,
-    rereadCampaign = false;
+    rereadCampaign = false,
+    rereadSheet = false;
   async function sync() {
     if (busy || !chrome.runtime?.id) return;
     const id = location.pathname.match(
@@ -402,6 +419,7 @@
     } finally {
       busy = false;
       if (rereadCampaign) refreshCampaign();
+      else if (rereadSheet) refreshSheet();
     }
   }
   function refreshCampaign() {
@@ -420,6 +438,16 @@
       void logSync();
     });
   }
+  function refreshSheet() {
+    if (busy) {
+      rereadSheet = true;
+      return;
+    }
+    rereadSheet = false;
+    last = "";
+    sent = 0;
+    void sync();
+  }
   chrome.runtime.onMessage?.addListener((msg, _sender, reply) => {
     if (
       msg.type === "readCampaign" &&
@@ -434,10 +462,8 @@
       !location.pathname.replace(/\/$/, "").endsWith("/characters/" + msg.id)
     )
       return;
-    last = "";
-    sent = 0;
     reply({ ready: true });
-    void sync();
+    refreshSheet();
   });
   let timer, logTimer;
   new MutationObserver(() => {

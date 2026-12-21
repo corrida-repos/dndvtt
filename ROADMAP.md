@@ -10,13 +10,13 @@ Current release [v0.14.0](https://github.com/corrida-repos/dndvtt/releases/tag/v
 
 [Live results](LIVE-TESTS.md#latest-live-results--20-december-2026) cover one device with unverified host and extension versions. Attack follow-ups passed locally. After the extension update and campaign reconnect, historical and fresh rolls arrived. The four sampled totals matched. Both integration checks remain open.
 
-- [ ] **QA-01 · Preserve action names.** Read Initiative and Longsword separately from ROLL, TO HIT and DAMAGE in expanded and collapsed entries.
-- [ ] **QA-02 · Prevent duplicate rolls.** Keep one detailed record when a roll collapses. Test zero, rapid equal totals and reconnects without merging distinct events.
+- [x] **QA-01 · Preserve action names.** Inspected the signed-in campaign's current action elements and added parser coverage for Initiative, Longsword to hit and damage in expanded and collapsed entries. The extension regression passes with the observed markup. Retest the updated extension against the real campaign under live check 3.
+- [x] **QA-02 · Prevent duplicate rolls.** The server and extension tests preserve the detailed result after collapse, distinguish equal results in the same second and retain zero. Legacy labels are upgraded when a compatible record is unambiguous. Live check 3 remains open for the updated extension.
 - [ ] **QA-03 · Verify initiative eligibility.** Imported 12 and 3 left the tracker unset. Reproduce with confirmed public initiative and one visible matching token. Verify rerolls, zero, hidden and duplicate matches, manual and in-app precedence and historical replay.
 - [ ] **QA-04 · Verify audiences and grouping.** All four samples appeared in DM view without confirmed public markers. Check named attack and damage grouping with an independent guest. Keep private and ambiguous rolls restricted. No disclosure was observed.
 
 - [ ] **QA-05 · Check automatic snapshots** (2, 5). Reproduce the five placeholders with existing tabs and a cold start. Confirm stats load without five manual requests and reconnect reuses the campaign tab.
-- [ ] **QA-06 · Allow dice changes during targeting** (12). [AimDice](Aim.tsx) shows fixed text for a single formula. Verify an edited roll keeps the caster, template, audience and pinned action intact without changing stats.
+- [x] **QA-06 · Allow dice changes during targeting** (12). [AimDice](Aim.tsx) accepts a modified formula, rejects out-of-range dice, retains the selected audience and uses the original pinned action. The campaign browser regression passes. Physical-device review remains under live check 12.
 - [ ] **Keep Invite responsive** (6). The local session stalled at a browser alert. Check successful copying, clipboard fallback and tunnel startup independently. Verify a remote guest can join.
 - [ ] **Finish independent and device checks** (6–11, 13–17, 19–22). Verify fog and private data in fresh guest sessions, physical touch controls, a full round, prepared encounters, skills, reference tables and portrait framing.
 
