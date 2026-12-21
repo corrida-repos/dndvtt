@@ -79,3 +79,4 @@ On 21 December, the signed-in Chrome profile paired the real five-character rost
 | --- | --- | --- | --- | --- |
 | 2026-12-20 | Both unverified | Local Chrome, one device | 1–22 | 1 pass, 2 failures, 13 partial, 6 blocked. See numbered notes above. |
 | 2026-12-20 | Extension updated, versions unverified | Same local Chrome session | 3–4 | Consolidated retest. Connection recovered after reconnect. Both checks remain open and totals are unchanged. |
+| 2026-12-21 | Waystone 0.15.5 source build, reader version unavailable | Signed-in Chrome after browser restart, isolated loopback host | 2–3 | All five character snapshots synchronized automatically. Opening the refreshed campaign Game Log imported 24 historical results. Generic roll labels persisted and the host reported that the active reader version was unavailable. The installed extension must be reloaded before the new action-name parser can be verified against the live campaign. |
