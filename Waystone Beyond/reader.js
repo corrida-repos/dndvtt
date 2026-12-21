@@ -40,7 +40,13 @@
         'article,li,.ddb-campaigns-character-card,[class*="campaign" i][class*="characters" i],[class*="characterCard" i],[class*="character-card" i]',
       );
       if (!card) continue;
-      const name = txt(first(card, '[class*="name" i],h3,h4')) || txt(a);
+      const name =
+        txt(
+          first(
+            card,
+            '.ddb-campaigns-character-card-header-upper-character-info-primary,[class*="name" i],h3,h4',
+          ),
+        ) || txt(a);
       const title =
         name && !/^(view|edit|open|view character|view sheet)$/i.test(name)
           ? name.slice(0, 64)

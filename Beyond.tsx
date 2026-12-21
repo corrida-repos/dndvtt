@@ -208,6 +208,7 @@ export function BeyondPanel({
   );
   const [notice, show] = useState("");
   const [busy, wait] = useState(false);
+  const waitingSheets = v.characters?.filter((c) => !c.updated).length ?? 0;
   useEffect(() => {
     const listener = (e: MessageEvent) => {
       if (
@@ -280,6 +281,13 @@ export function BeyondPanel({
             <Link2 />
             {v.campaign ? "Reconnect campaign" : "Link campaign"}
           </button>
+          {waitingSheets > 0 && (
+            <p role="status">
+              Waiting for {waitingSheets}{" "}
+              {waitingSheets === 1 ? "sheet" : "sheets"}. If your browser leaves
+              a sheet unopened, use Open sheet on its character card below.
+            </p>
+          )}
           {!!v.characters?.length && (
             <details open>
               <summary>Party overview</summary>

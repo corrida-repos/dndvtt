@@ -456,6 +456,7 @@ app.post("/api/characters/:id", async (req) => {
     }
     links.set(r, code);
     refreshed.delete(r);
+    for (const c of r.characters || []) pendingSync.add(c);
     save(r);
     broadcast(r.id);
     return { code };
@@ -518,8 +519,18 @@ app.post("/api/bridge", async (req) => {
       .max(100)
       .parse(roster);
     check(new Set(records.map((c) => c.id)).size === records.length);
+    const rosterNameChanged = (record: { id: string; name: string }) => {
+      const previous = r.characters?.find((c) => c.id === record.id);
+      return (
+        !!previous &&
+        !previous.updated &&
+        record.name !== previous.name &&
+        record.name !== "Character " + record.id
+      );
+    };
     const changed =
       !refreshed.get(r) ||
+      records.some(rosterNameChanged) ||
       JSON.stringify(records.map((c) => c.id)) !==
         JSON.stringify(r.characters?.map((c) => c.id));
     refreshed.set(r, Date.now());
@@ -530,19 +541,28 @@ app.post("/api/bridge", async (req) => {
             .prepare("DELETE FROM sessions WHERE json_extract(body,'$.id')=?")
             .run(pcId(r, old.id));
         }
-      r.characters = records.map(
-        (c) =>
-          r.characters?.find((x) => x.id === c.id) || {
-            ...c,
-            scores: {},
-            asset: "",
-            updated: 0,
-          },
-      );
+      r.characters = records.map((c) => {
+        const previous = r.characters?.find((x) => x.id === c.id);
+        if (previous) {
+          if (rosterNameChanged(c)) previous.name = c.name;
+          return previous;
+        }
+        return {
+          ...c,
+          scores: {},
+          asset: "",
+          updated: 0,
+        };
+      });
       save(r);
       broadcast(r.id);
     }
-    return {};
+    return {
+      waiting:
+        r.characters
+          ?.filter((c) => !c.updated || pendingSync.has(c))
+          .map((c) => c.id) ?? [],
+    };
   }
   check(
     character && r.characters?.some((c) => c.id === character.id),

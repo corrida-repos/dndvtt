@@ -38,7 +38,7 @@ export function GameLog({
               : !status.enabled
                 ? "Open the Game Log on the DM’s Beyond campaign page. Leave that tab open."
                 : !status.last || now - status.last > 65000
-                  ? "Waiting for Waystone Beyond 1.2.3. Refresh the campaign tab and open its Game Log."
+                  ? "Waiting for Waystone Beyond. Refresh the campaign tab and open its Game Log."
                   : !status.open
                     ? "Open Game Log on the Beyond campaign page."
                     : status.recognized
@@ -56,9 +56,9 @@ export function GameLog({
             </small>
           )}
           <small>
-            New rolls marked public are shared. Earlier rolls and unclear
-            audiences stay here until you share them. Private rolls stay with
-            the DM.
+            New rolls marked public are shared. Beyond can omit the audience
+            from its Game Log. Confirm a roll was public before sharing it with
+            the party. Explicitly private rolls stay with the DM.
           </small>
           {status.enabled && v.linked && (
             <>
@@ -116,7 +116,9 @@ export function GameLog({
                     ? "Shared"
                     : row.audience === "private"
                       ? "Private"
-                      : "DM view")}
+                      : row.audience === "unknown"
+                        ? "Audience unmarked · DM view"
+                        : "DM view")}
               {row.applied ? " · Initiative applied" : ""}
             </small>
           </div>

@@ -177,6 +177,7 @@ test(
     await dm.getByText("Link campaign", { exact: true }).click();
     await dm.getByText("Roster connected").waitFor();
     await dm.getByText("21/39", { exact: true }).nth(1).waitFor();
+    assert.equal(ctx.pages().filter((p) => p.url().endsWith("/801")).length, 1);
     assert.equal(ctx.pages().filter((p) => p.url().endsWith("/802")).length, 1);
     const players = await chromium.launch(opts);
     t.after(() => players.close());

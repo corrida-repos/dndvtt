@@ -186,7 +186,7 @@ Open **Tools** and choose an activity. Add a prepared feature to start playing i
 
 ### Updating only Waystone Beyond
 
-For the desktop app, it downloads and replaces the extension files for you. In `chrome://extensions`, click **Reload** on Waystone Beyond, then refresh the Waystone dashboard and open Beyond campaign and character tabs in that profile. Reconnect in **Party** if prompted. For portable installs, extract **Waystone-Beyond.zip** and replace the files in the folder originally loaded in Chrome. Waystone Beyond 1.2.3 reports the active campaign reader version in Game Log and preserves names and breakdowns when older campaign tabs are still open.
+For the desktop app, it downloads and replaces the extension files for you. In `chrome://extensions`, click **Reload** on Waystone Beyond, then refresh the Waystone dashboard and open Beyond campaign and character tabs in that profile. Reconnect in **Party** if prompted. For portable installs, extract **Waystone-Beyond.zip** and replace the files in the folder originally loaded in Chrome. Game Log reports the active campaign reader version. Waystone Beyond 1.2.4 retries failed character tab openings and uses a foreground tab when background opening fails or a sheet remains unread. Use **Open sheet** on a waiting character card if a browser still leaves it unopened.
 
 Keep one tab open for the campaign. When you reconnect, Waystone Beyond reuses the campaign tab if its reader responds, preserving the expanded Game Log. It asks existing character tabs to send a fresh snapshot. If an open tab has no active reader, the extension opens a new sheet in the background without reloading the old tab. If stats are still blank, bring the sheet forward and refresh it once.
 

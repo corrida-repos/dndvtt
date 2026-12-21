@@ -79,6 +79,26 @@ async function askReader(tabs, path, message) {
   }
   return false;
 }
+async function openSheet(tabs, id, previous) {
+  const path = "/characters/" + id;
+  if (await askReader(tabs, path, { type: "readSheet", id })) return 2;
+  const url = "https://www.dndbeyond.com" + path;
+  if (!previous) {
+    try {
+      await chrome.tabs.create({ url, active: false });
+      return 1;
+    } catch {
+      // Some embedded browsers cannot create tabs in the background.
+    }
+  }
+  try {
+    await chrome.tabs.create({ url });
+    return 2;
+  } catch {
+    // A failed tab must neither block the rest of the roster nor prevent retry.
+  }
+  return previous || 0;
+}
 async function handle(msg, sender) {
   const page = new URL(sender.url);
   if (msg.type === "pair") {
@@ -89,11 +109,18 @@ async function handle(msg, sender) {
       !msg.code
     )
       return;
-    const pair = { campaign: msg.campaign, code: msg.code, ids: [] };
+    const pair = {
+      campaign: msg.campaign,
+      code: msg.code,
+      ids: [],
+      opened: {},
+    };
     await chrome.storage.local.set({ pair });
-    const tabs = await chrome.tabs.query({
-      url: "https://www.dndbeyond.com/*",
-    });
+    const tabs = await chrome.tabs
+      .query({
+        url: "https://www.dndbeyond.com/*",
+      })
+      .catch(() => []);
     const path = "/campaigns/" + msg.campaign;
     if (
       !(await askReader(tabs, path, { type: "readCampaign", id: msg.campaign }))
@@ -111,26 +138,31 @@ async function handle(msg, sender) {
   if (msg.type === "gameLog" && campaign === pair.campaign && pair.ids.length)
     return post(pair, { log: msg.log });
   if (msg.type === "roster" && campaign === pair.campaign) {
-    await post(pair, { roster: msg.roster });
+    const result = await post(pair, { roster: msg.roster });
     const ids = msg.roster.map((c) => c.id).filter(valid);
-    const added = ids.filter((id) => !pair.ids.includes(id));
-    if (added.length || ids.length !== pair.ids.length) {
-      await chrome.storage.local.set({ pair: { ...pair, ids } });
-      const tabs = await chrome.tabs.query({
-        url: "https://www.dndbeyond.com/*",
-      });
-      for (const id of added) {
-        if (
-          !(await askReader(tabs, "/characters/" + id, {
-            type: "readSheet",
-            id,
-          }))
-        )
-          await chrome.tabs.create({
-            url: "https://www.dndbeyond.com/characters/" + id,
-            active: false,
-          });
-      }
+    const waiting = Array.isArray(result.waiting)
+      ? new Set(result.waiting)
+      : undefined;
+    const opened = Object.fromEntries(
+      ids.map((id) => [id, pair.opened?.[id] || 0]),
+    );
+    // Update membership before asking a sheet to send its first snapshot.
+    await chrome.storage.local.set({ pair: { ...pair, ids, opened } });
+    const pending = ids.filter(
+      (id) =>
+        !pair.ids.includes(id) ||
+        (!opened[id] && (!waiting || waiting.has(id))) ||
+        (opened[id] === 1 && waiting?.has(id)),
+    );
+    if (pending.length) {
+      const tabs = await chrome.tabs
+        .query({
+          url: "https://www.dndbeyond.com/*",
+        })
+        .catch(() => []);
+      for (const id of pending)
+        opened[id] = await openSheet(tabs, id, opened[id]);
+      await chrome.storage.local.set({ pair: { ...pair, ids, opened } });
     }
     return { ok: true };
   }
@@ -161,8 +193,14 @@ async function handle(msg, sender) {
     await chrome.storage.session.set({ [key]: msg.art });
   return { ok: true, art: result.portrait };
 }
+let pairing = Promise.resolve();
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  handle(message, sender).then(
+  const run = () => handle(message, sender);
+  const task =
+    message?.type === "pair" || message?.type === "roster"
+      ? (pairing = pairing.catch(() => {}).then(run))
+      : run();
+  task.then(
     (r) => reply(r || { ok: false }),
     () => reply({ ok: false }),
   );
