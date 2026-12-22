@@ -526,6 +526,23 @@ test("Beyond collapse preserves a timestamped roll's breakdown and distinct equa
   add({ at: 0, occurrence: 0 });
   add({ at: 0, occurrence: 0, formula: "", detail: "" });
   assert.equal(feed.rows.filter((r) => r.at === 0).length, 1);
+  add({ at: 125, label: "Longsword · to hit", occurrence: 0 });
+  add({ at: 125, label: "TO HIT", formula: "", detail: "" });
+  assert.equal(feed.rows.filter((r) => r.at === 125).length, 1);
+  assert.equal(
+    feed.rows.find((r) => r.at === 125)?.label,
+    "Longsword · to hit",
+  );
+  add({ at: 126, event: "explicit-expanded", formula: "", detail: "" });
+  add({ at: 126, event: "explicit-expanded" });
+  assert.equal(
+    feed.rows.filter((r) => r.event === "explicit-expanded").length,
+    1,
+  );
+  assert.equal(
+    feed.rows.find((r) => r.event === "explicit-expanded")?.detail,
+    "6+6",
+  );
 });
 
 test("Butler dice choices keep the right d20 and double only damage dice", () => {
@@ -1047,7 +1064,12 @@ test("linked druid keeps 2024 HP, sheet identity and manual overrides while tran
   unit.manual.hp = 2;
   assert.equal(entry().stats?.hp, 2);
 });
-import { references, referenceKit } from "./References";
+import {
+  references,
+  referenceKit,
+  sourceChasePreset,
+  sourceMobPreset,
+} from "./References";
 import {
   starterKits,
   kitTemplate,
@@ -1055,6 +1077,8 @@ import {
   makeKit,
   massCombatAdvice,
   battleRating,
+  kitRollTable,
+  mobEstimate,
 } from "./dm-kits";
 import { scenePreset } from "./Kits";
 import {
@@ -1190,6 +1214,72 @@ test("hoard generation uses the creature theme and the 5etools rarity and item t
     { name: "Fixture talisman", quantity: 1, gp: undefined },
   ]);
 });
+test("treasure resolves magic item groups and eligible concrete equipment from saved catalogs", () => {
+  const data = {
+    hoard: [
+      {
+        source: "DMG",
+        page: 100,
+        crMin: 0,
+        crMax: 4,
+        coins: { gp: "10" },
+        table: [
+          {
+            min: 1,
+            max: 100,
+            magicItems: [
+              { type: "B", amount: "1" },
+              { type: "F", amount: "1" },
+            ],
+          },
+        ],
+      },
+    ],
+    magicItems: [
+      {
+        source: "DMG",
+        type: "B",
+        table: [
+          { min: 1, max: 100, choose: { fromGroup: ["Resistance elixir"] } },
+        ],
+      },
+      {
+        source: "DMG",
+        type: "F",
+        table: [
+          { min: 1, max: 100, choose: { fromGeneric: ["Magic weapon"] } },
+        ],
+      },
+    ],
+    itemGroup: [
+      { name: "Resistance elixir", source: "DMG", items: ["Fire elixir|DMG"] },
+    ],
+    magicvariant: [
+      {
+        name: "Magic weapon",
+        inherits: { source: "DMG", namePrefix: "+1 " },
+        requires: [{ weapon: true }],
+        excludes: { net: true },
+      },
+    ],
+    baseitem: [
+      { name: "Net", source: "PHB", weapon: true, net: true },
+      { name: "New sword", source: "XPHB", weapon: true },
+      { name: "Longsword", source: "PHB", weapon: true },
+    ],
+  };
+  const award = hoardTreasure(
+    { id: "test", name: "Creature", stats: { cr: "1" } },
+    true,
+    data,
+    () => 1,
+    "fixture",
+  );
+  assert.deepEqual(
+    award.items.map((item) => item.name),
+    ["Fire elixir", "+1 Longsword"],
+  );
+});
 
 test("prepared naval and mob controls enforce crew and compare rolls without altering tokens", () => {
   const s = scene(),
@@ -1303,6 +1393,225 @@ test("chase actions track distance, extra Dashes and opposed formations independ
   assert.deepEqual(s.tokens, before);
 });
 
+test("complex trap actions advance published damage, resolve tables and stop at countermeasures", () => {
+  const [sphereRef, tempestRef] = references({
+    trap: [
+      {
+        name: "Sphere of Crushing Doom",
+        source: "XGE",
+        trapHazType: "CMPX",
+        trigger: ["Open the door"],
+        eActive: [
+          {
+            type: "list",
+            items: [
+              {
+                name: "Sphere of Crushing Doom (Initiative 10)",
+                entry: "{@damage 4d10}",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: "Poisoned Tempest",
+        source: "XGE",
+        trapHazType: "CMPX",
+        trigger: ["Remove gem"],
+        eActive: [
+          {
+            type: "list",
+            items: [
+              {
+                name: "Tempest (Initiative 10)",
+                entries: [
+                  {
+                    type: "table",
+                    caption: "Tempest Effects",
+                    colLabels: ["d6", "Effect"],
+                    rows: [["1–6", "Fixture result"]],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }).sort((a, b) => b.name.localeCompare(a.name));
+  const s = scene(),
+    before = structuredClone(s.tokens);
+  const run = (op: string, extra: object = {}) =>
+    combat(s, [], dm, { op, ...extra });
+  for (const ref of [sphereRef, tempestRef])
+    run("kitAdd", { spec: referenceKit(ref) });
+  const [sphere, tempest] = s.battle!.kits!;
+  const act = (kit: typeof sphere, label: string) =>
+    run("kitAction", {
+      kit: kit.id,
+      action: kit.spec.actions.findIndex((a) => a.label === label),
+    });
+  assert.throws(() => act(sphere, "Initiative 10 · Sphere impact"));
+  act(sphere, "Trigger trap");
+  for (const count of [4, 6, 8]) {
+    act(sphere, "Initiative 10 · Sphere impact");
+    assert.equal(sphere.last!.rolls[0].formula, `${count}d10`);
+    assert.throws(() => act(sphere, "Initiative 10 · Sphere impact"));
+    act(sphere, "Next trap round");
+  }
+  act(sphere, "Initiative 20 · Sphere impact");
+  assert.equal(sphere.last!.rolls[0].formula, "10d10");
+  for (let i = 0; i < 3; i++)
+    act(sphere, "Northern portal · Confirm Arcana success");
+  assert.throws(() => act(sphere, "Initiative 10 · Sphere impact"));
+  act(tempest, "Trigger trap");
+  act(tempest, "Next round · Gas intensifies");
+  act(tempest, "Next round · Gas intensifies");
+  act(tempest, "Next trap round");
+  assert.equal(tempest.values.gasDice, 10);
+  act(tempest, "Initiative 10 · Roll Tempest effect");
+  assert.match(tempest.last!.summary!, /Fixture result/);
+  for (let i = 0; i < 4; i++) act(tempest, "Confirm statue blocked");
+  assert.equal(tempest.values.gasDice, 6);
+  assert.throws(() => act(tempest, "Initiative 20 · Poison gas damage"));
+  assert.deepEqual(s.tokens, before);
+  assert.equal(tracker(s, [], [], pc).kits, undefined);
+});
+
+test("blade acceleration and emitter countermeasures keep independent private state", () => {
+  const refs = references({
+    trap: [
+      { name: "Path of Blades", source: "XGE", trapHazType: "CMPX" },
+      {
+        name: "Malfunctioning Phase Transference Emitter",
+        source: "AZfyT",
+        trapHazType: "CMPX",
+      },
+    ],
+  });
+  const s = scene(),
+    before = structuredClone(s.tokens);
+  const run = (op: string, extra: object = {}) =>
+    combat(s, [], dm, { op, ...extra });
+  for (const name of [
+    "Path of Blades",
+    "Malfunctioning Phase Transference Emitter",
+  ])
+    run("kitAdd", { spec: referenceKit(refs.find((r) => r.name === name)!) });
+  const [blades, emitter] = s.battle!.kits!;
+  const act = (kit: typeof blades, label: string) =>
+    run("kitAction", {
+      kit: kit.id,
+      action: kit.spec.actions.findIndex((a) => a.label === label),
+    });
+  act(blades, "Trigger trap");
+  act(blades, "Confirm blade miss · Accelerate");
+  act(blades, "Confirm rune countermeasure success");
+  act(blades, "Initiative 20 · Blade attack");
+  assert.equal(blades.last!.rolls[0].formula, "1d20+7");
+  act(blades, "Initiative 20 · Confirm blade hit and roll damage");
+  assert.equal(blades.last!.rolls[0].formula, "3d10+1d6");
+  assert.equal(blades.values.bladeAttack, 5);
+  assert.equal(blades.values.missDice, 0);
+  for (let i = 0; i < 7; i++)
+    act(blades, "Confirm blade sabotage or destruction");
+  assert.throws(() => act(blades, "Initiative 20 · Blade attack"));
+  act(blades, "Confirm rune countermeasure success");
+  act(blades, "Confirm rune countermeasure success");
+  assert.throws(() => act(blades, "Initiative 10 / end of turn · Fear rune"));
+  act(emitter, "Trigger trap");
+  assert.throws(() => act(emitter, "Initiative 10 · Phase beam from round 4"));
+  for (let i = 0; i < 3; i++) act(emitter, "Next trap round");
+  act(emitter, "Sever cable · First of pair");
+  act(emitter, "Sever cable · Complete pair");
+  act(emitter, "Initiative 10 · Phase beam from round 4");
+  assert.equal(emitter.last!.rolls[0].formula, "1d20+4");
+  act(emitter, "Confirm coils dispelled");
+  assert.throws(() => act(emitter, "Initiative 10 · Coil discharge"));
+  act(emitter, "Confirm accessible breaker switched off");
+  assert.equal(emitter.values.trapState, 2);
+  assert.deepEqual(s.tokens, before);
+  assert.equal(tracker(s, [], [], pc).kits, undefined);
+});
+
+test("siege preparations count each published crew action and gate firing", () => {
+  const refs = references({
+    object: [
+      {
+        name: "Mangonel",
+        source: "XDMG",
+        objectType: "SW",
+        ac: 15,
+        hp: 100,
+        actionEntries: [
+          {
+            name: "Mangonel Stone (Requires Load and Aim)",
+            entries: ["{@hit 5} to hit, {@damage 5d10}"],
+          },
+        ],
+      },
+      {
+        name: "Automatic Ballista",
+        source: "HBTD",
+        objectType: "SW",
+        hp: 50,
+        actionEntries: [
+          {
+            name: "Bolt (Requires Aim)",
+            entries: ["{@hit 6} to hit, {@damage 4d10}"],
+          },
+        ],
+      },
+      {
+        name: "Boilerdrak",
+        source: "DSotDQ",
+        objectType: "SW",
+        hp: 100,
+        actionEntries: [{ name: "Flames", entries: ["{@damage 5d10}"] }],
+      },
+    ],
+  });
+  const s = scene(),
+    before = structuredClone(s.tokens);
+  const run = (op: string, extra: object = {}) =>
+    combat(s, [], dm, { op, ...extra });
+  run("kitAdd", {
+    spec: starterKits(false, 0).find((k) => k.title === "Mangonel"),
+  });
+  for (const name of ["Mangonel", "Automatic Ballista", "Boilerdrak"])
+    run("kitAdd", { spec: referenceKit(refs.find((r) => r.name === name)!) });
+  const [starter, mangonel, automatic, boiler] = s.battle!.kits!;
+  const act = (kit: typeof starter, label: string) =>
+    run("kitAction", {
+      kit: kit.id,
+      action: kit.spec.actions.findIndex((a) => a.label === label),
+    });
+  act(starter, "Load");
+  assert.throws(() => act(starter, "Aim"));
+  act(starter, "Continue loading");
+  act(starter, "Aim");
+  assert.throws(() => act(starter, "Fire"));
+  act(starter, "Aim");
+  act(starter, "Fire");
+  assert.equal(starter.values.ammo, 9);
+  act(mangonel, "Load");
+  assert.throws(() => act(mangonel, "Aim"));
+  act(mangonel, "Load");
+  act(mangonel, "Aim");
+  assert.throws(() => act(mangonel, "Fire · 1d20+5"));
+  act(mangonel, "Aim");
+  act(mangonel, "Fire · 1d20+5");
+  assert.equal(mangonel.values.stage, 0);
+  act(automatic, "Aim");
+  act(automatic, "Fire · 1d20+6");
+  assert.equal(automatic.last!.rolls[0].formula, "1d20+6");
+  act(boiler, "Light");
+  act(boiler, "Aim");
+  act(boiler, "Fire · Roll misfire check");
+  assert.equal(boiler.last!.rolls[0].formula, "1d20");
+  assert.deepEqual(s.tokens, before);
+});
+
 test("a referenced vessel becomes a card with independent hull, weapon and station counters", () => {
   const [reference] = references({
     vehicle: [
@@ -1371,6 +1680,7 @@ test("source ships retain repeated batteries, movement choices and crew-limited 
           {
             name: "Sails",
             hp: 100,
+            hpNote: "-10 ft. speed per 25 damage taken",
             speed: [
               {
                 mode: "water",
@@ -1426,7 +1736,10 @@ test("source ships retain repeated batteries, movement choices and crew-limited 
   kit.values = act("Next ship turn")!;
   assert.equal(act("Fire Ballistas · spend ship action")!.actions, 1);
   kit.values[key("Helm HP")] = 0;
-  assert.equal(act("Sails 50 ft downwind"), undefined);
+  kit.values[key("Sails HP")] = 75;
+  assert.equal(act("Sails 50 ft downwind")!.distance, 55);
+  kit.values[key("Sails HP")] = 50;
+  assert.equal(act("Sails 15 ft upwind"), undefined);
 });
 test("scene-driven chase, mob and mass battle presets use the selected creature statistics", () => {
   const s = scene();
@@ -1484,6 +1797,100 @@ test("scene-driven chase, mob and mass battle presets use the selected creature 
   assert.equal(prepared("Mass combat").bBr, 2);
   assert.equal(battleRating("1/4", 19), 1);
   assert.equal(battleRating("1/4", 20), 2);
+});
+test("published chase complication cards use the correct edition die and resolve the selected table row", () => {
+  const data = {
+    bookData: [
+      {
+        entries: [
+          ...["Urban", "Wilderness"].map((name) => ({
+            type: "table",
+            caption: name + " Chase Complications",
+            colLabels: ["d12", "Complication"],
+            rows: [
+              ["1", "First incident"],
+              ["2–12", "Clear route"],
+            ],
+          })),
+        ],
+      },
+    ],
+  };
+  const spec = kitTemplate.parse(sourceChasePreset(data, false)!);
+  const kit = makeKit(spec, "chase");
+  const index = spec.actions.findIndex(
+    (a) => a.label === "Roll urban chase complications",
+  );
+  assert.equal(spec.actions[index].rolls[0].formula, "1d12");
+  assert.equal(
+    kitRollTable(kit, spec.actions[index].rolls[0], 12),
+    "Urban Chase Complications · Clear route",
+  );
+  const legacy = kitTemplate.parse(sourceChasePreset(data, true)!);
+  assert.equal(legacy.actions[index].rolls[0].formula, "1d20");
+  const s = scene();
+  combat(s, [], dm, { op: "kitAdd", spec });
+  combat(s, [], dm, {
+    op: "kitAction",
+    kit: s.battle!.kits![0].id,
+    action: index,
+  });
+  assert.match(
+    s.battle!.kits![0].last!.summary!,
+    /Urban Chase Complications · (First incident|Clear route)/,
+  );
+});
+test("published mob table uses group size and advantage without requiring each roll", () => {
+  const data = {
+    bookData: [
+      {
+        entries: [
+          {
+            type: "table",
+            caption: "Mob Results",
+            colLabelRows: [
+              ["Roll needed", "Successes"],
+              [
+                "Normal",
+                "Advantage",
+                "Disadvantage",
+                "Out of 4",
+                "Out of 5",
+                "Out of 6",
+                "Out of 8",
+                "Out of 10",
+              ],
+            ],
+            rows: [
+              ["15", "18", "10", "1/4", "2/5", "2/6", "2/8", "3/10"],
+              ["18", "—", "13", "1/4", "1/5", "1/6", "1/8", "2/10"],
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const spec = kitTemplate.parse(sourceMobPreset(data, false)!);
+  const table = spec.tables[0];
+  assert.equal(table.headers.length, 8);
+  assert.equal(mobEstimate(table, 8, 15)?.successes, 2);
+  assert.equal(mobEstimate(table, 12, 18)?.successes, 2);
+  assert.equal(mobEstimate(table, 10, 18, 1)?.successes, 3);
+  assert.equal(mobEstimate(table, 8, 21, 0, false)?.successes, 0);
+  const legacy = kitTemplate.parse(
+    sourceMobPreset(
+      {
+        table: {
+          type: "table",
+          caption: "Mob Attacks",
+          colLabels: ["Roll needed", "Attackers"],
+          rows: [["15-16", "4"]],
+        },
+      },
+      true,
+    )!,
+  );
+  assert.equal(mobEstimate(legacy.tables[0], 8, 15)?.successes, 2);
 });
 test("mob saves are capped and private with one manual review and no changes to units", () => {
   const s = scene();

@@ -186,6 +186,63 @@ function addItem(items: TreasureItem[], name: string, gp?: number) {
   if (matching) matching.quantity++;
   else items.push({ name, quantity: 1, gp });
 }
+function resolveMagicChoice(
+  data: any,
+  selected: string,
+  kind: string,
+  legacy: boolean,
+  dice: Dice,
+) {
+  const [name, book] = selected.split("|");
+  const editionSource = book || source(legacy);
+  if (kind === "fromGroup" && Array.isArray(data.itemGroup)) {
+    const group = data.itemGroup.find(
+      (entry: any) => entry.name === name && entry.source === editionSource,
+    );
+    const item = Array.isArray(group?.items)
+      ? choose<string>(
+          group.items.filter((item: unknown) => typeof item === "string"),
+          dice,
+        )
+      : undefined;
+    if (item) return itemName(item);
+  }
+  if (
+    kind === "fromGeneric" &&
+    Array.isArray(data.magicvariant) &&
+    Array.isArray(data.baseitem)
+  ) {
+    const variant = data.magicvariant.find(
+      (entry: any) =>
+        entry.name === name && entry.inherits?.source === editionSource,
+    );
+    if (variant && Array.isArray(variant.requires)) {
+      const baseSources = legacy ? ["PHB", "DMG"] : ["XPHB", "XDMG"];
+      const matches = (entry: any, criteria: Record<string, unknown>) =>
+        Object.entries(criteria).every(([key, value]) => entry[key] === value);
+      const eligible = data.baseitem.filter(
+        (entry: any) =>
+          baseSources.includes(entry.source) &&
+          typeof entry.name === "string" &&
+          variant.requires.some((criteria: Record<string, unknown>) =>
+            matches(entry, criteria),
+          ) &&
+          (!variant.excludes ||
+            !Object.entries(variant.excludes).some(
+              ([key, value]) => entry[key] === value,
+            )),
+      );
+      const base = choose<any>(eligible, dice);
+      if (base)
+        return (
+          (variant.inherits.namePrefix ?? "") +
+          base.name +
+          (variant.inherits.nameSuffix ?? "")
+        );
+    }
+  }
+  return itemName(selected);
+}
 function magicItem(
   data: any,
   type: string,
@@ -205,13 +262,15 @@ function magicItem(
       dice,
       Math.max(...row.table.map((r: any) => r.max ?? r.min)),
     );
-  const options =
-    row.choose?.fromItems ?? row.choose?.fromGeneric ?? row.choose?.fromGroup;
+  const kind = ["fromItems", "fromGeneric", "fromGroup"].find((key) =>
+    Array.isArray(row.choose?.[key]),
+  );
+  const options = kind ? row.choose[kind] : undefined;
   const selected = Array.isArray(options)
     ? choose<string>(options, dice)
     : undefined;
   return selected
-    ? itemName(selected)
+    ? resolveMagicChoice(data, selected, kind!, legacy, dice)
     : typeof row.item === "string"
       ? itemName(row.item)
       : "Magic item from " + table.name;

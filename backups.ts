@@ -1,4 +1,5 @@
-import { mkdir, readdir, rename, copyFile, rm } from "node:fs/promises";
+import { mkdir, readdir, copyFile, rm } from "node:fs/promises";
+import { moveFile } from "./file-move.ts";
 import Database from "better-sqlite3";
 import { resolve } from "node:path";
 export async function backup(
@@ -27,7 +28,7 @@ export async function backup(
   } finally {
     snapshot.close();
   }
-  await rename(temp, root + "/" + day);
+  await moveFile(temp, root + "/" + day);
   for (const old of dates.slice(0, -6))
     await rm(root + "/" + old, { recursive: true });
 }

@@ -2,7 +2,8 @@ if (
   location.origin === "http://127.0.0.1:3377" &&
   location.pathname.startsWith("/room/")
 ) {
-  document.documentElement.dataset.waystoneBeyond = "1";
+  document.documentElement.dataset.waystoneBeyond =
+    chrome.runtime.getManifest?.().version || "1";
   window.addEventListener("message", async (e) => {
     if (
       e.source !== window ||

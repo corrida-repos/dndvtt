@@ -40,7 +40,13 @@
         'article,li,.ddb-campaigns-character-card,[class*="campaign" i][class*="characters" i],[class*="characterCard" i],[class*="character-card" i]',
       );
       if (!card) continue;
-      const name = txt(first(card, '[class*="name" i],h3,h4')) || txt(a);
+      const name =
+        txt(
+          first(
+            card,
+            '.ddb-campaigns-character-card-header-upper-character-info-primary,[class*="name" i],h3,h4',
+          ),
+        ) || txt(a);
       const title =
         name && !/^(view|edit|open|view character|view sheet)$/i.test(name)
           ? name.slice(0, 64)
@@ -100,7 +106,7 @@
       if (/max/i.test(text) && !/current/i.test(text)) health.maxHp = value;
     }
     const block = read(
-      '.ct-health-summary,[class*="healthSummary" i],[class*="hitPoints" i]',
+      '.ct-health-summary,.ct-status-summary-mobile__hp,[class*="healthSummary" i],[class*="hitPoints" i]',
     );
     const pair = block.match(/(\d+)\s*\/\s*(\d+)/);
     const hp =
@@ -113,7 +119,7 @@
       number(pair?.[2]);
     const ac = number(
       read(
-        '.ddbc-armor-class-box__value,.ct-armor-class-box__value,[class*="armorClassBox" i],[class*="armor-class" i],[class*="armorClass" i]',
+        '.ddbc-armor-class-box__value,.ct-armor-class-box__value,.ct-combat-mobile__extra--ac .ct-combat-mobile__extra-value,[class*="armorClassBox" i],[class*="armor-class" i],[class*="armorClass" i]',
       ),
     );
     const details = read(
@@ -125,15 +131,24 @@
           '.ddbc-character-progression-summary__level,.ct-character-progression-summary__level,[class*="level" i][class*="progression" i]',
         ).match(/(?:level|lvl)\s*(\d+)/i)?.[1],
       ) || details.match(/\d+/g)?.reduce((a, b) => a + Number(b), 0);
-    const initiative = number(
-      read(
-        '.ddbc-initiative-box__value,.ct-initiative-box__value,[class*="initiativeBox" i],[class*="initiative-box" i]',
+    const mobileInitBox = Array.from(
+      document.querySelectorAll(
+        '.ct-combat-mobile__extras [class*="boxMobile"]',
       ),
+    ).find((el) =>
+      /^initiative$/i.test(txt(get(el, '[class*="labelMobile"]'))),
     );
-    const initBox = first(
-      document,
-      '.ddbc-initiative-box,.ct-initiative-box,[class*="initiativeBox" i],[class*="initiative-box" i]',
-    );
+    const initiative =
+      number(
+        read(
+          '.ddbc-initiative-box__value,.ct-initiative-box__value,[class*="initiativeBox" i],[class*="initiative-box" i]',
+        ),
+      ) ?? number(txt(mobileInitBox));
+    const initBox =
+      first(
+        document,
+        '.ddbc-initiative-box,.ct-initiative-box,[class*="initiativeBox" i],[class*="initiative-box" i]',
+      ) || mobileInitBox;
     const hint = [
       txt(initBox),
       ...Array.from(
@@ -150,12 +165,18 @@
       : undefined;
     const speed = number(
       read(
-        '.ddbc-speed-box__box-value,.ct-speed-box__box-value,.ddbc-speed-box__value,[class*="speedBox" i],[class*="speed-box" i]',
+        '.ddbc-speed-box__box-value,.ct-speed-box__box-value,.ddbc-speed-box__value,.ct-combat-mobile__extra--speed .ct-combat-mobile__extra-value,[class*="speedBox" i],[class*="speed-box" i]',
       ),
     );
-    const passive = number(
-      read('.ct-senses__callout-value,[class*="senses"] [class*="callout"]'),
+    const mobilePerception = Array.from(
+      document.querySelectorAll('[class*="minimalItem"]'),
+    ).find((el) =>
+      /^perception$/i.test(txt(get(el, '[class*="calloutLabel"]'))),
     );
+    const passive =
+      number(
+        read('.ct-senses__callout-value,[class*="senses"] [class*="callout"]'),
+      ) ?? number(txt(mobilePerception));
     // Capture only known rows from rendered character panels, never the full page.
     const sections = {};
     for (const [category, selector] of Object.entries({
@@ -376,7 +397,11 @@
       if (epoch && previous === json && Date.now() - heartbeat < 20000) return;
       const response = await chrome.runtime.sendMessage({
         type: "gameLog",
-        log: { epoch, ...data },
+        log: {
+          epoch,
+          ...data,
+          readerVersion: chrome.runtime.getManifest?.().version,
+        },
       });
       const next = response?.enabled || 0;
       previous = next === epoch ? json : "";

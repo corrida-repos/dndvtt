@@ -23,24 +23,39 @@ const change = z
     add: quantity.optional(),
     from: key.optional(),
     factor: z.union([z.literal(-1), z.literal(1)]).optional(),
+    clamp: z.boolean().optional(),
+    damagePenalty: z
+      .object({
+        field: key,
+        per: z.number().int().positive(),
+        loss: z.number().int().positive(),
+      })
+      .optional(),
   })
   .refine(
     (c) =>
       Number(c.set !== undefined) +
         Number(c.add !== undefined) +
         Number(c.from !== undefined) ===
-      1,
+        1 &&
+      (!c.damagePenalty || (c.add !== undefined && c.add > 0)),
   );
 const die = z.object({
   label: z.string().min(1).max(64),
   formula: z.string().min(1).max(100),
+  diceCount: key.optional(),
+  extraDice: z
+    .object({ field: key, sides: z.number().int().min(2).max(1000) })
+    .optional(),
   modifier: key.optional(),
   repeat: key.optional(),
   threshold: key.optional(),
+  table: z.number().int().min(0).max(11).optional(),
   attack: z.boolean().optional(),
 });
 const kitAction = z.object({
   label: z.string().min(1).max(80),
+  note: z.string().max(2000).optional(),
   requires: z.array(requirement).max(12).default([]),
   changes: z.array(change).max(12).default([]),
   rolls: z.array(die).max(6).default([]),
@@ -94,10 +109,34 @@ export const kitTemplate = z
         (a) =>
           a.requires.some((r) => !keys.has(r.field)) ||
           a.changes.some(
-            (c) => !keys.has(c.field) || (c.from && !keys.has(c.from)),
+            (c) =>
+              !keys.has(c.field) ||
+              (c.from && !keys.has(c.from)) ||
+              (c.damagePenalty && !keys.has(c.damagePenalty.field)),
           ) ||
-          a.rolls.some((r) =>
-            [r.modifier, r.repeat, r.threshold].some((k) => k && !keys.has(k)),
+          a.rolls.some(
+            (r) =>
+              [r.modifier, r.repeat, r.threshold, r.diceCount].some(
+                (k) => k && !keys.has(k),
+              ) ||
+              (r.diceCount !== undefined &&
+                (!/^\d{0,3}d\d{1,4}$/.test(r.formula) ||
+                  spec.fields.some(
+                    (f) => f.key === r.diceCount && (f.min < 0 || f.max > 150),
+                  ))) ||
+              (r.extraDice !== undefined &&
+                (!keys.has(r.extraDice.field) ||
+                  r.diceCount === undefined ||
+                  spec.fields.some(
+                    (f) => f.key === r.extraDice!.field && f.min < 0,
+                  ) ||
+                  spec.fields
+                    .filter(
+                      (f) =>
+                        f.key === r.diceCount || f.key === r.extraDice!.field,
+                    )
+                    .reduce((sum, f) => sum + f.max, 0) > 150)) ||
+              (r.table !== undefined && r.table >= spec.tables.length),
           ),
       )
     ) {
@@ -153,10 +192,13 @@ export function kitActionValues(kit: Kit, index: number) {
     return;
   const values = { ...kit.values };
   for (const change of action.changes) {
-    const next =
-      change.set ??
-      values[change.field] +
-        (change.add ?? kit.values[change.from!] * (change.factor ?? 1));
+    const delta = kitChangeDelta(kit, change);
+    if (change.damagePenalty && !delta) return;
+    let next = change.set ?? values[change.field] + delta;
+    if (change.clamp) {
+      const field = kit.spec.fields.find((f) => f.key === change.field)!;
+      next = Math.max(field.min, Math.min(field.max, next));
+    }
     try {
       values[change.field] = kitFieldValue(kit, change.field, next);
     } catch {
@@ -171,6 +213,21 @@ export function kitActionValues(kit: Kit, index: number) {
     return;
   return values;
 }
+export function kitChangeDelta(
+  kit: Kit,
+  change: KitSpec["actions"][number]["changes"][number],
+) {
+  const delta =
+    change.add ??
+    (change.from ? kit.values[change.from] * (change.factor ?? 1) : 0);
+  if (!change.damagePenalty) return delta;
+  const { field, per, loss } = change.damagePenalty;
+  const max = kit.spec.fields.find((f) => f.key === field)!.max;
+  return Math.max(
+    0,
+    delta - Math.floor((max - kit.values[field]) / per) * loss,
+  );
+}
 export function shipActionAllowance(kit: Kit) {
   return (
     kit.spec.crewActions?.reduce(
@@ -184,7 +241,20 @@ export function kitRollFormula(
   die: KitSpec["actions"][number]["rolls"][number],
 ) {
   const bonus = die.modifier ? kit.values[die.modifier] : 0;
-  return die.formula + (bonus ? (bonus > 0 ? "+" : "") + bonus : "");
+  const count =
+    die.diceCount === undefined ? undefined : kit.values[die.diceCount];
+  const formula =
+    count === undefined
+      ? die.formula
+      : count === 0
+        ? "0"
+        : die.formula.replace(/^\d*/, String(count));
+  const extra = die.extraDice ? kit.values[die.extraDice.field] : 0;
+  return (
+    formula +
+    (extra ? `+${extra}d${die.extraDice!.sides}` : "") +
+    (bonus ? (bonus > 0 ? "+" : "") + bonus : "")
+  );
 }
 export function kitRollCount(
   kit: Kit,
@@ -202,6 +272,23 @@ export function kitRollSuccess(
   if (die.attack && d20 === 1) return false;
   if (die.attack && d20 === 20) return true;
   return total >= kit.values[die.threshold];
+}
+export function kitRollTable(
+  kit: Kit,
+  die: KitSpec["actions"][number]["rolls"][number],
+  total: number,
+) {
+  if (die.table === undefined) return;
+  const table = kit.spec.tables[die.table];
+  const row = table.rows.find((row) => {
+    const range = row[0]?.trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);
+    return (
+      range &&
+      total >= Number(range[1]) &&
+      total <= Number(range[2] ?? range[1])
+    );
+  });
+  return row ? table.caption + " · " + row.slice(1).join(" · ") : undefined;
 }
 export function massCombatAdvice(attacker: number, defender: number) {
   const margin = attacker - defender;
@@ -329,15 +416,24 @@ function siege(
   range: string,
   type: string,
 ): KitTemplate {
+  const effort = title === "Mangonel" || title === "Trebuchet" ? 2 : 1;
   return {
     title,
     category: "Siege",
     source: "Dungeon Master's Guide · Siege Equipment (2014/2024)",
-    guide: `AC ${ac}; ${hp} HP; range ${range} ft. Use separate crew actions to load, aim and fire. Roll ${attack} for the attack, ${damage} ${type} on a hit. Review target AC and damage yourself.`,
+    guide: `AC ${ac}; ${hp} HP; range ${range} ft. Spend ${effort} crew action(s) to load, ${effort} to aim and one to fire. Roll ${attack} for the attack, ${damage} ${type} on a hit. Review target AC and damage yourself.`,
     fields: [
       f("hp", "Equipment HP", hp, 0, hp),
       f("ammo", "Ammunition", 10, 0, 1000),
-      f("stage", "State (0 empty, 1 loaded, 2 aimed)", 0, 0, 2),
+      f(
+        "stage",
+        effort === 1
+          ? "State (0 empty, 1 loaded, 2 aimed)"
+          : "Preparation actions completed",
+        0,
+        0,
+        effort * 2,
+      ),
     ],
     actions: [
       a(
@@ -353,12 +449,25 @@ function siege(
           { field: "hp", min: 1 },
         ],
       ),
+      ...(effort > 1
+        ? [
+            a(
+              "Continue loading",
+              [],
+              [{ field: "stage", add: 1 }],
+              [
+                { field: "stage", min: 1, max: effort - 1 },
+                { field: "hp", min: 1 },
+              ],
+            ),
+          ]
+        : []),
       a(
         "Aim",
         [],
-        [{ field: "stage", set: 2 }],
+        [{ field: "stage", add: 1 }],
         [
-          { field: "stage", min: 1, max: 1 },
+          { field: "stage", min: effort, max: effort * 2 - 1 },
           { field: "hp", min: 1 },
         ],
       ),
@@ -367,7 +476,7 @@ function siege(
         [r("Attack", attack)],
         [{ field: "stage", set: 0 }],
         [
-          { field: "stage", min: 2 },
+          { field: "stage", min: effort * 2 },
           { field: "hp", min: 1 },
         ],
       ),
@@ -399,7 +508,7 @@ export function chasePreset(legacy: boolean): KitTemplate {
     title: "Foot chase",
     category: "Chase",
     source: `Dungeon Master's Guide · Chases (${legacy ? "2014" : "2024"})`,
-    guide: `Start 30 ft apart, set each speed and Constitution modifier if different. Each Dash button records the additional movement after the move. Free Dashes: 3 + CON modifier. Further Dashes require a DC 10 Constitution ${legacy ? "check" : "save"}. Review exhaustion on the original sheet; use the optional route complication roll and resolve escape or capture by judgment.`,
+    guide: `Use the scene tokens' lead, speed and Constitution. The default lead and speeds are 30 ft. Each Dash button records additional movement after the move. Free Dashes: 3 + CON modifier. Further Dashes require a DC 10 Constitution ${legacy ? "check" : "save"}. Review exhaustion on the original sheet; use the optional route complication roll and resolve escape or capture by judgment.`,
     fields: [
       f("round", "Round", 1, 1, 9999),
       f("lead", "Quarry lead (ft)", 30, -100000, 100000, 5),
@@ -705,7 +814,7 @@ function groundVehicle(): KitTemplate {
     ],
   };
 }
-function mobPreset(): KitTemplate {
+export function mobPreset(): KitTemplate {
   return {
     title: "Mob attack and saves",
     category: "Mob",
@@ -747,6 +856,54 @@ function mobPreset(): KitTemplate {
         ],
       },
     ],
+  };
+}
+export function mobEstimate(
+  table: KitSpec["tables"][number],
+  count: number,
+  needed: number,
+  mode = 0,
+  attack = true,
+) {
+  if (!attack && needed <= 1) return { successes: count, basis: "All succeed" };
+  if (!attack && needed > 20) return { successes: 0, basis: "None succeed" };
+  const target = Math.max(1, Math.min(20, needed));
+  const inRange = (cell: string) => {
+    const range = cell?.trim().match(/^(\d+)(?:\s*[-–—]\s*(\d+))?$/);
+    return (
+      range &&
+      target >= Number(range[1]) &&
+      target <= Number(range[2] ?? range[1])
+    );
+  };
+  if (table.caption === "Mob Attacks") {
+    if (!attack) return;
+    const row = table.rows.find((row) => inRange(row[0]));
+    const group = Number(row?.[1]);
+    return group > 0
+      ? {
+          successes: Math.floor(count / group),
+          basis: `1 hit per ${group} attackers`,
+        }
+      : undefined;
+  }
+  if (table.caption !== "Mob Results") return;
+  const row = table.rows.find((row) =>
+    inRange(row[mode === 1 ? 1 : mode === -1 ? 2 : 0]),
+  );
+  if (!row)
+    return { successes: 0, basis: "No successes indicated by the table" };
+  const choices = [4, 5, 6, 8, 10];
+  const divisor =
+    choices.find((n) => count === n) ??
+    [...choices].reverse().find((n) => count % n === 0) ??
+    [...choices].sort((a, b) => Math.abs(a - count) - Math.abs(b - count))[0];
+  const cell = row[3 + choices.indexOf(divisor)];
+  const numerator = Number(cell?.split("/")[0]);
+  if (!Number.isFinite(numerator)) return;
+  return {
+    successes: Math.round((count * numerator) / divisor),
+    basis: `${numerator}/${divisor} of the group`,
   };
 }
 function moralePreset(): KitTemplate {

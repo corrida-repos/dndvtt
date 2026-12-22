@@ -1,6 +1,6 @@
 # Waystone roadmap
 
-Current release [v0.14.0](https://github.com/corrida-repos/dndvtt/releases/tag/v0.14.0) · [Windows download](https://github.com/corrida-repos/dndvtt/releases/latest/download/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
+[Releases](https://github.com/corrida-repos/dndvtt/releases) · [Portable Windows v0.14.0](https://github.com/corrida-repos/dndvtt/releases/download/v0.14.0/Waystone-Windows-x64.zip) · [Hosting and play guide](README.md)
 
 ## Live verification
 
@@ -8,14 +8,14 @@ Current release [v0.14.0](https://github.com/corrida-repos/dndvtt/releases/tag/v
 
 ### Signed-in Chrome findings · 20 December 2026
 
-[Live results](LIVE-TESTS.md#latest-live-results--20-december-2026) cover one device with unverified host and extension versions. Attack follow-ups passed locally. After the extension update and campaign reconnect, historical and fresh rolls arrived. The four sampled totals matched. Both integration checks remain open.
+[Live results](LIVE-TESTS.md#latest-live-results--21-december-2026) include the original one-device run and the later confirmed 1.2.3 reader in the integrated browser. Historical roll names and collapse stability passed. New explicitly public and private rolls remain open.
 
-- [x] **QA-01 · Preserve action names.** Inspected the signed-in campaign's current action elements and added parser coverage for Initiative, Longsword to hit and damage in expanded and collapsed entries. The extension regression passes with the observed markup. Retest the updated extension against the real campaign under live check 3.
+- [x] **QA-01 · Preserve action names.** Inspected the signed-in campaign's current action elements and added parser coverage for Initiative, Longsword to hit and damage in expanded and collapsed entries. The extension regression passes with the observed markup. The confirmed 1.2.3 integrated browser reader imported named attacks, initiative and skills from the real campaign.
 - [x] **QA-02 · Prevent duplicate rolls.** The server and extension tests preserve the detailed result after collapse, distinguish equal results in the same second and retain zero. Legacy labels are upgraded when a compatible record is unambiguous. Live check 3 remains open for the updated extension.
-- [ ] **QA-03 · Verify initiative eligibility.** Imported 12 and 3 left the tracker unset. Reproduce with confirmed public initiative and one visible matching token. Verify rerolls, zero, hidden and duplicate matches, manual and in-app precedence and historical replay.
-- [ ] **QA-04 · Verify audiences and grouping.** All four samples appeared in DM view without confirmed public markers. Check named attack and damage grouping with an independent guest. Keep private and ambiguous rolls restricted. No disclosure was observed.
+- [ ] **QA-03 · Verify initiative eligibility.** With an independent guest and one matching visible token, the live public initiative roll of 19 could be confirmed and applied manually. A later public roll of 8 did not replace manual 17. Actual campaign rows omit the audience marker. Explicit-public automatic application, rerolls, zero, hidden/duplicate matches, manual/in-app precedence and historical replay pass in fixtures.
+- [ ] **QA-04 · Verify audiences and grouping.** The live campaign rendered public initiative and self-only Athletics with the same audience markup. Both remained in DM view until the DM explicitly shared the public results. The guest received only those two; the private result was absent. Live grouped attacks and independent Beyond player devices remain open.
 
-- [ ] **QA-05 · Check automatic snapshots** (2, 5). Reproduce the five placeholders with existing tabs and a cold start. Confirm stats load without five manual requests and reconnect reuses the campaign tab.
+- [x] **QA-05 · Check automatic snapshots** (2, 5). A new disposable host paired with the actual signed-in campaign and all five snapshots appeared automatically. Reconnect reused the five existing campaign tabs. Player-initiated refreshes and physical devices remain on the live checklist.
 - [x] **QA-06 · Allow dice changes during targeting** (12). [AimDice](Aim.tsx) accepts a modified formula, rejects out-of-range dice, retains the selected audience and uses the original pinned action. The campaign browser regression passes. Physical-device review remains under live check 12.
 - [ ] **Keep Invite responsive** (6). The local session stalled at a browser alert. Check successful copying, clipboard fallback and tunnel startup independently. Verify a remote guest can join.
 - [ ] **Finish independent and device checks** (6–11, 13–17, 19–22). Verify fog and private data in fresh guest sessions, physical touch controls, a full round, prepared encounters, skills, reference tables and portrait framing.

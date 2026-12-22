@@ -69,7 +69,7 @@ export class HomeHost {
         "--url",
         "http://127.0.0.1:" + endpoint.port,
       ],
-      { stdio: ["ignore", "pipe", "pipe"] },
+      { stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
     );
     const stop = () => {
       tunnel.kill();

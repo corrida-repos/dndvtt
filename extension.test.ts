@@ -14,8 +14,102 @@ import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import { chromium } from "playwright";
 import { startTestServer, testExtensionScript } from "./test-browser.ts";
+
+test("the roster opener retries failed tabs and recovers background-only opens", async () => {
+  const beyond = "https://www.dndbeyond.com";
+  const roster = ["801", "802", "803", "804"].map((id) => ({ id, name: id }));
+  const waiting = new Set(roster.map((c) => c.id));
+  let state: Record<string, any> = {};
+  const attempts = new Map<string, number>();
+  const opens: string[] = [];
+  const tabs = [{ id: 304, url: beyond + "/characters/804" }];
+  let listener: (
+    message: any,
+    sender: any,
+    reply: (result: any) => void,
+  ) => boolean;
+  runInNewContext(readFileSync(resolve("Waystone Beyond/worker.js"), "utf8"), {
+    URL,
+    AbortSignal,
+    fetch: async (_url: string, options: { body: string }) => ({
+      ok: true,
+      json: async () =>
+        JSON.parse(options.body).roster ? { waiting: [...waiting] } : {},
+    }),
+    chrome: {
+      storage: {
+        local: {
+          get: async () => structuredClone(state),
+          set: async (value: object) => {
+            state = structuredClone(value);
+          },
+        },
+      },
+      tabs: {
+        query: async () => tabs,
+        sendMessage: async (id: number) => ({ ready: id === 304 }),
+        create: async ({ url, active }: { url: string; active?: boolean }) => {
+          const id = url.split("/").at(-1)!;
+          const count = (attempts.get(id) || 0) + 1;
+          attempts.set(id, count);
+          opens.push(id + (active === false ? " background" : " foreground"));
+          if (
+            (id === "801" && count <= 2) ||
+            (id === "803" && active === false)
+          )
+            throw Error("Simulated browser tab failure");
+          if (id === "802" && active === false) return;
+          return { id: 100 + opens.length };
+        },
+      },
+      runtime: {
+        onMessage: {
+          addListener: (fn: typeof listener) => {
+            listener = fn;
+          },
+        },
+      },
+    },
+  });
+  const send = (message: object, url: string) =>
+    new Promise<any>((resolve) => {
+      listener(message, { url }, resolve);
+    });
+  assert.equal(
+    (
+      await send(
+        { type: "pair", campaign: "300", code: "fixture" },
+        "http://127.0.0.1:3377/room/test",
+      )
+    ).ok,
+    true,
+  );
+  const announce = () =>
+    send({ type: "roster", roster }, beyond + "/campaigns/300");
+  assert.equal((await announce()).ok, true);
+  assert.deepEqual(opens.slice(1), [
+    "801 background",
+    "801 foreground",
+    "802 background",
+    "803 background",
+    "803 foreground",
+  ]);
+  waiting.delete("803");
+  waiting.delete("804");
+  const replies = await Promise.all([announce(), announce()]);
+  assert.ok(replies.every((reply) => reply.ok));
+  assert.deepEqual(opens.slice(6), [
+    "801 background",
+    "802 foreground",
+    "801 foreground",
+  ]);
+  assert.deepEqual(Object.values(state.pair.opened), [2, 2, 2, 2]);
+  await announce();
+  assert.equal(opens.length, 9);
+});
 
 test(
   "Unpacked Chrome extension pairs, refreshes and reconnects with open tabs",
@@ -59,7 +153,7 @@ test(
       (req, res) => {
         const body =
           req.url === "/campaigns/300"
-            ? '<main><article><a href="/characters/801">Mira</a></article><ol class="GameLogEntries"></ol></main>'
+            ? '<main><article><a href="/characters/801">Mira</a></article><div class="ddb-campaigns-character-card"><div class="ddb-campaigns-character-card-header"><a class="ddb-campaigns-character-card-header-upper-details-link" href="/profile/test/characters/802"></a><div class="ddb-campaigns-character-card-header-upper-character-info-primary">Unopened ally</div><div class="ddb-campaigns-character-card-header-upper-character-info-secondary">Lvl 1 | Human | Fighter</div></div><a href="/characters/802">View</a></div><ol class="GameLogEntries"></ol></main>'
             : req.url === "/characters/801"
               ? '<h1 class="ddbc-character-name">Mira</h1><div class="ct-health-summary">19/25</div><div class="ddbc-armor-class-box__value">15</div>'
               : "";
@@ -119,6 +213,20 @@ test(
     await dm.getByText("Link campaign").click();
     const card = dm.locator(".characterCard");
     await dm.getByText("Roster connected").waitFor();
+    const unopened = card.filter({ hasText: "Unopened ally" });
+    await unopened.getByText("Waiting for sheet").waitFor();
+    const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
+    await campaign
+      .locator(
+        ".ddb-campaigns-character-card-header-upper-character-info-primary",
+      )
+      .evaluate((name) => {
+        name.textContent = "Renamed ally";
+      });
+    await card
+      .filter({ hasText: "Renamed ally" })
+      .getByText("Waiting for sheet")
+      .waitFor();
     await card.getByText("19/25", { exact: true }).waitFor();
     const sheet = ctx.pages().find((p) => p.url().endsWith("/801"))!;
     assert.ok(sheet);
@@ -126,10 +234,34 @@ test(
       .locator(".ct-health-summary")
       .evaluate((e) => (e.textContent = "14/25"));
     await card.getByText("14/25", { exact: true }).waitFor();
+    await sheet.locator("body").evaluate((body) => {
+      body.innerHTML =
+        '<h1 class="ddbc-character-name">Mira</h1><div class="ct-status-summary-mobile__hp"><span>12</span>/<span>25</span></div><div class="ct-combat-mobile__extras"><div class="ct-combat-mobile__extra--ac"><div class="ct-combat-mobile__extra-value">17</div></div><div class="ct-combat-mobile__extra--speed"><div class="ct-combat-mobile__extra-value">35 ft.</div></div><div class="styles_boxMobile__fixture"><button>+2</button><span class="styles_labelMobile__fixture">Initiative</span></div></div><div class="styles_minimalItem__fixture"><span>15</span><span class="styles_calloutLabel__fixture">Perception</span></div>';
+    });
+    const mira = card.filter({ hasText: "Mira" });
+    await mira.getByText("12/25", { exact: true }).waitFor();
+    await mira
+      .getByTitle("Armor class")
+      .getByText("17", { exact: true })
+      .waitFor();
+    await mira
+      .getByTitle("Walking speed")
+      .getByText("35 ft", { exact: true })
+      .waitFor();
+    await mira
+      .getByText("Initiative 2 · Passive 15", { exact: true })
+      .waitFor();
     await dm.getByText("Game Log", { exact: true }).click();
     await dm.getByText("Start log sync").click();
     await dm.getByText(/Connected · No completed/).waitFor();
-    const campaign = ctx.pages().find((p) => p.url().endsWith("/300"))!;
+    const readerVersion = JSON.parse(
+      readFileSync(resolve("Waystone Beyond/manifest.json"), "utf8"),
+    ).version;
+    await dm
+      .getByText("Reporting reader: Waystone Beyond " + readerVersion, {
+        exact: true,
+      })
+      .waitFor();
     await campaign
       .locator("ol")
       .evaluate(
@@ -147,7 +279,7 @@ test(
     await dm.getByText("Reconnect campaign").click();
     await dm.getByText("Roster connected").waitFor();
     await sheet
-      .locator(".ct-health-summary")
+      .locator(".ct-status-summary-mobile__hp")
       .evaluate((e) => (e.textContent = "11/25"));
     await card.getByText("11/25", { exact: true }).waitFor();
     assert.equal(ctx.pages().filter((p) => p.url().endsWith("/801")).length, 1);

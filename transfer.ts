@@ -5,12 +5,13 @@ import {
   readSync,
   closeSync,
   mkdirSync,
-  renameSync,
   rmSync,
   readdirSync,
   lstatSync,
   existsSync,
 } from "node:fs";
+import { moveFileSync } from "./file-move.ts";
+import { Compendium } from "./compendium.ts";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
@@ -101,7 +102,7 @@ export function campaigns(dir: string, destination: string, mode = "export") {
       if (mode === "archive" && unused.length) {
         const dest = join(destination, "Unused-" + Date.now());
         mkdirSync(dest);
-        for (const id of unused) renameSync(join(dir, id), join(dest, id));
+        for (const id of unused) moveFileSync(join(dir, id), join(dest, id));
         console.log("Archived in " + dest);
       }
       return;
@@ -121,11 +122,25 @@ export function campaigns(dir: string, destination: string, mode = "export") {
         const put = out.prepare("INSERT INTO rooms VALUES(?,?)");
         for (const room of rooms)
           put.run(room.id, JSON.stringify({ ...room, invite: randomUUID() }));
+        if (
+          db
+            .prepare(
+              "SELECT 1 FROM sqlite_master WHERE type='table' AND name='compendium_books'",
+            )
+            .get()
+        ) {
+          const library = new Compendium(db),
+            target = new Compendium(out);
+          out.transaction(() => {
+            for (const { path } of library.list())
+              target.save(path, JSON.parse(library.book(path)!));
+          })();
+        }
       } finally {
         out.close();
       }
       for (const id of ids) copyFileSync(join(dir, id), join(temp, id));
-      renameSync(temp, destination);
+      moveFileSync(temp, destination);
       console.log(
         rooms.length +
           " rooms and " +

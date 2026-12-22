@@ -2,8 +2,15 @@ import React, { useEffect, useState } from "react";
 import { book } from "./Library";
 import { formatEntries } from "./bestiary";
 import { formulas } from "./Aim";
-import { kitTemplate, type KitTemplate, type ToolCategory } from "./dm-kits";
+import {
+  chasePreset,
+  mobPreset,
+  kitTemplate,
+  type KitTemplate,
+  type ToolCategory,
+} from "./dm-kits";
 import { savedBook, sourceFilePath, storeBook } from "./source-library";
+import { complexTrapCard } from "./complex-traps";
 
 const fields: Record<string, string> = {
   entries: "Description",
@@ -84,7 +91,7 @@ function render(value: any, depth = 0, tables: ReferenceTable[] = []): string {
       typeof value.caption === "string"
         ? formatEntries(value.caption)
         : "Table " + (tables.length + 1);
-    const headers = row(value.colLabels);
+    const headers = row(value.colLabels ?? value.colLabelRows?.at(-1));
     const rows = value.rows
       .map((r: any) => row(r?.row ?? r))
       .filter((r: string[]) => r.length);
@@ -101,6 +108,87 @@ function render(value: any, depth = 0, tables: ReferenceTable[] = []): string {
   ]
     .filter(Boolean)
     .join("\n");
+}
+export function sourceChasePreset(
+  data: unknown,
+  legacy: boolean,
+): KitTemplate | undefined {
+  const tables: ReferenceTable[] = [];
+  function collect(value: any) {
+    if (!value || typeof value !== "object") return;
+    if (
+      value.type === "table" &&
+      /^(Urban|Wilderness) Chase Complications$/i.test(value.caption ?? "")
+    ) {
+      render(value, 0, tables);
+      return;
+    }
+    for (const child of Object.values(value)) collect(child);
+  }
+  collect(data);
+  if (tables.length !== 2) return;
+  const spec = chasePreset(legacy);
+  return kitTemplate.parse({
+    ...spec,
+    guide: spec.guide.replace(
+      "the optional route complication roll",
+      "the published urban or wilderness complication roll",
+    ),
+    tables,
+    actions: [
+      ...spec.actions.filter((a) => a.label !== "Roll complication"),
+      ...tables.map((table, index) => ({
+        label: "Roll " + table.caption.toLowerCase(),
+        rolls: [
+          {
+            label: table.caption,
+            formula: legacy ? "1d20" : "1d12",
+            table: index,
+          },
+        ],
+      })),
+    ],
+  });
+}
+export function sourceMobPreset(
+  data: unknown,
+  legacy: boolean,
+): KitTemplate | undefined {
+  const caption = legacy ? "Mob Attacks" : "Mob Results";
+  const tables: ReferenceTable[] = [];
+  function collect(value: any) {
+    if (!value || typeof value !== "object") return;
+    if (value.type === "table" && value.caption === caption) {
+      render(value, 0, tables);
+      return;
+    }
+    for (const child of Object.values(value)) collect(child);
+  }
+  collect(data);
+  if (tables.length !== 1) return;
+  const spec = mobPreset();
+  return kitTemplate.parse({
+    ...spec,
+    source: `Dungeon Master's Guide · ${caption} (${legacy ? "2014" : "2024"})`,
+    guide:
+      spec.guide +
+      " Use the published table estimate to resolve a group without rolling each die.",
+    tables,
+    fields: [
+      ...spec.fields,
+      ...(!legacy
+        ? [
+            {
+              key: "mobMode",
+              label: "Group roll mode",
+              initial: 0,
+              min: -1,
+              max: 1,
+            },
+          ]
+        : []),
+    ],
+  });
 }
 export function references(data: any) {
   return ["trap", "hazard", "object", "vehicle", "vehicleUpgrade"]
@@ -152,6 +240,42 @@ export function referenceKit(
         : kind === "object"
           ? "Object"
           : "Trap");
+  if (category === "Trap" && record.trapHazType === "CMPX") {
+    const effects = (items: any[]) =>
+      (Array.isArray(items) ? items : [])
+        .flatMap((item) => (Array.isArray(item?.items) ? item.items : [item]))
+        .filter((item) => typeof item?.name === "string")
+        .map((item) => {
+          const tables: ReferenceTable[] = [];
+          const note = render(item, 0, tables).slice(0, 2000);
+          return {
+            name: item.name,
+            note,
+            dice: formulas(note),
+            tables: tables
+              .map((table) =>
+                reference.tables.findIndex(
+                  (entry) => entry.caption === table.caption,
+                ),
+              )
+              .filter((index) => index >= 0),
+          };
+        });
+    return kitTemplate.parse(
+      complexTrapCard({
+        name: reference.name,
+        sourceId: reference.source,
+        source: reference.title,
+        guide: reference.text,
+        trigger: render(record.trigger),
+        active: effects(record.eActive),
+        constant: effects(record.eConstant),
+        dynamic: effects(record.eDynamic),
+        countermeasures: effects(record.countermeasures),
+        tables: reference.tables,
+      }),
+    );
+  }
   const fields: KitTemplate["fields"] = [];
   const actions: KitTemplate["actions"] = [];
   const addField = (
@@ -279,7 +403,6 @@ export function referenceKit(
     }
   }
   const moveActions: KitTemplate["actions"] = [];
-  const helm = fields.find((f) => /^Helm HP/.test(f.label));
   for (const component of movement) {
     const speedEntries = Array.isArray(component?.speed) ? component.speed : [];
     for (const speed of speedEntries) {
@@ -302,6 +425,20 @@ export function referenceKit(
         const componentField = fields.find((f) =>
           f.label.startsWith(String(component.name) + " HP"),
         );
+        const penalty =
+          typeof component.hpNote === "string" &&
+          component.hpNote.match(/-(\d+)\s*ft\.?\s*speed per (\d+) damage/i);
+        const damagePenalty =
+          componentField &&
+          penalty &&
+          Number(penalty[1]) > 0 &&
+          Number(penalty[2]) > 0
+            ? {
+                field: componentField.key,
+                loss: Number(penalty[1]),
+                per: Number(penalty[2]),
+              }
+            : undefined;
         moveActions.push({
           label: (
             String(component.name || "Move") +
@@ -311,7 +448,7 @@ export function referenceKit(
             suffix
           ).slice(0, 80),
           changes: [
-            { field: "distance", add: distance },
+            { field: "distance", add: distance, damagePenalty },
             ...(crewActions ? [{ field: "actions", add: 1 }] : []),
           ],
           requires: [
@@ -319,7 +456,6 @@ export function referenceKit(
             ...(crewActions && minCrew
               ? [{ field: "crew", min: minCrew }]
               : []),
-            ...(helm ? [{ field: helm.key, min: 1 }] : []),
           ],
         });
       }
@@ -394,41 +530,151 @@ export function referenceKit(
             ],
           });
       }
-  if (
-    siege &&
-    /requires load and aim|load(?:ed|ing)?[\s\S]{0,80}aim/i.test(reference.text)
-  ) {
-    const attack = actions.find((action) =>
-      action.rolls?.some((r) => /^1?d20[+-]/.test(r.formula)),
-    );
-    if (attack) {
-      fields.push({
-        key: "stage",
-        label: "State (0 empty, 1 loaded, 2 aimed)",
-        initial: 0,
-        min: 0,
-        max: 2,
+  if (siege && category === "Siege") {
+    const name = reference.name;
+    const usable = fields[0]?.label.includes(" HP")
+      ? [{ field: fields[0].key, min: 1 }]
+      : [];
+    const setup: Record<string, [string, number][]> = {
+      "Automatic Ballista": [["Aim", 1]],
+      "Enchanted Ballista": [["Load", 1]],
+      "Clockwork Trebuchet": [["Pull lever", 1]],
+      "Decrepit Mangonel": [
+        ["Load", 2],
+        ["Aim", 1],
+      ],
+      "Forge Launcher": [["Aim", 1]],
+      "Lightning Cannon": [["Aim", 1]],
+      "Storm Cannon": [["Aim", 1]],
+      Mangonel: [
+        ["Load", 2],
+        ["Aim", 2],
+      ],
+      Trebuchet: [
+        ["Load", 2],
+        ["Aim", 2],
+      ],
+      Boilerdrak: [
+        ["Light", 1],
+        ["Aim", 1],
+      ],
+      "Suspended Cauldron": [["Fill cauldron", 3]],
+      Ram: reference.source === "XDMG" ? [["Position", 3]] : [],
+    };
+    const phases: [string, number][] =
+      setup[name] ??
+      (/requires load and aim|load(?:ed|ing)?[\s\S]{0,80}aim/i.test(
+        reference.text,
+      )
+        ? [
+            ["Load", 1],
+            ["Aim", 1],
+          ]
+        : []);
+    if (name === "Ram" && reference.source === "DMG") {
+      const crew = addField("Operators", 4, 0, 20, "operators")!;
+      for (const action of actions)
+        if (action.rolls?.some((r) => /^1?d20[+-]/.test(r.formula)))
+          action.requires = [...usable, { field: crew, min: 4 }];
+    }
+    if (name === "Flamethrower Coach") {
+      addField("Distance travelled (ft)", 0, 0, 100000, "distance");
+      actions.unshift({
+        label: "Driver · Move 30 ft",
+        requires: usable,
+        changes: [{ field: "distance", add: 30 }],
       });
-      actions.splice(
-        actions.indexOf(attack),
-        1,
-        {
-          label: "Load",
-          requires: [{ field: "stage", max: 0 }],
-          changes: [{ field: "stage", set: 1 }],
-        },
-        {
-          label: "Aim",
-          requires: [{ field: "stage", min: 1, max: 1 }],
-          changes: [{ field: "stage", set: 2 }],
-        },
-        {
-          ...attack,
-          label: "Fire · " + attack.rolls![0].formula,
-          requires: [{ field: "stage", min: 2 }],
-          changes: [{ field: "stage", set: 0 }],
-        },
-      );
+      for (const action of actions)
+        if (action.rolls?.length) {
+          action.label = "Gunner · " + action.label;
+          action.requires = usable;
+        }
+    }
+    if (phases.length) {
+      const total = phases.reduce((count, [, steps]) => count + steps, 0);
+      addField("Preparation actions completed", 0, 0, total, "stage");
+      const manualFire = ["Gnomeflinger", "Decrepit Mangonel"].includes(name);
+      const attack =
+        name === "Boilerdrak"
+          ? actions.find((action) =>
+              action.rolls?.some((r) => /^1?d20$/.test(r.formula)),
+            )
+          : (actions.find((action) =>
+              action.rolls?.some((r) => /^1?d20[+-]/.test(r.formula)),
+            ) ??
+            (!manualFire
+              ? actions.find((action) => action.rolls?.length)
+              : undefined));
+      const firing: KitTemplate["actions"][number] = {
+        ...(attack || { label: "Fire" }),
+        label: attack ? "Fire · " + attack.rolls![0].formula : "Fire",
+        note:
+          name === "Boilerdrak"
+            ? "On 1, resolve Explosion and mark the device destroyed. On 2–20, use Flames."
+            : manualFire
+              ? render(record.actionEntries).slice(0, 2000)
+              : undefined,
+        requires: [...usable, { field: "stage", min: total }],
+        changes: [{ field: "stage", set: 0 }],
+      };
+      if (name === "Boilerdrak") {
+        firing.label = "Fire · Roll misfire check";
+        firing.rolls = [{ label: "Misfire check", formula: "1d20" }];
+        if (usable.length)
+          actions.push({
+            label: "Confirm explosion destroys Boilerdrak",
+            requires: usable,
+            changes: [{ field: usable[0].field, set: 0 }],
+            note: "Record destruction only after resolving the misfire and Explosion effect.",
+          });
+      }
+      if (name === "Gnomeflinger") {
+        addField("Launch distance (ft)", 60, 60, 300, "launchRange");
+        addField(
+          "Collision distance (10-ft increments)",
+          6,
+          1,
+          30,
+          "collisionDice",
+        );
+        for (const action of actions)
+          if (action.rolls?.some((r) => r.formula === "1d6")) {
+            action.label = "Roll confirmed collision damage";
+            action.rolls = [
+              {
+                label: "Collision damage",
+                formula: "1d6",
+                diceCount: "collisionDice",
+              },
+            ];
+          }
+      }
+      if (attack) actions.splice(actions.indexOf(attack), 1);
+      let completed = 0;
+      const preparation: KitTemplate["actions"] = [];
+      for (const [label, steps] of phases) {
+        const action: KitTemplate["actions"][number] = {
+          label,
+          requires: [
+            ...usable,
+            { field: "stage", min: completed, max: completed + steps - 1 },
+          ],
+          changes: [{ field: "stage", add: 1 }],
+        };
+        if (name === "Gnomeflinger" && label === "Aim") {
+          for (const distance of [60, 150, 300])
+            preparation.push({
+              ...action,
+              label: `Aim · ${distance} ft`,
+              changes: [
+                ...action.changes!,
+                { field: "launchRange", set: distance },
+              ],
+            });
+        } else preparation.push(action);
+        completed += steps;
+      }
+      actions.unshift(...preparation, firing);
     }
   }
   return kitTemplate.parse({

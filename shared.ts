@@ -170,6 +170,7 @@ export type View = {
     last?: number;
     open?: boolean;
     recognized?: number;
+    readerVersion?: string;
   };
   publicVision?: {
     tokens: string[];

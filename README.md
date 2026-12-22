@@ -8,7 +8,13 @@ A personal virtual tabletop for one DM and invited players. The server persists 
 
 Waystone is for one DM who always hosts on their own computer. Keep DM controls local, store campaigns on that computer and support remote guests by invitation. The default Windows release uses a free Cloudflare Quick Tunnel. The developer server and VPS setup below are optional.
 
-### Windows x64
+### Waystone desktop app
+
+The Electron shell reuses the existing React dashboard and Node host. For development on Windows, install Node 24, run `npm run desktop:install`, then `npm run desktop`. The install command uses the shipped native prebuilds and downloads Electron without requiring Visual Studio C++ tools. Close any other Waystone host first; the desktop app uses port 3377 and the existing `%LOCALAPPDATA%\Waystone` data and backup folders.
+
+Run `npm run desktop:package` to create a standalone Windows installer. It bundles Node 24 and cloudflared, so players and DMs do not need to install either. Automatic desktop update downloads are enabled by default. Toggle **Waystone → Automatically download updates**, or use **Check for updates…** for a manual check. Desktop and extension updates are published in [corrida-repos/dndvtt Releases](https://github.com/corrida-repos/dndvtt/releases). If you installed v0.15.3 or earlier from the desktop fork, install the first desktop release from the main repository once to switch update channels. The installer is not code-signed. The app installs Waystone Beyond into `%LOCALAPPDATA%\Waystone\Beyond` and guides you through loading it in Chrome. Use **Waystone → Open dashboard in browser (Beyond extension)** to pair with the extension. The desktop window itself does not load browser extensions.
+
+### Portable Windows launcher
 
 Extract the entire release ZIP, then double-click **Start Waystone.cmd**. No separate Node, Cloudflare account or domain is needed. The launcher opens the browser using a private, one-use link. If you have multiple profiles, use **Start with chosen profile.cmd** instead. It prints a link for you to paste into the profile with Waystone Beyond and skips automatic browser launch. Press Enter in the launcher to sign in again. Anyone with access to that launcher can act as DM. Protect your Windows account.
 
@@ -18,9 +24,13 @@ The dashboard listens on 127.0.0.1 port 3377. A second loopback port receives tr
 
 Data and backups live under `%LOCALAPPDATA%\Waystone` across upgrades. Stop the launcher before copying data. Preserve existing files before restoring a snapshot. Replace the data directory with a copy of a dated backup folder and relaunch. Keep an off-device copy. Each daily backup contains copies of all referenced assets. See the upload limits below.
 
+### Waystone Beyond extension updates
+
+The extension remains free. The desktop installer includes a copy and places it in the extension folder, then checks GitHub Releases for newer versions. **Automatically check for Waystone Beyond updates** is enabled by default. Use **Check for Waystone Beyond updates…** to check immediately. When the app reports that an update is ready, open `chrome://extensions` and click **Reload** beside Waystone Beyond. Chrome does not allow desktop apps to reload unpacked extensions automatically. To publish a desktop or extension release, run the corresponding publish workflow from `main` or push a version-matched `vX.Y.Z` or `extension-vX.Y.Z` tag. The workflows test the build and attach the release assets. Extension releases leave the latest desktop release selected.
+
 ### D&D Beyond campaign setup (optional)
 
-1. On the hosting PC, sign in to D&D Beyond as the campaign DM in Chrome or Edge. Open chrome://extensions or edge://extensions, enable Developer mode, select Load unpacked and choose the extracted Waystone Beyond folder. Repeat on each computer that hosts games. When upgrading, load the folder from the new release.
+1. On the hosting PC, sign in to D&D Beyond as the campaign DM in Chrome or Edge. In Chrome, open `chrome://extensions`, enable Developer mode, select **Load unpacked**, and choose `%LOCALAPPDATA%\Waystone\Beyond`. The desktop app can open this folder from **Waystone → Set up Waystone Beyond in Chrome…**. Repeat on each computer that hosts games.
 2. Reload the local Waystone dashboard in that browser profile. Open a room, choose Party and paste the campaign page URL (for example https://www.dndbeyond.com/campaigns/123). Click Link campaign. Linking ends existing guest sessions.
 3. Keep the campaign and character tabs open. Reload any tabs that were open before installation. Wait for Roster connected and check the names, portraits and stats before sharing the Waystone invite. Use Reconnect campaign after restarting Waystone. Each browser profile syncs one room at a time.
 4. Players choose any free campaign character or paste its sheet URL and tap Join room. In Character, choose Place token and tap the map. On phones open Library first. Players need no extension or DM approval. Only invite trusted people. Anyone with the invitation can see the roster and claim an available character. Waystone does not verify ownership.
@@ -36,6 +46,8 @@ On Linux with Node 24, npm, curl, zip and unzip installed, run `npm ci`, then `b
 Use Node 24 and run `npm ci`. Start `npm run dev` and open http://127.0.0.1:3378 with the temporary password printed in the terminal. The development process keeps rooms in `data/dev/rooms`, rebuilds the client in `data/dev/client` and restarts the server after backend edits. Reload the page after frontend changes. It does not start a tunnel or load the host's .env. To exercise the installed extension manually, stop any other host and start with `DEV_PORT=3377 npm run dev` in Bash. Stop that instance before running campaign tests.
 
 For browser tests use system Chromium at /usr/bin/chromium, set CHROMIUM to the browser executable or run `npx playwright install chromium`. Run `npm run verify` for the build, unit and host tests, campaign integration and multiplayer checks. Browser tests use loopback ports 3377 and 3719 and unique data directories. The campaign test uses synthetic Beyond pages in Chromium and simulates Chrome extension messaging, storage and tabs. It checks two players joining by sheet link and portrait, duplicate and outsider rejection, token placement, HP updates and access removal. It does not require a Beyond account or verify live Beyond markup or extension installation.
+
+On Windows, `npm run desktop:test` exercises extension downloads and desktop host shutdown. After `npm run desktop:package`, run `npm run desktop:package:test` to launch the packaged app and verify its bundled host and extension installation.
 
 ## Run locally
 
@@ -155,13 +167,13 @@ Check the edition, druid level, circle, CR and movement limits before applying. 
 
 ### DM tools
 
-Open **Tools** and choose an activity. Add a prepared feature to start playing immediately, including on an empty scene. Cards save their counters, notes and last result with the scene, and can be copied or exported for other games. Expand **Setup and overrides** only when a value needs changing. **Token-specific controls** retain the private records for selected tokens.
+Open **Tools** and choose an activity. Add a prepared feature to start playing immediately, including on an empty scene. Cards save their counters, notes and last result with the scene. Use **Copy card** and **Paste prepared card** in another scene, or export and import the JSON file. Expand **Setup and overrides** only when a value needs changing. **Token-specific controls** retain the private records for selected tokens.
 
 - **Source library** can sync the 5etools JSON catalog to the host, or import a local JSON file or directory of permitted sources. Search names across the saved books and inspect the original records offline. Preparing a trap, object, siege weapon or vehicle opens its specialist activity. The cache and search endpoints are private to the DM.
 - **Trap**, **Siege** and **Object** offer prepared traps by party tier, siege loading and aiming, and structural HP counters. Their source catalogues preserve the original descriptions, dice, and tables.
 - **Vehicle**, **Naval** and **Aerial** include component HP, separate stations, crew, movement and private rolls from the source record. A prepared ship can track the number of actions its remaining crew can take.
-- **Chase**, **Mob** and **Mass combat** can use selected scene creatures to initialize speed and Constitution, group size and target AC, or the 2017 UA challenge-rating battle ratings. Review the proposed setup. Track Dashes, group roll successes, battle rounds and morale on the cards.
-- **Treasure** prepares individual treasure from each non-party creature's challenge rating once per scene. Generate a hoard for a chosen creature, review coin totals and party shares, copy the award, and mark it collected. The edition controls the loot tables. Loot stays private until awarded by the DM.
+- **Chase**, **Mob** and **Mass combat** can use selected scene creatures to initialize speed and Constitution, group size and target AC, or the 2017 UA challenge-rating battle ratings. Saved Dungeon Master's Guide tables offer urban and wilderness complications and instant group estimates, including Advantage and Disadvantage in 2024. Review the proposed setup. Track Dashes, group roll successes, battle rounds and morale on the cards.
+- **Treasure** prepares individual treasure from each non-party creature's challenge rating once per scene. Generate a hoard for a chosen creature, review coin totals and party shares, copy the award, and mark it collected. Saved item and variant catalogues resolve grouped magic items and eligible equipment into concrete rewards. The edition controls the loot tables. Loot stays private until awarded by the DM.
 - **Request a status review** sends a request to the DM and affected controller. Rolls and card actions do not alter token HP, conditions, resources or inventory.
 
 ## Playing and switching hosts
@@ -169,7 +181,7 @@ Open **Tools** and choose an activity. Add a prepared feature to start playing i
 - Open **Layers** to place another imported map on the scene. Set width in squares, rotation in degrees and opacity from 0 to 1. Private layers are omitted when composing guest tiles. Layers are clipped at the scene boundary.
 - The initiative ribbon tracks distance traveled during a turn. Dash changes the movement allowance and Rewind steps back one drop. These are guides. Use the room permissions to control player actions.
 - The Beyond panel shows when sections were captured. Refresh requests read the currently rendered sheet. Using a saved roster while disconnected can admit a previously registered character until membership is checked again.
-- Stop the host before exporting. **Export campaigns.cmd** copies all regular rooms and library files into a new Transferred folder, regenerates invitations and omits login sessions. Give this private folder only to a trusted DM. Place it beside **Start transferred.cmd** in a fresh extracted build. That launcher saves progress inside the transferred folder and keeps backups in Transferred-backups. Copy both folders when updating. The regular launcher still uses the original library. The two copies do not synchronize.
+- Stop the host before exporting. **Export campaigns.cmd** copies all regular rooms, artwork and saved rules-library JSON into a new Transferred folder, regenerates invitations and omits login sessions. Give this private folder only to a trusted DM. Place it beside **Start transferred.cmd** in a fresh extracted build. That launcher saves progress inside the transferred folder and keeps backups in Transferred-backups. Copy both folders when updating. The regular launcher still uses the original library. The two copies do not synchronize.
 - **Check storage.cmd** checks the regular library and offers to move unreferenced artwork to an archive under the Waystone application data folder. The archive still uses disk space.
 
 - **Scenes** shows a thumbnail of each map composition. **Export private scene** downloads a tar archive containing one room, its scene, and referenced images. It includes DM secrets. Extract only a trusted archive into a fresh Windows release folder and launch **Start transferred.cmd**. The copy has a new invite and DM-owned tokens. It excludes the campaign link, character roster, sessions and roll history.
@@ -178,7 +190,7 @@ Open **Tools** and choose an activity. Add a prepared feature to start playing i
 
 ### Updating only Waystone Beyond
 
-Extract **Waystone-Beyond.zip** and copy the contents of its **Waystone Beyond** folder into the folder you originally loaded in Chrome. In `chrome://extensions`, click Reload on Waystone Beyond. Refresh the Waystone dashboard and the open Beyond campaign and character tabs in the same profile. Reconnect in **Party** if prompted. Waystone Beyond 1.2.2 and the current host preserve named rolls and distinguish multiple identical results in the same second.
+For the desktop app, it downloads and replaces the extension files for you. In `chrome://extensions`, click **Reload** on Waystone Beyond, then refresh the Waystone dashboard and open Beyond campaign and character tabs in that profile. Reconnect in **Party** if prompted. For portable installs, extract **Waystone-Beyond.zip** and replace the files in the folder originally loaded in Chrome. Game Log reports the active campaign reader version. Waystone Beyond 1.2.4 retries failed character tab openings and uses a foreground tab when background opening fails or a sheet remains unread. Use **Open sheet** on a waiting character card if a browser still leaves it unopened.
 
 Keep one tab open for the campaign. When you reconnect, Waystone Beyond reuses the campaign tab if its reader responds, preserving the expanded Game Log. It asks existing character tabs to send a fresh snapshot. If an open tab has no active reader, the extension opens a new sheet in the background without reloading the old tab. If stats are still blank, bring the sheet forward and refresh it once.
 

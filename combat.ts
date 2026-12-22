@@ -6,6 +6,7 @@ import {
   kitRollFormula,
   kitRollCount,
   kitRollSuccess,
+  kitRollTable,
   type Kit,
 } from "./dm-kits.ts";
 import {
@@ -1182,11 +1183,18 @@ export function combat(
             for (const die of dice) roll(die.formula, "normal", false, () => 1);
             let successes = 0,
               compared = 0;
+            const tableResults: string[] = [];
             const results = dice.map((die) => {
+              const mode =
+                kit.spec.category === "Mob" && kit.values.mobMode === 1
+                  ? "advantage"
+                  : kit.spec.category === "Mob" && kit.values.mobMode === -1
+                    ? "disadvantage"
+                    : "normal";
               write(
                 (kit.spec.title + " · " + die.label).slice(0, 100),
                 die.formula,
-                "normal",
+                mode,
                 "dm",
               );
               const { total, formula, detail } = b.log[0];
@@ -1195,17 +1203,26 @@ export function combat(
                 compared++;
                 if (success) successes++;
               }
+              const outcome = kitRollTable(kit, die.die, total);
+              if (outcome) tableResults.push(outcome);
               return { label: die.label, total, formula, detail };
             });
             kit.values = values;
-            if (results.length)
+            if (results.length || action.note)
               kit.last = {
                 action: action.label,
                 rolls: results,
                 opposed: action.opposed,
-                summary: compared
-                  ? successes + " of " + compared + " successful"
-                  : undefined,
+                summary:
+                  [
+                    compared
+                      ? successes + " of " + compared + " successful"
+                      : "",
+                    ...tableResults,
+                    action.note,
+                  ]
+                    .filter(Boolean)
+                    .join("\n") || undefined,
               };
             break;
           }
