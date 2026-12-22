@@ -29,7 +29,8 @@ try {
   Copy-Item (Join-Path $root "package.json") -Destination $runtime
   Copy-Item (Join-Path $root "package-lock.json") -Destination $runtime
   Copy-Item (Join-Path $root "dist") -Destination $runtime -Recurse
-  Copy-Item (Join-Path $root "Waystone Beyond") -Destination $runtime -Recurse
+  New-Item -ItemType Directory -Force -Path (Join-Path $runtime "Waystone Beyond") | Out-Null
+  Copy-Item (Join-Path $root "Waystone Beyond\reader.js") -Destination (Join-Path $runtime "Waystone Beyond\reader.js")
 
   Invoke-WebRequest "https://nodejs.org/dist/v24.24.0/node-v24.24.0-win-x64.zip" -OutFile $nodeArchive
   if ((Get-Sha256 $nodeArchive) -ne "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc") {
@@ -49,6 +50,7 @@ try {
   Invoke-WebRequest "https://raw.githubusercontent.com/cloudflare/cloudflared/2026.12.1/LICENSE" -OutFile (Join-Path $runtime "cloudflared-LICENSE.txt")
 
   Copy-Item (Join-Path $root "desktop\main.cjs") -Destination $app
+  Copy-Item (Join-Path $root "desktop\beyond-preload.cjs") -Destination $app
   Copy-Item (Join-Path $root "desktop\extension-manager.cjs") -Destination $app
   Copy-Item (Join-Path $root "desktop\splash.html") -Destination $app
   $rootPackage = Get-Content (Join-Path $root "package.json") | ConvertFrom-Json

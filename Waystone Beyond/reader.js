@@ -1,5 +1,12 @@
 // Only rendered character data is used. Never read account tokens or cookies.
 (() => {
+  const native = globalThis.waystoneNative;
+  const readerVersion = "1.2.5";
+  async function sendReaderMessage(message) {
+    if (native) return native.send(message);
+    if (!chrome.runtime?.id) return;
+    return chrome.runtime.sendMessage(message);
+  }
   const get = (el, sel) => el?.querySelector(sel);
   const txt = (el) => (el?.innerText || el?.textContent || "").trim();
   const number = (value) => {
@@ -385,7 +392,7 @@
   async function logSync() {
     if (
       checking ||
-      !chrome.runtime?.id ||
+      (!native && !chrome.runtime?.id) ||
       !/^\/campaigns\/\d+\/?$/.test(location.pathname)
     )
       return;
@@ -395,12 +402,14 @@
       const data = epoch ? readLog() : {};
       const json = JSON.stringify(data);
       if (epoch && previous === json && Date.now() - heartbeat < 20000) return;
-      const response = await chrome.runtime.sendMessage({
+      const response = await sendReaderMessage({
         type: "gameLog",
         log: {
           epoch,
           ...data,
-          readerVersion: chrome.runtime.getManifest?.().version,
+          readerVersion: native
+            ? readerVersion
+            : chrome.runtime.getManifest?.().version,
         },
       });
       const next = response?.enabled || 0;
@@ -422,7 +431,7 @@
     rereadCampaign = false,
     rereadSheet = false;
   async function sync() {
-    if (busy || !chrome.runtime?.id) return;
+    if (busy || (!native && !chrome.runtime?.id)) return;
     const id = location.pathname.match(
       /^\/(?:profile\/[^/]+\/)?characters\/(\d+)\/?$/,
     )?.[1];
@@ -435,13 +444,15 @@
       const json = JSON.stringify(data);
       if (last === json && Date.now() - sent < 60000) {
         if (!id || Date.now() - sent < 4500) return;
-        const status = await chrome.runtime.sendMessage({ type: "poll", id });
+        const status = await sendReaderMessage({ type: "poll", id });
         if (!status?.refresh) return;
       }
-      const reply = await chrome.runtime.sendMessage(data);
+      const reply = await sendReaderMessage(data);
       if (reply?.ok) {
         last = json;
         sent = Date.now();
+        if (native && data.type === "roster")
+          await native.openSheets(reply.waiting || []);
       }
     } catch {
     } finally {
@@ -476,23 +487,24 @@
     sent = 0;
     void sync();
   }
-  chrome.runtime.onMessage?.addListener((msg, _sender, reply) => {
-    if (
-      msg.type === "readCampaign" &&
-      location.pathname.replace(/\/$/, "") === "/campaigns/" + msg.id
-    ) {
+  if (!native)
+    chrome.runtime.onMessage?.addListener((msg, _sender, reply) => {
+      if (
+        msg.type === "readCampaign" &&
+        location.pathname.replace(/\/$/, "") === "/campaigns/" + msg.id
+      ) {
+        reply({ ready: true });
+        refreshCampaign();
+        return;
+      }
+      if (
+        msg.type !== "readSheet" ||
+        !location.pathname.replace(/\/$/, "").endsWith("/characters/" + msg.id)
+      )
+        return;
       reply({ ready: true });
-      refreshCampaign();
-      return;
-    }
-    if (
-      msg.type !== "readSheet" ||
-      !location.pathname.replace(/\/$/, "").endsWith("/characters/" + msg.id)
-    )
-      return;
-    reply({ ready: true });
-    refreshSheet();
-  });
+      refreshSheet();
+    });
   let timer, logTimer;
   new MutationObserver(() => {
     clearTimeout(logTimer);

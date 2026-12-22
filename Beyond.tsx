@@ -16,6 +16,17 @@ import {
   type Character,
 } from "./shared";
 
+declare global {
+  interface Window {
+    waystoneNative?: {
+      connect: (payload: {
+        campaign: string;
+        code: string;
+      }) => Promise<{ ok: boolean }>;
+    };
+  }
+}
+
 export type Roster = {
   campaign: boolean;
   ready: boolean;
@@ -232,9 +243,12 @@ export function BeyondPanel({
         /^(?:https:\/\/(?:www\.)?dndbeyond\.com\/campaigns\/)?([1-9]\d{0,14})\/?(?:[?#].*)?$/i,
       )?.[1];
     if (!id) return show("Use the campaign page URL, not a join link.");
-    if (!document.documentElement.dataset.waystoneBeyond)
+    if (
+      !window.waystoneNative &&
+      !document.documentElement.dataset.waystoneBeyond
+    )
       return show(
-        "Load the Waystone Beyond extension on the host PC, then reload this tab.",
+        "Desktop app: use the native D&D Beyond connection. Browser: load the Waystone Beyond extension, then reload.",
       );
     if (
       !v.campaign &&
@@ -250,11 +264,21 @@ export function BeyondPanel({
         action: "pair",
         campaign: id,
       });
-      window.postMessage(
-        { type: "waystone-connect", campaign: id, code },
-        location.origin,
-      );
-      show("Opening the campaign…");
+      if (window.waystoneNative) {
+        const result = await window.waystoneNative.connect({
+          campaign: id,
+          code,
+        });
+        show(
+          result.ok ? "Opening the campaign…" : "Could not open D&D Beyond.",
+        );
+      } else {
+        window.postMessage(
+          { type: "waystone-connect", campaign: id, code },
+          location.origin,
+        );
+        show("Opening the campaign…");
+      }
     } catch (e: any) {
       show(e.message);
     } finally {
@@ -267,8 +291,10 @@ export function BeyondPanel({
       {v.dm && (
         <>
           <p>
-            Sign in as the DM in Chrome or Edge. Linking opens the campaign and
-            its character sheets in tabs. Keep them open for updates.
+            On the desktop app, sign in to D&D Beyond in the native window.
+            Waystone opens the campaign and character sheets automatically and
+            keeps their snapshots current. Browser hosting still uses the
+            Waystone Beyond extension.
           </p>
           <input
             aria-label="Campaign URL"
@@ -284,8 +310,8 @@ export function BeyondPanel({
           {waitingSheets > 0 && (
             <p role="status">
               Waiting for {waitingSheets}{" "}
-              {waitingSheets === 1 ? "sheet" : "sheets"}. If your browser leaves
-              a sheet unopened, use Open sheet on its character card below.
+              {waitingSheets === 1 ? "sheet" : "sheets"}. Desktop Waystone opens
+              character sheets automatically; browser hosting uses tabs.
             </p>
           )}
           {!!v.characters?.length && (

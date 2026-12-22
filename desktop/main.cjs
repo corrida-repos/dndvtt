@@ -1,4 +1,12 @@
-const { app, BrowserWindow, Menu, dialog, shell } = require("electron");
+const {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  ipcMain,
+  session,
+  shell,
+} = require("electron");
 const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const path = require("node:path");
@@ -34,6 +42,8 @@ let manualUpdateCheck = false;
 let checkingExtensionUpdates = false;
 let extensionDirectory;
 let extensionManager;
+let nativeBeyondSession;
+const nativeBeyondWindows = new Map();
 
 function waitForLoginLink(timeoutMs = 30000) {
   if (queuedLinks.length) return Promise.resolve(queuedLinks.shift());
@@ -84,6 +94,79 @@ function showExternal(url) {
   void shell.openExternal(url).catch((error) => {
     dialog.showErrorBox("Could not open browser", error.message);
   });
+}
+
+function openNativeBeyondUrl(url, title) {
+  if (!nativeBeyondSession) return;
+  const nativeWindow = new BrowserWindow({
+    width: 1180,
+    height: 760,
+    minWidth: 720,
+    minHeight: 520,
+    title: title || "D&D Beyond",
+    webPreferences: {
+      partition: "persist:waystone-beyond",
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      preload: path.join(__dirname, "beyond-preload.cjs"),
+    },
+  });
+  nativeWindow.webContents.setWindowOpenHandler(({ url: nextUrl }) => {
+    if (/^https:\/\/(?:www\.)?dndbeyond\.com\//i.test(nextUrl)) {
+      openNativeBeyondUrl(nextUrl);
+      return { action: "deny" };
+    }
+    showExternal(nextUrl);
+    return { action: "deny" };
+  });
+  nativeWindow.webContents.on("did-finish-load", () => {
+    const current = nativeWindow.webContents.getURL();
+    if (!/^https:\/\/(?:www\.)?dndbeyond\.com\//i.test(current)) return;
+    void nativeWindow.webContents
+      .executeJavaScript(
+        fs.readFileSync(
+          app.isPackaged
+            ? path.join(
+                process.resourcesPath,
+                "waystone",
+                "Waystone Beyond",
+                "reader.js",
+              )
+            : path.join(app.getAppPath(), "Waystone Beyond", "reader.js"),
+          "utf8",
+        ),
+        true,
+      )
+      .catch((error) =>
+        console.error("Could not start native Beyond reader:", error),
+      );
+  });
+  nativeWindow.on("closed", () => {
+    for (const [key, value] of nativeBeyondWindows)
+      if (value === nativeWindow) nativeBeyondWindows.delete(key);
+  });
+  void nativeWindow.loadURL(url);
+  return nativeWindow;
+}
+
+async function nativeBeyondSend(payload) {
+  if (!nativeBeyondSession) throw new Error("D&D Beyond is not connected.");
+  const response = await fetch(new URL("/api/bridge", dashboardBaseUrl).href, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      code: nativeBeyondSession.code,
+      campaign: nativeBeyondSession.campaign,
+      ...payload,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) {
+    const message = await response.text().catch(() => "");
+    throw new Error(message || "Waystone declined the D&D Beyond update.");
+  }
+  return response.json();
 }
 
 function preferencesPath() {
@@ -407,16 +490,24 @@ function buildMenu() {
         label: "Waystone",
         submenu: [
           {
-            label: "Open dashboard in browser (Beyond extension)",
+            label: "Open dashboard in browser",
             click: openDashboardInBrowser,
           },
           {
-            label: "Set up Waystone Beyond in Chrome…",
-            click: showExtensionSetup,
+            label: "Connect D&D Beyond in app…",
+            click: () => {
+              if (!window) return;
+              void window.loadURL(localDashboardUrl());
+            },
           },
           {
-            label: "Open Chrome extensions page",
-            click: openChromeExtensionsPage,
+            label: "Close D&D Beyond windows",
+            click: () => {
+              for (const nativeWindow of nativeBeyondWindows.values())
+                if (!nativeWindow.isDestroyed()) nativeWindow.close();
+              nativeBeyondWindows.clear();
+              nativeBeyondSession = undefined;
+            },
           },
           {
             label: "Automatically download updates",
@@ -440,33 +531,6 @@ function buildMenu() {
               autoUpdater.autoDownload = preferences.autoUpdatesEnabled;
               if (preferences.autoUpdatesEnabled) checkForUpdates();
             },
-          },
-          {
-            label: "Automatically check for Waystone Beyond updates",
-            type: "checkbox",
-            checked: preferences.extensionUpdatesEnabled,
-            click: (item) => {
-              const previous = preferences;
-              preferences = {
-                ...preferences,
-                extensionUpdatesEnabled: item.checked,
-              };
-              try {
-                savePreferences();
-              } catch (error) {
-                preferences = previous;
-                item.checked = previous.extensionUpdatesEnabled;
-                dialog.showErrorBox("Could not save settings", error.message);
-                return;
-              }
-              if (preferences.extensionUpdatesEnabled) {
-                void checkForExtensionUpdates();
-              }
-            },
-          },
-          {
-            label: "Check for Waystone Beyond updates…",
-            click: () => void checkForExtensionUpdates(true),
           },
           {
             label: "Check for updates…",
@@ -505,6 +569,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      preload: path.join(__dirname, "beyond-preload.cjs"),
     },
   });
   window.webContents.setWindowOpenHandler(({ url }) => {
@@ -528,6 +593,59 @@ function createWindow() {
 function rejectPendingLink(error) {
   if (pendingLink) pendingLink.reject(error);
 }
+
+ipcMain.handle("waystone-beyond-connect", async (_event, payload) => {
+  const campaign = String(payload?.campaign || "").match(
+    /^[1-9]\d{0,14}$/,
+  )?.[0];
+  const code = String(payload?.code || "").match(/^.{1,64}$/)?.[0];
+  if (!campaign || !code) throw new Error("Invalid D&D Beyond connection.");
+  nativeBeyondSession = { campaign, code };
+  const existing = nativeBeyondWindows.get("campaign");
+  if (existing && !existing.isDestroyed()) {
+    existing.focus();
+    await existing.loadURL("https://www.dndbeyond.com/campaigns/" + campaign);
+  } else {
+    nativeBeyondWindows.set(
+      "campaign",
+      openNativeBeyondUrl(
+        "https://www.dndbeyond.com/campaigns/" + campaign,
+        "Waystone · D&D Beyond Campaign",
+      ),
+    );
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("waystone-beyond-send", async (_event, payload) => {
+  return nativeBeyondSend(payload);
+});
+
+ipcMain.handle("waystone-beyond-open-sheets", async (_event, ids) => {
+  if (!Array.isArray(ids)) return { ok: false };
+  for (const value of ids.slice(0, 100)) {
+    const id = String(value).match(/^([1-9]\d{0,14})$/)?.[1];
+    if (!id) continue;
+    const existing = nativeBeyondWindows.get("sheet:" + id);
+    if (existing && !existing.isDestroyed()) continue;
+    nativeBeyondWindows.set(
+      "sheet:" + id,
+      openNativeBeyondUrl(
+        "https://www.dndbeyond.com/characters/" + id,
+        "Waystone · D&D Beyond Character " + id,
+      ),
+    );
+  }
+  return { ok: true };
+});
+
+ipcMain.handle("waystone-beyond-close", async () => {
+  for (const nativeWindow of nativeBeyondWindows.values())
+    if (!nativeWindow.isDestroyed()) nativeWindow.close();
+  nativeBeyondWindows.clear();
+  nativeBeyondSession = undefined;
+  return { ok: true };
+});
 
 function startHost() {
   const projectRoot = app.isPackaged
@@ -553,14 +671,6 @@ function startHost() {
       process.env.WAYSTONE_EXTENSION_RELEASES_URL ||
       "https://api.github.com/repos/corrida-repos/dndvtt/releases?per_page=100",
   });
-  let newExtensionInstalled;
-  try {
-    newExtensionInstalled = extensionManager.ensureInstalled();
-  } catch (error) {
-    dialog.showErrorBox("Could not install Waystone Beyond", error.message);
-    app.quit();
-    return;
-  }
   host = spawn(
     app.isPackaged
       ? path.join(projectRoot, "node.exe")
@@ -618,17 +728,6 @@ function startHost() {
     .then(async (url) => {
       dashboardReady = true;
       if (window) await window.loadURL(url);
-      if (
-        newExtensionInstalled &&
-        process.env.WAYSTONE_SKIP_EXTENSION_SETUP_NOTICE !== "1"
-      ) {
-        extensionInstructions(false);
-      }
-      setTimeout(() => void checkForExtensionUpdates(), 5000).unref();
-      setInterval(
-        () => void checkForExtensionUpdates(),
-        12 * 60 * 60 * 1000,
-      ).unref();
     })
     .catch((error) => {
       if (!quitting) {
