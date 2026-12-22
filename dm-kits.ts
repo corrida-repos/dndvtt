@@ -44,6 +44,9 @@ const die = z.object({
   label: z.string().min(1).max(64),
   formula: z.string().min(1).max(100),
   diceCount: key.optional(),
+  extraDice: z
+    .object({ field: key, sides: z.number().int().min(2).max(1000) })
+    .optional(),
   modifier: key.optional(),
   repeat: key.optional(),
   threshold: key.optional(),
@@ -121,6 +124,18 @@ export const kitTemplate = z
                   spec.fields.some(
                     (f) => f.key === r.diceCount && (f.min < 0 || f.max > 150),
                   ))) ||
+              (r.extraDice !== undefined &&
+                (!keys.has(r.extraDice.field) ||
+                  r.diceCount === undefined ||
+                  spec.fields.some(
+                    (f) => f.key === r.extraDice!.field && f.min < 0,
+                  ) ||
+                  spec.fields
+                    .filter(
+                      (f) =>
+                        f.key === r.diceCount || f.key === r.extraDice!.field,
+                    )
+                    .reduce((sum, f) => sum + f.max, 0) > 150)) ||
               (r.table !== undefined && r.table >= spec.tables.length),
           ),
       )
@@ -234,7 +249,12 @@ export function kitRollFormula(
       : count === 0
         ? "0"
         : die.formula.replace(/^\d*/, String(count));
-  return formula + (bonus ? (bonus > 0 ? "+" : "") + bonus : "");
+  const extra = die.extraDice ? kit.values[die.extraDice.field] : 0;
+  return (
+    formula +
+    (extra ? `+${extra}d${die.extraDice!.sides}` : "") +
+    (bonus ? (bonus > 0 ? "+" : "") + bonus : "")
+  );
 }
 export function kitRollCount(
   kit: Kit,

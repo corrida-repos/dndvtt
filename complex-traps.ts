@@ -246,6 +246,241 @@ function tempest(trap: SourceTrap, table: number) {
   return { fields, actions };
 }
 
+function blades(trap: SourceTrap) {
+  const { fields, actions } = common(trap);
+  const bladeActive = [...active, { field: "bladeBase", min: -7 }];
+  const runeActive = [...active, { field: "runeChecks", max: 2 }];
+  fields.push(
+    field("bladeBase", "Blade mechanism attack bonus", 5, -9, 5, true),
+    field("bladeAttack", "Current blade attack bonus", 5, -9, 105),
+    field("missBonus", "Temporary attack bonus", 0, 0, 100, true),
+    field("missDice", "Additional d6 from misses", 0, 0, 50),
+    field("bladeDice", "Blade damage (d10)", 2, 2, 5),
+    field("constantDice", "End-of-turn blade damage (d10)", 1, 1, 4),
+    field("pillarDice", "Pillar damage (d10)", 2, 2, 5),
+    field("runeDC", "Fear save DC", 15, 15, 18),
+    field("runeChecks", "Rune countermeasure successes", 0, 0, 3),
+  );
+  for (const phase of ["Initiative 20", "End of turn"]) {
+    const constant = phase === "End of turn";
+    const text = sourceNote(
+      constant ? trap.constant : trap.active,
+      "Whirling Blades",
+    );
+    actions.push(
+      {
+        label: `${phase} · Blade attack`,
+        note: text,
+        requires: bladeActive,
+        rolls: [
+          { label: "Blade attack", formula: "1d20", modifier: "bladeAttack" },
+        ],
+      },
+      {
+        label: `${phase} · Confirm blade hit and roll damage`,
+        note: "Resolve the damage with the table. The temporary acceleration resets after this confirmed hit.",
+        requires: bladeActive,
+        rolls: [
+          {
+            ...dynamicDamage(
+              "Blade damage",
+              constant ? "constantDice" : "bladeDice",
+              constant ? "1d10" : "2d10",
+            ),
+            extraDice: { field: "missDice", sides: 6 },
+          },
+        ],
+        changes: [
+          { field: "bladeAttack", from: "missBonus", factor: -1 },
+          { field: "missBonus", set: 0 },
+          { field: "missDice", set: 0 },
+        ],
+      },
+    );
+  }
+  actions.push(
+    {
+      label: "Confirm blade miss · Accelerate",
+      note: sourceNote(trap.dynamic, "Blades Accelerate"),
+      requires: bladeActive,
+      changes: [
+        { field: "bladeAttack", add: 2 },
+        { field: "missBonus", add: 2 },
+        { field: "missDice", add: 1 },
+      ],
+    },
+    {
+      label: "Confirm blade sabotage or destruction",
+      note: sourceNote(trap.countermeasures, "Whirling Blades"),
+      requires: bladeActive,
+      changes: [
+        { field: "bladeBase", add: -2 },
+        { field: "bladeAttack", add: -2 },
+      ],
+    },
+    {
+      label: "Initiative 10 · Crushing pillar damage",
+      note: sourceNote(trap.active, "Crushing Pillars"),
+      requires: active,
+      rolls: [dynamicDamage("Crushing pillar damage", "pillarDice", "2d10")],
+    },
+    {
+      label: "Initiative 10 / end of turn · Fear rune",
+      requires: runeActive,
+      note:
+        "Call for a Wisdom saving throw using the current Fear save DC. " +
+        sourceNote(trap.active, "Rune of Fear"),
+    },
+    {
+      label: "Confirm rune countermeasure success",
+      note: sourceNote(trap.countermeasures, "Rune of Fear"),
+      requires: runeActive,
+      changes: [
+        { field: "runeChecks", add: 1 },
+        { field: "runeDC", add: 1 },
+        { field: "bladeDice", add: 1 },
+        { field: "constantDice", add: 1 },
+        { field: "pillarDice", add: 1 },
+      ],
+    },
+    nextRound(),
+  );
+  return { fields, actions };
+}
+
+function emitter(trap: SourceTrap) {
+  const { fields, actions } = common(trap);
+  const beam = [
+    ...active,
+    { field: "beamLocked", max: 0 },
+    { field: "cables", max: 9 },
+  ];
+  const coils = [...active, { field: "coilChecks", max: 2 }];
+  fields.push(
+    field("cables", "Power cables severed", 0, 0, 10),
+    field("cablePair", "Cable pair progress", 0, 0, 1, true),
+    field("beamBonus", "Phase beam attack bonus", 5, 0, 5),
+    field("beamLocked", "Beam swivel locked", 0, 0, 1, true),
+    field("coilChecks", "Coil disabling successes", 0, 0, 3),
+    field("breakerTools", "Breaker tools successes", 0, 0, 2),
+    field("breakerArcana", "Breaker Arcana successes", 0, 0, 2),
+  );
+  actions.push(
+    {
+      label: "Initiative 20 · Phase beam",
+      requires: beam,
+      rolls: [{ label: "Phase beam", formula: "1d20", modifier: "beamBonus" }],
+      note: sourceNote(trap.active, "Phase Beam"),
+    },
+    {
+      label: "Initiative 10 · Phase beam from round 4",
+      requires: [...beam, { field: "round", min: 4 }],
+      rolls: [{ label: "Phase beam", formula: "1d20", modifier: "beamBonus" }],
+      note: sourceNote(trap.active, "Phase Beam"),
+    },
+    {
+      label: "Initiative 10 · Coil discharge",
+      requires: coils,
+      rolls: [{ label: "Coil discharge", formula: "3d6" }],
+      note: sourceNote(trap.active, "Coil Discharge"),
+    },
+    {
+      label: "End of turn · Coil discharge",
+      requires: coils,
+      rolls: [{ label: "Coil discharge", formula: "2d6" }],
+      note: sourceNote(trap.constant, "Coil Discharge"),
+    },
+    {
+      label: "Touch emitter · Heat damage",
+      requires: [...active, { field: "cables", max: 9 }],
+      rolls: [{ label: "Emitter heat", formula: "1d6" }],
+      note: sourceNote(trap.constant, "Emitter Heat"),
+    },
+    {
+      label: "Round 6 · Heat save DC 10",
+      requires: [...active, { field: "round", min: 6, max: 6 }],
+      note: sourceNote(trap.dynamic, "Room Heats Up"),
+    },
+    {
+      label: "Round 9 · Heat save DC 13",
+      requires: [...active, { field: "round", min: 9, max: 9 }],
+      note: sourceNote(trap.dynamic, "Room Heats Up"),
+    },
+    {
+      label: "Round 10 · Explosion",
+      requires: [...coils, { field: "round", min: 10 }],
+      rolls: [{ label: "Explosion", formula: "10d6" }],
+      changes: [{ field: "trapState", set: 2 }],
+      note: sourceNote(trap.dynamic, "Explosion"),
+    },
+    {
+      label: "Confirm swivel locked",
+      requires: beam,
+      changes: [{ field: "beamLocked", set: 1 }],
+      note: sourceNote(trap.countermeasures, "Phase Beam"),
+    },
+    {
+      label: "Sever cable · First of pair",
+      requires: [
+        ...active,
+        { field: "cables", max: 9 },
+        { field: "cablePair", max: 0 },
+      ],
+      changes: [
+        { field: "cables", add: 1 },
+        { field: "cablePair", set: 1 },
+      ],
+      note: "Record a destroyed cable after adjudicating its AC 5 and 3 HP.",
+    },
+    {
+      label: "Sever cable · Complete pair",
+      requires: [
+        ...active,
+        { field: "cables", max: 9 },
+        { field: "cablePair", min: 1 },
+      ],
+      changes: [
+        { field: "cables", add: 1 },
+        { field: "cablePair", set: 0 },
+        { field: "beamBonus", add: -1 },
+      ],
+      note: "Every second cable reduces the beam attack bonus by 1. Ten severed cables disable the beam and emitter heat.",
+    },
+    {
+      label: "Confirm coil Arcana success",
+      requires: coils,
+      changes: [{ field: "coilChecks", add: 1 }],
+      note: sourceNote(trap.countermeasures, "Coil Discharge"),
+    },
+    {
+      label: "Confirm coils dispelled",
+      requires: coils,
+      changes: [{ field: "coilChecks", set: 3 }],
+      note: sourceNote(trap.countermeasures, "Coil Discharge"),
+    },
+    {
+      label: "Confirm breaker tools success",
+      requires: [...active, { field: "breakerTools", max: 1 }],
+      changes: [{ field: "breakerTools", add: 1 }],
+      note: "Two successful DC 20 thieves' tools checks open the casing.",
+    },
+    {
+      label: "Confirm breaker Arcana success",
+      requires: [...active, { field: "breakerArcana", max: 1 }],
+      changes: [{ field: "breakerArcana", add: 1 }],
+      note: "Two successful DC 16 Arcana checks open the casing.",
+    },
+    {
+      label: "Confirm accessible breaker switched off",
+      requires: active,
+      changes: [{ field: "trapState", set: 2 }],
+      note: "Confirm that the casing is open after the checks or 20 damage from a magic weapon. Switching off the breaker disables the entire trap.",
+    },
+    nextRound(),
+  );
+  return { fields, actions };
+}
+
 function generic(trap: SourceTrap) {
   const { fields, actions } = common(trap);
   for (const effect of [...trap.active, ...trap.constant]) {
@@ -304,11 +539,16 @@ export function complexTrapCard(trap: SourceTrap): KitTemplate {
   const prepared =
     trap.sourceId === "XGE" && trap.name === "Sphere of Crushing Doom"
       ? sphere(trap)
-      : trap.sourceId === "XGE" &&
-          trap.name === "Poisoned Tempest" &&
-          table >= 0
-        ? tempest(trap, table)
-        : generic(trap);
+      : trap.sourceId === "AZfyT" &&
+          trap.name === "Malfunctioning Phase Transference Emitter"
+        ? emitter(trap)
+        : trap.sourceId === "XGE" && trap.name === "Path of Blades"
+          ? blades(trap)
+          : trap.sourceId === "XGE" &&
+              trap.name === "Poisoned Tempest" &&
+              table >= 0
+            ? tempest(trap, table)
+            : generic(trap);
   return {
     title: trap.name + " · " + trap.sourceId,
     category: "Trap",

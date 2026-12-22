@@ -207,6 +207,11 @@ function Card({
           {kit.values.blocked === 4 && " · All four statues blocked"}
           {(kit.values.north === 3 || kit.values.south === 3) &&
             " · Portal neutralized"}
+          {kit.values.bladeBase <= -8 && " · Blades disabled"}
+          {kit.values.runeChecks === 3 && " · Fear rune disabled"}
+          {(kit.values.beamLocked === 1 || kit.values.cables === 10) &&
+            " · Phase beam disabled"}
+          {kit.values.coilChecks === 3 && " · Coils and explosion disabled"}
         </p>
       )}
       {kit.spec.crewActions && (

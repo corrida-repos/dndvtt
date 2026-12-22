@@ -1465,6 +1465,62 @@ test("complex trap actions advance published damage, resolve tables and stop at 
   assert.equal(tracker(s, [], [], pc).kits, undefined);
 });
 
+test("blade acceleration and emitter countermeasures keep independent private state", () => {
+  const refs = references({
+    trap: [
+      { name: "Path of Blades", source: "XGE", trapHazType: "CMPX" },
+      {
+        name: "Malfunctioning Phase Transference Emitter",
+        source: "AZfyT",
+        trapHazType: "CMPX",
+      },
+    ],
+  });
+  const s = scene(),
+    before = structuredClone(s.tokens);
+  const run = (op: string, extra: object = {}) =>
+    combat(s, [], dm, { op, ...extra });
+  for (const name of [
+    "Path of Blades",
+    "Malfunctioning Phase Transference Emitter",
+  ])
+    run("kitAdd", { spec: referenceKit(refs.find((r) => r.name === name)!) });
+  const [blades, emitter] = s.battle!.kits!;
+  const act = (kit: typeof blades, label: string) =>
+    run("kitAction", {
+      kit: kit.id,
+      action: kit.spec.actions.findIndex((a) => a.label === label),
+    });
+  act(blades, "Trigger trap");
+  act(blades, "Confirm blade miss · Accelerate");
+  act(blades, "Confirm rune countermeasure success");
+  act(blades, "Initiative 20 · Blade attack");
+  assert.equal(blades.last!.rolls[0].formula, "1d20+7");
+  act(blades, "Initiative 20 · Confirm blade hit and roll damage");
+  assert.equal(blades.last!.rolls[0].formula, "3d10+1d6");
+  assert.equal(blades.values.bladeAttack, 5);
+  assert.equal(blades.values.missDice, 0);
+  for (let i = 0; i < 7; i++)
+    act(blades, "Confirm blade sabotage or destruction");
+  assert.throws(() => act(blades, "Initiative 20 · Blade attack"));
+  act(blades, "Confirm rune countermeasure success");
+  act(blades, "Confirm rune countermeasure success");
+  assert.throws(() => act(blades, "Initiative 10 / end of turn · Fear rune"));
+  act(emitter, "Trigger trap");
+  assert.throws(() => act(emitter, "Initiative 10 · Phase beam from round 4"));
+  for (let i = 0; i < 3; i++) act(emitter, "Next trap round");
+  act(emitter, "Sever cable · First of pair");
+  act(emitter, "Sever cable · Complete pair");
+  act(emitter, "Initiative 10 · Phase beam from round 4");
+  assert.equal(emitter.last!.rolls[0].formula, "1d20+4");
+  act(emitter, "Confirm coils dispelled");
+  assert.throws(() => act(emitter, "Initiative 10 · Coil discharge"));
+  act(emitter, "Confirm accessible breaker switched off");
+  assert.equal(emitter.values.trapState, 2);
+  assert.deepEqual(s.tokens, before);
+  assert.equal(tracker(s, [], [], pc).kits, undefined);
+});
+
 test("a referenced vessel becomes a card with independent hull, weapon and station counters", () => {
   const [reference] = references({
     vehicle: [
