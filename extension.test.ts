@@ -234,6 +234,23 @@ test(
       .locator(".ct-health-summary")
       .evaluate((e) => (e.textContent = "14/25"));
     await card.getByText("14/25", { exact: true }).waitFor();
+    await sheet.locator("body").evaluate((body) => {
+      body.innerHTML =
+        '<h1 class="ddbc-character-name">Mira</h1><div class="ct-status-summary-mobile__hp"><span>12</span>/<span>25</span></div><div class="ct-combat-mobile__extras"><div class="ct-combat-mobile__extra--ac"><div class="ct-combat-mobile__extra-value">17</div></div><div class="ct-combat-mobile__extra--speed"><div class="ct-combat-mobile__extra-value">35 ft.</div></div><div class="styles_boxMobile__fixture"><button>+2</button><span class="styles_labelMobile__fixture">Initiative</span></div></div><div class="styles_minimalItem__fixture"><span>15</span><span class="styles_calloutLabel__fixture">Perception</span></div>';
+    });
+    const mira = card.filter({ hasText: "Mira" });
+    await mira.getByText("12/25", { exact: true }).waitFor();
+    await mira
+      .getByTitle("Armor class")
+      .getByText("17", { exact: true })
+      .waitFor();
+    await mira
+      .getByTitle("Walking speed")
+      .getByText("35 ft", { exact: true })
+      .waitFor();
+    await mira
+      .getByText("Initiative 2 · Passive 15", { exact: true })
+      .waitFor();
     await dm.getByText("Game Log", { exact: true }).click();
     await dm.getByText("Start log sync").click();
     await dm.getByText(/Connected · No completed/).waitFor();
@@ -262,7 +279,7 @@ test(
     await dm.getByText("Reconnect campaign").click();
     await dm.getByText("Roster connected").waitFor();
     await sheet
-      .locator(".ct-health-summary")
+      .locator(".ct-status-summary-mobile__hp")
       .evaluate((e) => (e.textContent = "11/25"));
     await card.getByText("11/25", { exact: true }).waitFor();
     assert.equal(ctx.pages().filter((p) => p.url().endsWith("/801")).length, 1);
