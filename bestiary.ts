@@ -25,6 +25,7 @@ function defenseText(key: string, value: any): string {
       .join(", ");
   if (!value || typeof value !== "object") return formatEntries(value);
   return [
+    formatEntries(value.name),
     formatEntries(value.preNote),
     defenseText(key, value[key]),
     formatEntries(value.special),
@@ -52,7 +53,9 @@ function damageDefenses(m: any): NonNullable<Stats["defenses"]> {
             ? entry[key]
             : entry?.[key]
               ? [entry[key]]
-              : [];
+              : typeof entry?.name === "string"
+                ? [entry.name]
+                : [];
       const types = sourceTypes
         .flatMap((value: unknown) =>
           typeof value === "string"

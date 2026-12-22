@@ -76,6 +76,9 @@ export type DamageTarget = {
     ac?: number;
     saves?: Partial<Record<string, number>>;
     defenses: DamageDefense[];
+    conditions?: string;
+    concentration?: boolean;
+    life?: "Active" | "Stable" | "Dead";
   };
   test?: DamageTest;
   components: DamageComponent[];

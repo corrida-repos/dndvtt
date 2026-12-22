@@ -2194,6 +2194,7 @@ test("conditional defenses and spell usage notes survive bestiary import", () =>
     source: "Sample",
     resist: [
       "cold",
+      { name: "fire", note: "from magical sources" },
       { resist: ["piercing", "slashing"], note: "from nonmagical attacks" },
     ],
     immune: [{ special: "See ward" }],
@@ -2211,7 +2212,9 @@ test("conditional defenses and spell usage notes survive bestiary import", () =>
   });
   const notes = imported.base.notes!;
   for (const phrase of [
-    "cold, piercing, slashing from nonmagical attacks",
+    "cold",
+    "piercing, slashing from nonmagical attacks",
+    "fire from magical sources",
     "immune See ward",
     "charmed with Mind Blank",
     "Three actions",
@@ -2222,6 +2225,12 @@ test("conditional defenses and spell usage notes survive bestiary import", () =>
     assert.ok(notes.includes(phrase), phrase);
   assert.deepEqual(imported.base.defenses, [
     { kind: "resistance", types: ["cold"], source: "Sample" },
+    {
+      kind: "resistance",
+      types: ["fire"],
+      condition: "from magical sources",
+      source: "Sample",
+    },
     {
       kind: "resistance",
       types: ["piercing", "slashing"],
@@ -2235,6 +2244,56 @@ test("conditional defenses and spell usage notes survive bestiary import", () =>
       source: "Sample",
     },
   ]);
+});
+
+test("damage preview rejects status changes before application", () => {
+  const s = scene();
+  combat(s, [], dm, { op: "field", id: "pc", key: "hp", value: 20 });
+  combat(s, [], dm, { op: "field", id: "pc", key: "maxHp", value: 20 });
+  const request = randomUUID();
+  combat(s, [], dm, {
+    op: "prepareDamage",
+    request,
+    label: "Stale check",
+    critical: false,
+    rolls: [{ formula: "5", type: "fire" }],
+    targets: [{ id: "pc", check: "no check", conditions: [] }],
+  });
+
+  combat(s, [], dm, {
+    op: "field",
+    id: "pc",
+    key: "concentration",
+    value: true,
+  });
+  assert.throws(() =>
+    combat(s, [], dm, { op: "damageApply", resolution: request }),
+  );
+  combat(s, [], dm, {
+    op: "field",
+    id: "pc",
+    key: "concentration",
+    value: false,
+  });
+  combat(s, [], dm, {
+    op: "field",
+    id: "pc",
+    key: "conditions",
+    value: "Prone",
+  });
+  assert.throws(() =>
+    combat(s, [], dm, { op: "damageApply", resolution: request }),
+  );
+  combat(s, [], dm, {
+    op: "field",
+    id: "pc",
+    key: "conditions",
+    value: "",
+  });
+  combat(s, [], dm, { op: "field", id: "pc", key: "life", value: "Stable" });
+  assert.throws(() =>
+    combat(s, [], dm, { op: "damageApply", resolution: request }),
+  );
 });
 
 test("reviewed damage applies typed defenses and conditions only after confirmation", () => {

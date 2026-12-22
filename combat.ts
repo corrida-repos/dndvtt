@@ -689,6 +689,9 @@ export function combat(
         ac: entry.stats.ac,
         saves: entry.stats.saves,
         defenses,
+        conditions: entry.stats.conditions,
+        concentration: entry.stats.concentration,
+        life: entry.stats.life,
       };
       let check = target.check,
         test: DamageTest | undefined,
@@ -875,8 +878,11 @@ export function combat(
           JSON.stringify(stats.saves ?? {}) ===
             JSON.stringify(target.before.saves ?? {}) &&
           JSON.stringify(stats.defenses ?? []) ===
-            JSON.stringify(target.before.defenses),
-        "A target's HP, maximum HP, AC, saves, or defenses changed after preview. Prepare the damage again.",
+            JSON.stringify(target.before.defenses) &&
+          stats.conditions === target.before.conditions &&
+          stats.concentration === target.before.concentration &&
+          stats.life === target.before.life,
+        "A target's combat state changed after preview. Prepare the damage again.",
       );
       const damage = target.damage!;
       const temp = Math.max(0, target.before.temp - damage);
