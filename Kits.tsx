@@ -194,6 +194,21 @@ function Card({
           Weapon state: {["Unloaded", "Loaded", "Aimed"][kit.values.stage]}
         </p>
       )}
+      {kit.spec.category === "Trap" && kit.values.trapState !== undefined && (
+        <p className="kitState" role="status">
+          {kit.values.trapState === 0
+            ? "Dormant"
+            : kit.values.trapState === 2 ||
+                kit.values.blocked === 4 ||
+                kit.values.north === 3 ||
+                kit.values.south === 3
+              ? "Stopped"
+              : `Active · Round ${kit.values.round}`}
+          {kit.values.blocked === 4 && " · All four statues blocked"}
+          {(kit.values.north === 3 || kit.values.south === 3) &&
+            " · Portal neutralized"}
+        </p>
+      )}
       {kit.spec.crewActions && (
         <p role="status">
           Actions available:{" "}

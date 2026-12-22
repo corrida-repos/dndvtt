@@ -10,6 +10,7 @@ import {
   type ToolCategory,
 } from "./dm-kits";
 import { savedBook, sourceFilePath, storeBook } from "./source-library";
+import { complexTrapCard } from "./complex-traps";
 
 const fields: Record<string, string> = {
   entries: "Description",
@@ -239,6 +240,42 @@ export function referenceKit(
         : kind === "object"
           ? "Object"
           : "Trap");
+  if (category === "Trap" && record.trapHazType === "CMPX") {
+    const effects = (items: any[]) =>
+      (Array.isArray(items) ? items : [])
+        .flatMap((item) => (Array.isArray(item?.items) ? item.items : [item]))
+        .filter((item) => typeof item?.name === "string")
+        .map((item) => {
+          const tables: ReferenceTable[] = [];
+          const note = render(item, 0, tables).slice(0, 2000);
+          return {
+            name: item.name,
+            note,
+            dice: formulas(note),
+            tables: tables
+              .map((table) =>
+                reference.tables.findIndex(
+                  (entry) => entry.caption === table.caption,
+                ),
+              )
+              .filter((index) => index >= 0),
+          };
+        });
+    return kitTemplate.parse(
+      complexTrapCard({
+        name: reference.name,
+        sourceId: reference.source,
+        source: reference.title,
+        guide: reference.text,
+        trigger: render(record.trigger),
+        active: effects(record.eActive),
+        constant: effects(record.eConstant),
+        dynamic: effects(record.eDynamic),
+        countermeasures: effects(record.countermeasures),
+        tables: reference.tables,
+      }),
+    );
+  }
   const fields: KitTemplate["fields"] = [];
   const actions: KitTemplate["actions"] = [];
   const addField = (

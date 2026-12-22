@@ -23,6 +23,7 @@ const change = z
     add: quantity.optional(),
     from: key.optional(),
     factor: z.union([z.literal(-1), z.literal(1)]).optional(),
+    clamp: z.boolean().optional(),
     damagePenalty: z
       .object({
         field: key,
@@ -42,6 +43,7 @@ const change = z
 const die = z.object({
   label: z.string().min(1).max(64),
   formula: z.string().min(1).max(100),
+  diceCount: key.optional(),
   modifier: key.optional(),
   repeat: key.optional(),
   threshold: key.optional(),
@@ -50,6 +52,7 @@ const die = z.object({
 });
 const kitAction = z.object({
   label: z.string().min(1).max(80),
+  note: z.string().max(2000).optional(),
   requires: z.array(requirement).max(12).default([]),
   changes: z.array(change).max(12).default([]),
   rolls: z.array(die).max(6).default([]),
@@ -110,9 +113,14 @@ export const kitTemplate = z
           ) ||
           a.rolls.some(
             (r) =>
-              [r.modifier, r.repeat, r.threshold].some(
+              [r.modifier, r.repeat, r.threshold, r.diceCount].some(
                 (k) => k && !keys.has(k),
               ) ||
+              (r.diceCount !== undefined &&
+                (!/^\d{0,3}d\d{1,4}$/.test(r.formula) ||
+                  spec.fields.some(
+                    (f) => f.key === r.diceCount && (f.min < 0 || f.max > 150),
+                  ))) ||
               (r.table !== undefined && r.table >= spec.tables.length),
           ),
       )
@@ -171,7 +179,11 @@ export function kitActionValues(kit: Kit, index: number) {
   for (const change of action.changes) {
     const delta = kitChangeDelta(kit, change);
     if (change.damagePenalty && !delta) return;
-    const next = change.set ?? values[change.field] + delta;
+    let next = change.set ?? values[change.field] + delta;
+    if (change.clamp) {
+      const field = kit.spec.fields.find((f) => f.key === change.field)!;
+      next = Math.max(field.min, Math.min(field.max, next));
+    }
     try {
       values[change.field] = kitFieldValue(kit, change.field, next);
     } catch {
@@ -214,7 +226,15 @@ export function kitRollFormula(
   die: KitSpec["actions"][number]["rolls"][number],
 ) {
   const bonus = die.modifier ? kit.values[die.modifier] : 0;
-  return die.formula + (bonus ? (bonus > 0 ? "+" : "") + bonus : "");
+  const count =
+    die.diceCount === undefined ? undefined : kit.values[die.diceCount];
+  const formula =
+    count === undefined
+      ? die.formula
+      : count === 0
+        ? "0"
+        : die.formula.replace(/^\d*/, String(count));
+  return formula + (bonus ? (bonus > 0 ? "+" : "") + bonus : "");
 }
 export function kitRollCount(
   kit: Kit,

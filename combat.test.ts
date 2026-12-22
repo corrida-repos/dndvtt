@@ -1380,6 +1380,91 @@ test("chase actions track distance, extra Dashes and opposed formations independ
   assert.deepEqual(s.tokens, before);
 });
 
+test("complex trap actions advance published damage, resolve tables and stop at countermeasures", () => {
+  const [sphereRef, tempestRef] = references({
+    trap: [
+      {
+        name: "Sphere of Crushing Doom",
+        source: "XGE",
+        trapHazType: "CMPX",
+        trigger: ["Open the door"],
+        eActive: [
+          {
+            type: "list",
+            items: [
+              {
+                name: "Sphere of Crushing Doom (Initiative 10)",
+                entry: "{@damage 4d10}",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        name: "Poisoned Tempest",
+        source: "XGE",
+        trapHazType: "CMPX",
+        trigger: ["Remove gem"],
+        eActive: [
+          {
+            type: "list",
+            items: [
+              {
+                name: "Tempest (Initiative 10)",
+                entries: [
+                  {
+                    type: "table",
+                    caption: "Tempest Effects",
+                    colLabels: ["d6", "Effect"],
+                    rows: [["1–6", "Fixture result"]],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }).sort((a, b) => b.name.localeCompare(a.name));
+  const s = scene(),
+    before = structuredClone(s.tokens);
+  const run = (op: string, extra: object = {}) =>
+    combat(s, [], dm, { op, ...extra });
+  for (const ref of [sphereRef, tempestRef])
+    run("kitAdd", { spec: referenceKit(ref) });
+  const [sphere, tempest] = s.battle!.kits!;
+  const act = (kit: typeof sphere, label: string) =>
+    run("kitAction", {
+      kit: kit.id,
+      action: kit.spec.actions.findIndex((a) => a.label === label),
+    });
+  assert.throws(() => act(sphere, "Initiative 10 · Sphere impact"));
+  act(sphere, "Trigger trap");
+  for (const count of [4, 6, 8]) {
+    act(sphere, "Initiative 10 · Sphere impact");
+    assert.equal(sphere.last!.rolls[0].formula, `${count}d10`);
+    assert.throws(() => act(sphere, "Initiative 10 · Sphere impact"));
+    act(sphere, "Next trap round");
+  }
+  act(sphere, "Initiative 20 · Sphere impact");
+  assert.equal(sphere.last!.rolls[0].formula, "10d10");
+  for (let i = 0; i < 3; i++)
+    act(sphere, "Northern portal · Confirm Arcana success");
+  assert.throws(() => act(sphere, "Initiative 10 · Sphere impact"));
+  act(tempest, "Trigger trap");
+  act(tempest, "Next round · Gas intensifies");
+  act(tempest, "Next round · Gas intensifies");
+  act(tempest, "Next trap round");
+  assert.equal(tempest.values.gasDice, 10);
+  act(tempest, "Initiative 10 · Roll Tempest effect");
+  assert.match(tempest.last!.summary!, /Fixture result/);
+  for (let i = 0; i < 4; i++) act(tempest, "Confirm statue blocked");
+  assert.equal(tempest.values.gasDice, 6);
+  assert.throws(() => act(tempest, "Initiative 20 · Poison gas damage"));
+  assert.deepEqual(s.tokens, before);
+  assert.equal(tracker(s, [], [], pc).kits, undefined);
+});
+
 test("a referenced vessel becomes a card with independent hull, weapon and station counters", () => {
   const [reference] = references({
     vehicle: [

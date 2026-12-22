@@ -200,6 +200,64 @@ test(
       activityWidths.every((width) => width >= 80),
       "DM activity labels need enough space to remain readable",
     );
+    await dm.getByRole("button", { name: "Trap", exact: true }).click();
+    await dm.getByText("Trap source catalogue", { exact: true }).click();
+    await dm.getByLabel("Open local JSON").setInputFiles({
+      name: "complex-trap.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(
+        JSON.stringify({
+          trap: [
+            {
+              name: "Sphere of Crushing Doom",
+              source: "XGE",
+              trapHazType: "CMPX",
+              trigger: ["Open the door"],
+              eActive: [
+                {
+                  type: "list",
+                  items: [
+                    {
+                      name: "Sphere of Crushing Doom (Initiative 10)",
+                      entry: "{@damage 4d10}",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    });
+    await dm
+      .getByLabel("Reference entry")
+      .selectOption({ label: "Sphere of Crushing Doom · XGE · trap" });
+    await dm.getByRole("button", { name: "Prepare playable card" }).click();
+    const trap = dm
+      .locator(".kitCard")
+      .filter({ hasText: "Sphere of Crushing Doom" });
+    await trap.getByText("Dormant", { exact: true }).waitFor();
+    assert.equal(
+      await trap
+        .getByRole("button", { name: "Initiative 10 · Sphere impact" })
+        .isEnabled(),
+      false,
+    );
+    await trap.getByRole("button", { name: "Trigger trap" }).click();
+    await trap
+      .getByRole("button", { name: "Initiative 10 · Sphere impact" })
+      .click();
+    await trap
+      .locator(".kitResult .result small")
+      .filter({ hasText: "4d10" })
+      .waitFor();
+    await dm.getByText("Active · Round 1", { exact: true }).waitFor();
+    assert.equal(
+      await trap
+        .getByLabel("Sphere damage (d10)", { exact: true })
+        .inputValue(),
+      "6",
+    );
   },
 );
 

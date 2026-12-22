@@ -805,7 +805,7 @@ export function combat(
               return { label: die.label, total, formula, detail };
             });
             kit.values = values;
-            if (results.length)
+            if (results.length || action.note)
               kit.last = {
                 action: action.label,
                 rolls: results,
@@ -816,6 +816,7 @@ export function combat(
                       ? successes + " of " + compared + " successful"
                       : "",
                     ...tableResults,
+                    action.note,
                   ]
                     .filter(Boolean)
                     .join("\n") || undefined,
