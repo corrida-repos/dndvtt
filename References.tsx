@@ -530,41 +530,151 @@ export function referenceKit(
             ],
           });
       }
-  if (
-    siege &&
-    /requires load and aim|load(?:ed|ing)?[\s\S]{0,80}aim/i.test(reference.text)
-  ) {
-    const attack = actions.find((action) =>
-      action.rolls?.some((r) => /^1?d20[+-]/.test(r.formula)),
-    );
-    if (attack) {
-      fields.push({
-        key: "stage",
-        label: "State (0 empty, 1 loaded, 2 aimed)",
-        initial: 0,
-        min: 0,
-        max: 2,
+  if (siege && category === "Siege") {
+    const name = reference.name;
+    const usable = fields[0]?.label.includes(" HP")
+      ? [{ field: fields[0].key, min: 1 }]
+      : [];
+    const setup: Record<string, [string, number][]> = {
+      "Automatic Ballista": [["Aim", 1]],
+      "Enchanted Ballista": [["Load", 1]],
+      "Clockwork Trebuchet": [["Pull lever", 1]],
+      "Decrepit Mangonel": [
+        ["Load", 2],
+        ["Aim", 1],
+      ],
+      "Forge Launcher": [["Aim", 1]],
+      "Lightning Cannon": [["Aim", 1]],
+      "Storm Cannon": [["Aim", 1]],
+      Mangonel: [
+        ["Load", 2],
+        ["Aim", 2],
+      ],
+      Trebuchet: [
+        ["Load", 2],
+        ["Aim", 2],
+      ],
+      Boilerdrak: [
+        ["Light", 1],
+        ["Aim", 1],
+      ],
+      "Suspended Cauldron": [["Fill cauldron", 3]],
+      Ram: reference.source === "XDMG" ? [["Position", 3]] : [],
+    };
+    const phases: [string, number][] =
+      setup[name] ??
+      (/requires load and aim|load(?:ed|ing)?[\s\S]{0,80}aim/i.test(
+        reference.text,
+      )
+        ? [
+            ["Load", 1],
+            ["Aim", 1],
+          ]
+        : []);
+    if (name === "Ram" && reference.source === "DMG") {
+      const crew = addField("Operators", 4, 0, 20, "operators")!;
+      for (const action of actions)
+        if (action.rolls?.some((r) => /^1?d20[+-]/.test(r.formula)))
+          action.requires = [...usable, { field: crew, min: 4 }];
+    }
+    if (name === "Flamethrower Coach") {
+      addField("Distance travelled (ft)", 0, 0, 100000, "distance");
+      actions.unshift({
+        label: "Driver · Move 30 ft",
+        requires: usable,
+        changes: [{ field: "distance", add: 30 }],
       });
-      actions.splice(
-        actions.indexOf(attack),
-        1,
-        {
-          label: "Load",
-          requires: [{ field: "stage", max: 0 }],
-          changes: [{ field: "stage", set: 1 }],
-        },
-        {
-          label: "Aim",
-          requires: [{ field: "stage", min: 1, max: 1 }],
-          changes: [{ field: "stage", set: 2 }],
-        },
-        {
-          ...attack,
-          label: "Fire · " + attack.rolls![0].formula,
-          requires: [{ field: "stage", min: 2 }],
-          changes: [{ field: "stage", set: 0 }],
-        },
-      );
+      for (const action of actions)
+        if (action.rolls?.length) {
+          action.label = "Gunner · " + action.label;
+          action.requires = usable;
+        }
+    }
+    if (phases.length) {
+      const total = phases.reduce((count, [, steps]) => count + steps, 0);
+      addField("Preparation actions completed", 0, 0, total, "stage");
+      const manualFire = ["Gnomeflinger", "Decrepit Mangonel"].includes(name);
+      const attack =
+        name === "Boilerdrak"
+          ? actions.find((action) =>
+              action.rolls?.some((r) => /^1?d20$/.test(r.formula)),
+            )
+          : (actions.find((action) =>
+              action.rolls?.some((r) => /^1?d20[+-]/.test(r.formula)),
+            ) ??
+            (!manualFire
+              ? actions.find((action) => action.rolls?.length)
+              : undefined));
+      const firing: KitTemplate["actions"][number] = {
+        ...(attack || { label: "Fire" }),
+        label: attack ? "Fire · " + attack.rolls![0].formula : "Fire",
+        note:
+          name === "Boilerdrak"
+            ? "On 1, resolve Explosion and mark the device destroyed. On 2–20, use Flames."
+            : manualFire
+              ? render(record.actionEntries).slice(0, 2000)
+              : undefined,
+        requires: [...usable, { field: "stage", min: total }],
+        changes: [{ field: "stage", set: 0 }],
+      };
+      if (name === "Boilerdrak") {
+        firing.label = "Fire · Roll misfire check";
+        firing.rolls = [{ label: "Misfire check", formula: "1d20" }];
+        if (usable.length)
+          actions.push({
+            label: "Confirm explosion destroys Boilerdrak",
+            requires: usable,
+            changes: [{ field: usable[0].field, set: 0 }],
+            note: "Record destruction only after resolving the misfire and Explosion effect.",
+          });
+      }
+      if (name === "Gnomeflinger") {
+        addField("Launch distance (ft)", 60, 60, 300, "launchRange");
+        addField(
+          "Collision distance (10-ft increments)",
+          6,
+          1,
+          30,
+          "collisionDice",
+        );
+        for (const action of actions)
+          if (action.rolls?.some((r) => r.formula === "1d6")) {
+            action.label = "Roll confirmed collision damage";
+            action.rolls = [
+              {
+                label: "Collision damage",
+                formula: "1d6",
+                diceCount: "collisionDice",
+              },
+            ];
+          }
+      }
+      if (attack) actions.splice(actions.indexOf(attack), 1);
+      let completed = 0;
+      const preparation: KitTemplate["actions"] = [];
+      for (const [label, steps] of phases) {
+        const action: KitTemplate["actions"][number] = {
+          label,
+          requires: [
+            ...usable,
+            { field: "stage", min: completed, max: completed + steps - 1 },
+          ],
+          changes: [{ field: "stage", add: 1 }],
+        };
+        if (name === "Gnomeflinger" && label === "Aim") {
+          for (const distance of [60, 150, 300])
+            preparation.push({
+              ...action,
+              label: `Aim · ${distance} ft`,
+              changes: [
+                ...action.changes!,
+                { field: "launchRange", set: distance },
+              ],
+            });
+        } else preparation.push(action);
+        completed += steps;
+      }
+      actions.unshift(...preparation, firing);
     }
   }
   return kitTemplate.parse({

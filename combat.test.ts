@@ -1521,6 +1521,84 @@ test("blade acceleration and emitter countermeasures keep independent private st
   assert.equal(tracker(s, [], [], pc).kits, undefined);
 });
 
+test("siege preparations count each published crew action and gate firing", () => {
+  const refs = references({
+    object: [
+      {
+        name: "Mangonel",
+        source: "XDMG",
+        objectType: "SW",
+        ac: 15,
+        hp: 100,
+        actionEntries: [
+          {
+            name: "Mangonel Stone (Requires Load and Aim)",
+            entries: ["{@hit 5} to hit, {@damage 5d10}"],
+          },
+        ],
+      },
+      {
+        name: "Automatic Ballista",
+        source: "HBTD",
+        objectType: "SW",
+        hp: 50,
+        actionEntries: [
+          {
+            name: "Bolt (Requires Aim)",
+            entries: ["{@hit 6} to hit, {@damage 4d10}"],
+          },
+        ],
+      },
+      {
+        name: "Boilerdrak",
+        source: "DSotDQ",
+        objectType: "SW",
+        hp: 100,
+        actionEntries: [{ name: "Flames", entries: ["{@damage 5d10}"] }],
+      },
+    ],
+  });
+  const s = scene(),
+    before = structuredClone(s.tokens);
+  const run = (op: string, extra: object = {}) =>
+    combat(s, [], dm, { op, ...extra });
+  run("kitAdd", {
+    spec: starterKits(false, 0).find((k) => k.title === "Mangonel"),
+  });
+  for (const name of ["Mangonel", "Automatic Ballista", "Boilerdrak"])
+    run("kitAdd", { spec: referenceKit(refs.find((r) => r.name === name)!) });
+  const [starter, mangonel, automatic, boiler] = s.battle!.kits!;
+  const act = (kit: typeof starter, label: string) =>
+    run("kitAction", {
+      kit: kit.id,
+      action: kit.spec.actions.findIndex((a) => a.label === label),
+    });
+  act(starter, "Load");
+  assert.throws(() => act(starter, "Aim"));
+  act(starter, "Continue loading");
+  act(starter, "Aim");
+  assert.throws(() => act(starter, "Fire"));
+  act(starter, "Aim");
+  act(starter, "Fire");
+  assert.equal(starter.values.ammo, 9);
+  act(mangonel, "Load");
+  assert.throws(() => act(mangonel, "Aim"));
+  act(mangonel, "Load");
+  act(mangonel, "Aim");
+  assert.throws(() => act(mangonel, "Fire · 1d20+5"));
+  act(mangonel, "Aim");
+  act(mangonel, "Fire · 1d20+5");
+  assert.equal(mangonel.values.stage, 0);
+  act(automatic, "Aim");
+  act(automatic, "Fire · 1d20+6");
+  assert.equal(automatic.last!.rolls[0].formula, "1d20+6");
+  act(boiler, "Light");
+  act(boiler, "Aim");
+  act(boiler, "Fire · Roll misfire check");
+  assert.equal(boiler.last!.rolls[0].formula, "1d20");
+  assert.deepEqual(s.tokens, before);
+});
+
 test("a referenced vessel becomes a card with independent hull, weapon and station counters", () => {
   const [reference] = references({
     vehicle: [

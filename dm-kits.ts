@@ -416,15 +416,24 @@ function siege(
   range: string,
   type: string,
 ): KitTemplate {
+  const effort = title === "Mangonel" || title === "Trebuchet" ? 2 : 1;
   return {
     title,
     category: "Siege",
     source: "Dungeon Master's Guide · Siege Equipment (2014/2024)",
-    guide: `AC ${ac}; ${hp} HP; range ${range} ft. Use separate crew actions to load, aim and fire. Roll ${attack} for the attack, ${damage} ${type} on a hit. Review target AC and damage yourself.`,
+    guide: `AC ${ac}; ${hp} HP; range ${range} ft. Spend ${effort} crew action(s) to load, ${effort} to aim and one to fire. Roll ${attack} for the attack, ${damage} ${type} on a hit. Review target AC and damage yourself.`,
     fields: [
       f("hp", "Equipment HP", hp, 0, hp),
       f("ammo", "Ammunition", 10, 0, 1000),
-      f("stage", "State (0 empty, 1 loaded, 2 aimed)", 0, 0, 2),
+      f(
+        "stage",
+        effort === 1
+          ? "State (0 empty, 1 loaded, 2 aimed)"
+          : "Preparation actions completed",
+        0,
+        0,
+        effort * 2,
+      ),
     ],
     actions: [
       a(
@@ -440,12 +449,25 @@ function siege(
           { field: "hp", min: 1 },
         ],
       ),
+      ...(effort > 1
+        ? [
+            a(
+              "Continue loading",
+              [],
+              [{ field: "stage", add: 1 }],
+              [
+                { field: "stage", min: 1, max: effort - 1 },
+                { field: "hp", min: 1 },
+              ],
+            ),
+          ]
+        : []),
       a(
         "Aim",
         [],
-        [{ field: "stage", set: 2 }],
+        [{ field: "stage", add: 1 }],
         [
-          { field: "stage", min: 1, max: 1 },
+          { field: "stage", min: effort, max: effort * 2 - 1 },
           { field: "hp", min: 1 },
         ],
       ),
@@ -454,7 +476,7 @@ function siege(
         [r("Attack", attack)],
         [{ field: "stage", set: 0 }],
         [
-          { field: "stage", min: 2 },
+          { field: "stage", min: effort * 2 },
           { field: "hp", min: 1 },
         ],
       ),

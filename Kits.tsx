@@ -191,7 +191,11 @@ function Card({
       </details>
       {kit.spec.category === "Siege" && kit.values.stage !== undefined && (
         <p className="kitState" role="status">
-          Weapon state: {["Unloaded", "Loaded", "Aimed"][kit.values.stage]}
+          {kit.spec.fields
+            .find((f) => f.key === "stage")
+            ?.label.startsWith("Preparation")
+            ? `Preparation: ${kit.values.stage}/${kit.spec.fields.find((f) => f.key === "stage")!.max} actions${kit.values.stage === kit.spec.fields.find((f) => f.key === "stage")!.max ? " · Ready to fire" : ""}`
+            : `Weapon state: ${["Unloaded", "Loaded", "Aimed"][kit.values.stage]}`}
         </p>
       )}
       {kit.spec.category === "Trap" && kit.values.trapState !== undefined && (
