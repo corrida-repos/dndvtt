@@ -101,7 +101,7 @@ Players can change stats on tokens they control when Edit own stats is enabled. 
 
 ## Automation and delivery rules
 
-- Keep decisions with the table. Show what to roll and let users roll it. Never infer hits or automatically apply damage, healing, conditions, resource spending or other outcomes from inputs or roll results.
+- Use review-gated automation: resolve supported attacks, saves, defenses and effects; show a per-target preview; pause for DM decisions on uncertainty; apply HP and supported conditions only after explicit confirmation. Cancelling or editing a preview must not mutate game state. Keep unsupported effects and optional/table rules explicit, follow the 2024 rules by default, and support 2014 compatibility. Use 5etools for source-linked data and the published rules as the authority for interpretation.
 - Only populate stats from synced D&D Beyond sheets, 5etools stat blocks or saved units. Initiative is the explicit roll-to-tracker exception. Keep Beyond read-only.
 - Push changes directly to `main`. Publish downloadable builds as versioned GitHub Releases with the Windows package, extension and checksums.
 

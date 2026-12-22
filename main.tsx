@@ -25,6 +25,7 @@ import Landscape from "./Landscape";
 import Table from "./Table";
 import { api } from "./api";
 import { InviteButton } from "./Invite";
+import { feedbackUrl } from "./feedback";
 function Brand() {
   return (
     <div className="brand">
@@ -194,6 +195,14 @@ function Login({ onLogin }: { onLogin: (user: Viewer) => void }) {
             </>
           )}
         </form>
+        <a
+          className="feedbackLink"
+          href={feedbackUrl}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Send feedback
+        </a>
         <small>WAYSTONE &nbsp; / &nbsp; VIRTUAL TABLETOP</small>
       </section>
     </main>
@@ -270,14 +279,24 @@ function Dashboard() {
     <div className="dash">
       <header>
         <Brand />
-        <button
-          onClick={async () => {
-            await api("logout", {});
-            location.reload();
-          }}
-        >
-          <LogOut /> Sign out
-        </button>
+        <div className="row">
+          <a
+            className="feedbackLink"
+            href={feedbackUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Send feedback
+          </a>
+          <button
+            onClick={async () => {
+              await api("logout", {});
+              location.reload();
+            }}
+          >
+            <LogOut /> Sign out
+          </button>
+        </div>
       </header>
       <main>
         <div className="hero">

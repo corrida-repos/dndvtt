@@ -19,7 +19,15 @@ import { crosses } from "./scenery.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
+  damageDefenseSchema,
+  damageTypes,
+  resolveDamageTarget,
+  type DamageTarget,
+  type DamageTest,
+} from "./damage.ts";
+import {
   druidLevel,
+  abilities,
   rangeKeys,
   conditionChoices,
   reviewKinds,
@@ -48,6 +56,7 @@ const fields = z
     speed: value,
     dex: value,
     con: value,
+    saves: z.partialRecord(z.enum(abilities), value),
     treasureThemes: z
       .array(z.enum(["individual", "any", ...treasureThemes]))
       .max(6),
@@ -63,6 +72,7 @@ const fields = z
     cr: z.string().max(10),
     xp: z.number().int().min(0).max(1000000),
     notes: z.string().max(12000),
+    defenses: z.array(damageDefenseSchema).max(80),
     party: z.boolean(),
   })
   .partial();
@@ -106,6 +116,20 @@ type Roll = {
   token?: string;
 };
 type Review = { key: string; token?: string; message: string; direct: boolean };
+export type DamageResolution = {
+  key: string;
+  label: string;
+  created: number;
+  edition: "2014" | "2024";
+  status: "pending" | "applied" | "cancelled";
+  rolls: {
+    type: (typeof damageTypes)[number];
+    formula: string;
+    detail?: string;
+    total?: number;
+  }[];
+  targets: (DamageTarget & { decisions: Record<string, boolean> })[];
+};
 export function remind(
   b: Battle,
   message: string,
@@ -131,7 +155,7 @@ export function reviewHealth(
     reasons.push("Review recovery, conditions and death saves");
   if (concentration && after < before)
     reasons.push(
-      "HP decreased while concentrating · check whether a save is needed",
+      "Damage taken while concentrating · check whether a save is needed",
     );
   if (reasons.length) remind(b, reasons.join(" · "), id, true);
 }
@@ -139,6 +163,7 @@ export type Battle = {
   kits?: Kit[];
   treasure?: TreasureState;
   reviews?: Review[];
+  resolutions?: DamageResolution[];
 
   travel?: { key: string; dash: boolean; steps: Point[] };
   units: Record<string, Unit>;
@@ -164,6 +189,7 @@ export type Tracker = {
   kits?: Kit[];
   treasure?: TreasureState;
   reviews?: Review[];
+  resolutions?: DamageResolution[];
   movement?: { spent: number; speed?: number; dash: boolean };
   entries: Entry[];
   round: number;
@@ -229,6 +255,27 @@ export function available(s: Scene, t: Token, cells?: Set<string>) {
 function controls(t: Token, u: Actor) {
   return u.dm || (t.controller || t.owner) === u.id;
 }
+const abilityNames: Record<(typeof abilities)[number], string> = {
+  STR: "strength",
+  DEX: "dexterity",
+  CON: "constitution",
+  INT: "intelligence",
+  WIS: "wisdom",
+  CHA: "charisma",
+};
+function characterSaves(c: Character) {
+  return Object.fromEntries(
+    abilities.flatMap((ability) => {
+      const abbreviation = new RegExp("\\b" + ability + "\\b", "i");
+      const fullName = new RegExp("\\b" + abilityNames[ability] + "\\b", "i");
+      const row = c.sections?.Saves?.find(
+        (value) => abbreviation.test(value) || fullName.test(value),
+      );
+      const printed = row?.match(/(?:^|\s)([+-]?\d+)\s*$/)?.[1];
+      return printed == null ? [] : [[ability, Number(printed)]];
+    }),
+  );
+}
 function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
   const b = s.battle;
   return s.tokens
@@ -245,6 +292,7 @@ function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
               speed: c.speed,
               dex: c.scores.DEX,
               con: c.scores.CON,
+              saves: characterSaves(c),
               bonus: c.initiative,
               mode: c.initiativeMode,
             }
@@ -358,6 +406,7 @@ export function tracker(
           ? { ...r, message: "Review status" }
           : r,
       ),
+    resolutions: u.dm ? b.resolutions : undefined,
     entries: list,
     round: b.round,
     active: allowed.has(b.active) ? b.active : "",
@@ -385,9 +434,12 @@ export function tracker(
       }),
   };
 }
-function requireAccess(ok: unknown): asserts ok {
+function requireAccess(
+  ok: unknown,
+  message = "Combat action unavailable",
+): asserts ok {
   if (!ok)
-    throw Object.assign(Error("Combat action unavailable"), {
+    throw Object.assign(Error(message), {
       statusCode: 403,
     });
 }
@@ -399,6 +451,7 @@ export function combat(
   d: any,
   legacy = false,
   lootTables?: unknown,
+  die = (sides: number) => randomInt(1, sides + 1),
 ) {
   const b = (s.battle ??= fresh()),
     all = entries(s, chars, legacy),
@@ -414,7 +467,7 @@ export function combat(
     crit = false,
   ) => {
     const result = {
-      ...roll(formula, m, crit),
+      ...roll(formula, m, crit, die),
       choices:
         d.op === "roll" && id && /^1?d20\b/i.test(formula) && d.choices?.length
           ? z
@@ -529,6 +582,354 @@ export function combat(
     remind(b, u.name + " requested " + label, t.id, true);
     return;
   }
+  if (d.op === "prepareDamage") {
+    requireAccess(u.dm);
+    const request = z.string().uuid().parse(d.request);
+    const existing = b.resolutions?.find((r) => r.key === request);
+    if (existing) return;
+    const input = z
+      .object({
+        label: z.string().trim().min(1).max(100),
+        critical: z.boolean(),
+        rolls: z
+          .array(
+            z.object({
+              formula: z.string().trim().min(1).max(100),
+              type: z.enum(damageTypes),
+            }),
+          )
+          .min(1)
+          .max(8),
+        test: z
+          .discriminatedUnion("kind", [
+            z.object({ kind: z.literal("manual") }),
+            z.object({ kind: z.literal("none") }),
+            z.object({
+              kind: z.literal("attack"),
+              formula: z
+                .string()
+                .trim()
+                .min(1)
+                .max(100)
+                .refine((value) =>
+                  /^1d20(?:[+-](?:\d{1,5}|\d{1,3}d\d{1,4}))*$/i.test(
+                    value.replace(/\s/g, ""),
+                  ),
+                ),
+              mode,
+            }),
+            z.object({
+              kind: z.literal("save"),
+              ability: z.enum(abilities),
+              dc: z.number().int().min(1).max(100),
+              mode,
+              success: z.enum(["half", "negates"]),
+            }),
+          ])
+          .default({ kind: "manual" }),
+        targets: z
+          .array(
+            z.object({
+              id: z.string().min(1).max(100),
+              check: z.enum([
+                "attack hit",
+                "attack miss",
+                "save failed",
+                "save half",
+                "save negates",
+                "no check",
+              ]),
+              conditions: z
+                .array(z.enum(conditionChoices))
+                .max(conditionChoices.length),
+            }),
+          )
+          .min(1)
+          .max(100),
+      })
+      .parse(d);
+    requireAccess(
+      !input.critical || input.test.kind === "manual",
+      "Force critical damage only with a manually confirmed result; attack rolls identify critical hits automatically.",
+    );
+    requireAccess(
+      new Set(input.targets.map((target) => target.id)).size ===
+        input.targets.length,
+    );
+    const sharedRolls =
+      input.test.kind === "attack"
+        ? []
+        : input.rolls.map((part) => ({
+            ...part,
+            ...roll(part.formula, "normal", input.critical, die),
+          }));
+    const preparedRolls = input.rolls.map((part, index) => ({
+      ...part,
+      total: sharedRolls[index]?.total,
+    }));
+    const targets = input.targets.map((target) => {
+      const entry = all.find((candidate) => candidate.id === target.id);
+      requireAccess(
+        entry?.stats?.hp != null && entry.stats.maxHp != null,
+        "Each target needs current and maximum HP before damage can be prepared.",
+      );
+      requireAccess(
+        !target.conditions.includes(conditionChoices[0]),
+        "Choose a specific condition instead of Any condition.",
+      );
+      const defenses = damageDefenseSchema
+        .array()
+        .max(80)
+        .parse(entry.stats.defenses ?? []);
+      const before = {
+        hp: entry.stats.hp,
+        temp: entry.stats.temp ?? 0,
+        maxHp: entry.stats.maxHp,
+        ac: entry.stats.ac,
+        saves: entry.stats.saves,
+        defenses,
+      };
+      let check = target.check,
+        test: DamageTest | undefined,
+        targetRolls = sharedRolls;
+      if (input.test.kind === "attack") {
+        requireAccess(
+          entry.stats.ac != null,
+          entry.stats.ac == null
+            ? entry.name + " has no AC; enter AC or use a known manual result."
+            : "Attack could not be resolved.",
+        );
+        const result = roll(input.test.formula, input.test.mode, false, die);
+        const dice = result.detail.match(/\[(\d+)(?:,\s*(\d+))?\]/);
+        requireAccess(dice);
+        const first = Number(dice[1]),
+          second = dice[2] == null ? undefined : Number(dice[2]),
+          face =
+            second == null
+              ? first
+              : input.test.mode === "advantage"
+                ? Math.max(first, second)
+                : Math.min(first, second);
+        const critical = face === 20;
+        check =
+          face === 1
+            ? "attack miss"
+            : face === 20 || result.total >= entry.stats.ac
+              ? "attack hit"
+              : "attack miss";
+        test = {
+          kind: "attack",
+          formula: result.formula,
+          mode: input.test.mode,
+          total: result.total,
+          die: face,
+          targetNumber: entry.stats.ac,
+          detail: result.detail,
+          critical,
+        };
+        targetRolls = input.rolls.map((part) => ({
+          ...part,
+          ...roll(part.formula, "normal", input.critical || critical, die),
+        }));
+      } else if (input.test.kind === "save") {
+        const bonus = entry.stats.saves?.[input.test.ability];
+        requireAccess(
+          bonus != null,
+          entry.name +
+            " has no recorded " +
+            input.test.ability +
+            " save modifier; use a known manual result.",
+        );
+        const formula = "1d20" + (bonus < 0 ? "" : "+") + bonus;
+        const result = roll(formula, input.test.mode, false, die);
+        const dice = result.detail.match(/\[(\d+)(?:,\s*(\d+))?\]/);
+        requireAccess(dice);
+        const first = Number(dice[1]),
+          second = dice[2] == null ? undefined : Number(dice[2]),
+          face =
+            second == null
+              ? first
+              : input.test.mode === "advantage"
+                ? Math.max(first, second)
+                : Math.min(first, second);
+        const succeeded = result.total >= input.test.dc;
+        check = succeeded
+          ? input.test.success === "half"
+            ? "save half"
+            : "save negates"
+          : "save failed";
+        test = {
+          kind: "saving throw",
+          formula: result.formula,
+          mode: input.test.mode,
+          total: result.total,
+          die: face,
+          targetNumber: input.test.dc,
+          ability: input.test.ability,
+          detail: result.detail,
+        };
+      }
+      return {
+        ...resolveDamageTarget({
+          id: target.id,
+          name: entry.name,
+          check:
+            input.test.kind === "none"
+              ? "no check"
+              : input.test.kind === "manual"
+                ? target.check
+                : check,
+          conditions: [...new Set(target.conditions)],
+          before,
+          rolls: targetRolls,
+          test,
+        }),
+        decisions: {},
+      };
+    });
+    if ((b.resolutions?.length ?? 0) >= 100) {
+      const completed = b.resolutions!.findIndex(
+        (resolution) => resolution.status !== "pending",
+      );
+      requireAccess(
+        completed >= 0,
+        "Resolve or cancel an existing damage preview before preparing another.",
+      );
+      b.resolutions!.splice(completed, 1);
+    }
+    (b.resolutions ??= []).unshift({
+      key: request,
+      label: input.label,
+      created: Date.now(),
+      edition: legacy ? "2014" : "2024",
+      status: "pending",
+      rolls: input.test.kind === "attack" ? preparedRolls : sharedRolls,
+      targets,
+    });
+    return;
+  }
+  if (
+    d.op === "damageDefense" ||
+    d.op === "damageApply" ||
+    d.op === "damageCancel"
+  ) {
+    requireAccess(u.dm);
+    const key = z.string().uuid().parse(d.resolution);
+    const resolution = b.resolutions?.find((r) => r.key === key);
+    requireAccess(resolution?.status === "pending");
+    if (d.op === "damageDefense") {
+      const targetId = z.string().min(1).max(100).parse(d.target);
+      const target = resolution.targets.find(
+        (candidate) => candidate.id === targetId,
+      );
+      const defenseKey = z.string().regex(/^\d+$/).parse(d.defense);
+      requireAccess(target);
+      const defense = target.before.defenses[Number(defenseKey)];
+      requireAccess(
+        defense &&
+          (!!defense.condition || defense.types.includes("*")) &&
+          target.components.some((component) =>
+            component.defenses.some((item) => item.key === defenseKey),
+          ),
+      );
+      target.decisions[defenseKey] = z.boolean().parse(d.applies);
+      Object.assign(
+        target,
+        resolveDamageTarget({
+          id: target.id,
+          name: target.name,
+          check: target.check,
+          conditions: target.conditions,
+          before: target.before,
+          rolls: target.components.map((component) => ({
+            type: component.type,
+            formula: component.formula,
+            detail: component.detail,
+            total: component.raw,
+          })),
+          decisions: target.decisions,
+          test: target.test,
+        }),
+      );
+      return;
+    }
+    if (d.op === "damageCancel") {
+      resolution.status = "cancelled";
+      return;
+    }
+    requireAccess(
+      resolution.targets.every(
+        (target) => target.damage != null && !target.unresolved.length,
+      ),
+      "Resolve every conditional or unspecified defense before applying damage.",
+    );
+    const updates = resolution.targets.map((target) => {
+      const entry = all.find((candidate) => candidate.id === target.id);
+      const stats = entry?.stats;
+      requireAccess(
+        stats?.hp === target.before.hp &&
+          (stats.temp ?? 0) === target.before.temp &&
+          stats.maxHp === target.before.maxHp &&
+          stats.ac === target.before.ac &&
+          JSON.stringify(stats.saves ?? {}) ===
+            JSON.stringify(target.before.saves ?? {}) &&
+          JSON.stringify(stats.defenses ?? []) ===
+            JSON.stringify(target.before.defenses),
+        "A target's HP, maximum HP, AC, saves, or defenses changed after preview. Prepare the damage again.",
+      );
+      const damage = target.damage!;
+      const temp = Math.max(0, target.before.temp - damage);
+      const hp = Math.max(
+        0,
+        target.before.hp - Math.max(0, damage - target.before.temp),
+      );
+      const conditions = (stats.conditions || "")
+        .split(",")
+        .map((condition) => condition.trim())
+        .filter(Boolean);
+      const combined = [...conditions];
+      for (const condition of target.conditions)
+        if (
+          !combined.some(
+            (item) => item.toLowerCase() === condition.toLowerCase(),
+          )
+        )
+          combined.push(condition);
+      return {
+        id: target.id,
+        before: stats,
+        beforeTemp: target.before.temp,
+        hp: value.parse(hp),
+        temp: value.parse(temp),
+        conditions: fields.shape.conditions.parse(combined.join(", ")),
+      };
+    });
+    for (const update of updates) {
+      const actor = unit(update.id);
+      actor.manual.hp = update.hp;
+      actor.manual.temp = update.temp;
+      if (update.conditions) actor.manual.conditions = update.conditions;
+      else delete actor.manual.conditions;
+      reviewHealth(
+        b,
+        update.id,
+        update.before.hp,
+        update.hp,
+        !!update.before.concentration,
+      );
+      if (update.before.hp === update.hp && update.beforeTemp > update.temp)
+        reviewHealth(
+          b,
+          update.id,
+          update.beforeTemp,
+          update.temp,
+          !!update.before.concentration,
+          false,
+        );
+    }
+    resolution.status = "applied";
+    return;
+  }
   if (d.op === "reviewed") {
     const review = b.reviews?.find((x) => x.key === d.key);
     requireAccess(
@@ -629,6 +1030,8 @@ export function combat(
           "tools",
           "journal",
           "treasureThemes",
+          "defenses",
+          "saves",
         ].includes(k),
     );
     const old = all.find((e) => e.id === t.id)?.stats;

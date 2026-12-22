@@ -2,7 +2,12 @@ import { admit, newFeed, playerRows, batch } from "./game-log.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { combat, tracker, roll, available } from "./combat.ts";
-import { nameNewTokens, type Scene, type Token } from "./shared.ts";
+import {
+  nameNewTokens,
+  type Character,
+  type Scene,
+  type Token,
+} from "./shared.ts";
 const dm = { id: "dm", name: "DM", dm: true },
   pc = { id: "pc", name: "Mage", dm: false };
 function scene() {
@@ -126,7 +131,13 @@ test("DM tool notes and mob results remain private and never change stats", () =
   assert.ok(!JSON.stringify(player).includes("secret"));
 });
 test("published initiative includes proficiency and expertise", () => {
-  const spec = { name: "Test", source: "TEST", dex: 14, cr: "5" };
+  const spec = {
+    name: "Test",
+    source: "TEST",
+    str: 12,
+    dex: 14,
+    cr: "5",
+  };
   assert.equal(
     creature({ ...spec, initiative: { proficiency: 2 } }).base.bonus,
     8,
@@ -135,6 +146,8 @@ test("published initiative includes proficiency and expertise", () => {
     creature({ ...spec, initiative: { proficiency: 1 } }).base.bonus,
     5,
   );
+  assert.equal(creature(spec).base.saves?.STR, 1);
+  assert.equal(creature({ ...spec, save: { str: "+5" } }).base.saves?.STR, 5);
 });
 import { actionRows, formulas, followUps } from "./Aim.tsx";
 test("action roll choices distinguish modifiers, combined dice and distances", () => {
@@ -1769,7 +1782,7 @@ test("automatic letters are per creature, independent of placement order and man
   assert.notEqual(names[0], names[1]);
 });
 test("conditional defenses and spell usage notes survive bestiary import", () => {
-  const notes = creature({
+  const imported = creature({
     name: "Guard",
     source: "Sample",
     resist: [
@@ -1788,7 +1801,8 @@ test("conditional defenses and spell usage notes survive bestiary import", () =>
         restLong: { 1: ["Identify"] },
       },
     ],
-  }).base.notes!;
+  });
+  const notes = imported.base.notes!;
   for (const phrase of [
     "cold, piercing, slashing from nonmagical attacks",
     "immune See ward",
@@ -1799,6 +1813,346 @@ test("conditional defenses and spell usage notes survive bestiary import", () =>
     "long rest 1 · Identify",
   ])
     assert.ok(notes.includes(phrase), phrase);
+  assert.deepEqual(imported.base.defenses, [
+    { kind: "resistance", types: ["cold"], source: "Sample" },
+    {
+      kind: "resistance",
+      types: ["piercing", "slashing"],
+      condition: "from nonmagical attacks",
+      source: "Sample",
+    },
+    {
+      kind: "immunity",
+      types: ["*"],
+      condition: "See ward",
+      source: "Sample",
+    },
+  ]);
+});
+
+test("reviewed damage applies typed defenses and conditions only after confirmation", () => {
+  const s = scene();
+  for (const [id, hp, defenses, temp] of [
+    [
+      "pc",
+      20,
+      [
+        { kind: "resistance", types: ["fire"] },
+        { kind: "resistance", types: ["fire"] },
+        { kind: "vulnerability", types: ["lightning"] },
+        { kind: "resistance", types: ["force"] },
+        { kind: "vulnerability", types: ["force"] },
+      ],
+      2,
+    ],
+    ["dm", 30, [{ kind: "immunity", types: ["fire"] }], 0],
+  ] as const) {
+    combat(s, [], dm, { op: "field", id, key: "hp", value: hp });
+    combat(s, [], dm, { op: "field", id, key: "maxHp", value: hp });
+    combat(s, [], dm, { op: "field", id, key: "temp", value: temp });
+    combat(s, [], dm, { op: "field", id, key: "defenses", value: defenses });
+  }
+  const request = randomUUID();
+  combat(s, [], dm, {
+    op: "prepareDamage",
+    request,
+    label: "Mixed blast",
+    critical: false,
+    rolls: [
+      { formula: "5", type: "fire" },
+      { formula: "3", type: "lightning" },
+      { formula: "3", type: "force" },
+    ],
+    targets: [
+      { id: "pc", check: "save half", conditions: ["Prone"] },
+      { id: "dm", check: "attack hit", conditions: [] },
+    ],
+  });
+  let resolution = tracker(s, [], s.tokens, dm).resolutions![0];
+  assert.equal(resolution.targets[0].damage, 4);
+  assert.deepEqual(
+    resolution.targets[0].components.map((component) => component.total),
+    [1, 2, 1],
+  );
+  assert.equal(resolution.targets[1].damage, 6);
+  assert.equal(resolution.targets[1].components[0].total, 0);
+  assert.equal(s.battle!.units.pc.manual.hp, 20);
+  assert.equal(s.battle!.units.pc.manual.temp, 2);
+  assert.equal(s.battle!.units.pc.manual.conditions, undefined);
+  combat(s, [], dm, { op: "damageApply", resolution: request });
+  resolution = tracker(s, [], s.tokens, dm).resolutions![0];
+  assert.equal(resolution.status, "applied");
+  assert.equal(s.battle!.units.pc.manual.hp, 18);
+  assert.equal(s.battle!.units.pc.manual.temp, 0);
+  assert.equal(s.battle!.units.pc.manual.conditions, "Prone");
+  assert.equal(s.battle!.units.dm.manual.hp, 24);
+  assert.throws(() =>
+    combat(s, [], dm, { op: "damageApply", resolution: request }),
+  );
+});
+
+test("damage resolution rolls attacks against AC and saving throws against DC", () => {
+  const attackScene = scene();
+  for (const [key, value] of [
+    ["hp", 20],
+    ["maxHp", 20],
+    ["ac", 30],
+  ] as const)
+    combat(attackScene, [], dm, { op: "field", id: "pc", key, value });
+  const attackId = randomUUID();
+  combat(
+    attackScene,
+    [],
+    dm,
+    {
+      op: "prepareDamage",
+      request: attackId,
+      label: "Critical strike",
+      critical: false,
+      test: { kind: "attack", formula: "1d20+5", mode: "normal" },
+      rolls: [{ formula: "1d6+2", type: "piercing" }],
+      targets: [{ id: "pc", check: "no check", conditions: [] }],
+    },
+    false,
+    undefined,
+    (sides) => sides,
+  );
+  const attack = tracker(attackScene, [], attackScene.tokens, dm)
+    .resolutions![0].targets[0];
+  assert.equal(attack.test?.total, 25);
+  assert.equal(attack.test?.targetNumber, 30);
+  assert.equal(attack.test?.critical, true);
+  assert.equal(attack.check, "attack hit");
+  assert.equal(attack.damage, 14);
+
+  const missScene = scene();
+  for (const [key, value] of [
+    ["hp", 20],
+    ["maxHp", 20],
+    ["ac", 10],
+  ] as const)
+    combat(missScene, [], dm, { op: "field", id: "pc", key, value });
+  combat(
+    missScene,
+    [],
+    dm,
+    {
+      op: "prepareDamage",
+      request: randomUUID(),
+      label: "Natural one",
+      critical: false,
+      test: { kind: "attack", formula: "1d20+100", mode: "normal" },
+      rolls: [{ formula: "1d6", type: "piercing" }],
+      targets: [{ id: "pc", check: "no check", conditions: [] }],
+    },
+    false,
+    undefined,
+    () => 1,
+  );
+  const miss = tracker(missScene, [], missScene.tokens, dm).resolutions![0]
+    .targets[0];
+  assert.equal(miss.check, "attack miss");
+  assert.equal(miss.damage, 0);
+
+  const saveScene = scene();
+  for (const [key, value] of [
+    ["hp", 20],
+    ["maxHp", 20],
+  ] as const)
+    combat(saveScene, [], dm, { op: "field", id: "pc", key, value });
+  const mage: Character = {
+    id: "mage",
+    name: "Mage",
+    asset: "pc",
+    hp: 20,
+    maxHp: 20,
+    scores: { DEX: 14 },
+    sections: { Saves: ["DEX +3"] },
+    updated: 0,
+  };
+  assert.equal(
+    tracker(saveScene, [mage], saveScene.tokens, dm).entries.find(
+      (entry) => entry.id === "pc",
+    )?.stats?.saves?.DEX,
+    3,
+  );
+  const saveId = randomUUID();
+  combat(
+    saveScene,
+    [mage],
+    dm,
+    {
+      op: "prepareDamage",
+      request: saveId,
+      label: "Dexterity blast",
+      critical: false,
+      test: {
+        kind: "save",
+        ability: "DEX",
+        dc: 23,
+        mode: "normal",
+        success: "half",
+      },
+      rolls: [{ formula: "10", type: "fire" }],
+      targets: [{ id: "pc", check: "no check", conditions: [] }],
+    },
+    false,
+    undefined,
+    (sides) => sides,
+  );
+  const save = tracker(saveScene, [], saveScene.tokens, dm).resolutions![0]
+    .targets[0];
+  assert.equal(save.test?.total, 23);
+  assert.equal(save.check, "save half");
+  assert.equal(save.damage, 5);
+
+  const failedSaveId = randomUUID();
+  combat(
+    saveScene,
+    [mage],
+    dm,
+    {
+      op: "prepareDamage",
+      request: failedSaveId,
+      label: "Failed saving throw",
+      critical: false,
+      test: {
+        kind: "save",
+        ability: "DEX",
+        dc: 24,
+        mode: "normal",
+        success: "negates",
+      },
+      rolls: [{ formula: "10", type: "fire" }],
+      targets: [{ id: "pc", check: "no check", conditions: [] }],
+    },
+    false,
+    undefined,
+    (sides) => sides,
+  );
+  const failedSave = tracker(
+    saveScene,
+    [],
+    saveScene.tokens,
+    dm,
+  ).resolutions!.find((resolution) => resolution.key === failedSaveId)!
+    .targets[0];
+  assert.equal(failedSave.test?.total, 23);
+  assert.equal(failedSave.check, "save failed");
+  assert.equal(failedSave.damage, 10);
+
+  const negatedSaveId = randomUUID();
+  combat(
+    saveScene,
+    [mage],
+    dm,
+    {
+      op: "prepareDamage",
+      request: negatedSaveId,
+      label: "Negated on success",
+      critical: false,
+      test: {
+        kind: "save",
+        ability: "DEX",
+        dc: 23,
+        mode: "normal",
+        success: "negates",
+      },
+      rolls: [{ formula: "10", type: "fire" }],
+      targets: [{ id: "pc", check: "no check", conditions: [] }],
+    },
+    false,
+    undefined,
+    (sides) => sides,
+  );
+  const negated = tracker(
+    saveScene,
+    [],
+    saveScene.tokens,
+    dm,
+  ).resolutions!.find((resolution) => resolution.key === negatedSaveId)!
+    .targets[0];
+  assert.equal(negated.check, "save negates");
+  assert.equal(negated.damage, 0);
+});
+
+test("conditional defenses pause the preview and cancellation leaves state unchanged", () => {
+  const s = scene();
+  for (const [key, value] of [
+    ["hp", 10],
+    ["maxHp", 10],
+    ["temp", 3],
+    ["concentration", true],
+    [
+      "defenses",
+      [
+        {
+          kind: "resistance",
+          types: ["piercing"],
+          condition: "from nonmagical attacks",
+        },
+      ],
+    ],
+  ] as const)
+    combat(s, [], dm, { op: "field", id: "pc", key, value });
+  const request = randomUUID();
+  const prepare = (id: string) =>
+    combat(s, [], dm, {
+      op: "prepareDamage",
+      request: id,
+      label: "Piercing hit",
+      critical: false,
+      rolls: [{ formula: "7", type: "piercing" }],
+      targets: [{ id: "pc", check: "no check", conditions: [] }],
+    });
+  prepare(request);
+  let target = tracker(s, [], s.tokens, dm).resolutions![0].targets[0];
+  assert.equal(target.damage, null);
+  assert.ok(target.unresolved.includes("0"));
+  assert.throws(() =>
+    combat(s, [], dm, { op: "damageApply", resolution: request }),
+  );
+  combat(s, [], dm, {
+    op: "damageDefense",
+    resolution: request,
+    target: "pc",
+    defense: "0",
+    applies: false,
+  });
+  assert.equal(
+    tracker(s, [], s.tokens, dm).resolutions![0].targets[0].damage,
+    7,
+  );
+  combat(s, [], dm, {
+    op: "damageDefense",
+    resolution: request,
+    target: "pc",
+    defense: "0",
+    applies: true,
+  });
+  target = tracker(s, [], s.tokens, dm).resolutions![0].targets[0];
+  assert.equal(target.damage, 3);
+  combat(s, [], dm, { op: "damageApply", resolution: request });
+  assert.equal(s.battle!.units.pc.manual.hp, 10);
+  assert.equal(s.battle!.units.pc.manual.temp, 0);
+  assert.match(
+    s.battle!.reviews![0].message,
+    /Damage taken while concentrating/,
+  );
+
+  const cancelled = randomUUID();
+  prepare(cancelled);
+  combat(s, [], dm, { op: "damageCancel", resolution: cancelled });
+  assert.equal(s.battle!.units.pc.manual.hp, 10);
+  assert.equal(s.battle!.units.pc.manual.temp, 0);
+  assert.equal(
+    tracker(s, [], s.tokens, dm).resolutions!.find((r) => r.key === cancelled)
+      ?.status,
+    "cancelled",
+  );
+  assert.throws(() =>
+    combat(s, [], dm, { op: "damageApply", resolution: cancelled }),
+  );
 });
 
 test("explicit multiline damage stays with its attack, stopping at blanks, saves or new rolls", () => {

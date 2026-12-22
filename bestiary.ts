@@ -1,5 +1,6 @@
 import type { Stats } from "./combat";
 import { treasureThemes } from "./treasure";
+import { abilities } from "./shared";
 const sizes: Record<string, number> = { T: 0.5, S: 1, M: 1, L: 2, H: 3, G: 4 };
 export function formatEntries(data: any): string {
   if (!data) return "";
@@ -31,6 +32,58 @@ function defenseText(key: string, value: any): string {
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+function damageDefenses(m: any): NonNullable<Stats["defenses"]> {
+  const defenses: NonNullable<Stats["defenses"]> = [];
+  for (const kind of ["resistance", "immunity", "vulnerability"] as const) {
+    const key =
+      kind === "resistance"
+        ? "resist"
+        : kind === "immunity"
+          ? "immune"
+          : "vulnerable";
+    const entries = Array.isArray(m[key]) ? m[key] : m[key] ? [m[key]] : [];
+    for (const entry of entries) {
+      const sourceTypes =
+        typeof entry === "string"
+          ? [entry]
+          : Array.isArray(entry?.[key])
+            ? entry[key]
+            : entry?.[key]
+              ? [entry[key]]
+              : [];
+      const types = sourceTypes
+        .flatMap((value: unknown) =>
+          typeof value === "string"
+            ? [value]
+            : value && typeof value === "object" && "name" in value
+              ? [String((value as { name: unknown }).name)]
+              : [],
+        )
+        .filter((value: string) => value.length <= 40);
+      const condition =
+        typeof entry === "object"
+          ? [
+              entry.preNote,
+              types.length ? entry.special : entry.special || entry[key],
+              entry.note,
+              entry.postNote,
+            ]
+              .filter(Boolean)
+              .map(formatEntries)
+              .join(" ")
+              .slice(0, 500)
+          : "";
+      defenses.push({
+        kind,
+        types: types.length ? types : ["*"],
+        ...(condition ? { condition } : {}),
+        source: String(m.source || "").slice(0, 64) || undefined,
+      });
+    }
+  }
+  return defenses;
 }
 
 export function creature(m: any) {
@@ -128,6 +181,17 @@ export function creature(m: any) {
     return n > 0 && n <= 300 ? n : undefined;
   };
   const base: Stats = {
+    saves: Object.fromEntries(
+      abilities.map((ability) => {
+        const key = ability.toLowerCase();
+        const score = Number(m[key] ?? 10);
+        const printed = Number(m.save?.[key]);
+        return [
+          ability,
+          Number.isFinite(printed) ? printed : Math.floor((score - 10) / 2),
+        ];
+      }),
+    ),
     sight: sense(/darkvision\s+(\d+)\s*ft/i),
     blindSight: sense(/blindsight\s+(\d+)\s*ft/i),
     trueSight: sense(/truesight\s+(\d+)\s*ft/i),
@@ -144,6 +208,7 @@ export function creature(m: any) {
     hp,
     maxHp: hp,
     notes,
+    defenses: damageDefenses(m),
     cr,
     xp: Number.isInteger(m.cr?.xp) ? m.cr.xp : undefined,
     speed: m.speed?.walk?.number ?? m.speed?.walk,

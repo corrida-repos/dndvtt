@@ -20,9 +20,11 @@ import {
   rangeKeys,
   conditionChoices,
   reviewKinds,
+  abilities,
   type View,
 } from "./shared";
 import type { Stats } from "./combat";
+import type { DamageCheck } from "./damage";
 type Send = (type: string, data?: any) => void;
 function Disguise({
   room,
@@ -165,7 +167,40 @@ export function CombatPanel({
     [formula, set] = useState("1d20"),
     [mode, M] = useState("normal"),
     [scope, V] = useState("public");
+  const [resolutionLabel, setResolutionLabel] = useState("Action"),
+    [resolutionTargets, setResolutionTargets] = useState<
+      Record<string, { check: DamageCheck; conditions: string[] }>
+    >({}),
+    [resolutionRolls, setResolutionRolls] = useState([
+      { formula: "1d6", type: "fire" },
+    ]),
+    [resolutionCritical, setResolutionCritical] = useState(false),
+    [resolutionRequest, setResolutionRequest] = useState(""),
+    [resolutionTestKind, setResolutionTestKind] = useState<
+      "manual" | "none" | "attack" | "save"
+    >("attack"),
+    [resolutionAttack, setResolutionAttack] = useState("1d20+5"),
+    [resolutionDC, setResolutionDC] = useState("15"),
+    [resolutionAbility, setResolutionAbility] =
+      useState<(typeof abilities)[number]>("DEX"),
+    [resolutionSaveEffect, setResolutionSaveEffect] = useState<
+      "half" | "negates"
+    >("half"),
+    [resolutionTestMode, setResolutionTestMode] = useState("normal");
   React.useEffect(() => pick(selected), [selected]);
+  React.useEffect(() => {
+    if (!resolutionRequest) return;
+    if (
+      v.tracker.resolutions?.some(
+        (resolution) => resolution.key === resolutionRequest,
+      )
+    ) {
+      setResolutionRequest("");
+      return;
+    }
+    const timer = setTimeout(() => setResolutionRequest(""), 6000);
+    return () => clearTimeout(timer);
+  }, [resolutionRequest, v.tracker.resolutions]);
   const preview = (a: Aim) => showPreview({ ...a, mode, scope });
   const entry =
       entries.find((e) => e.id === id) ?? entries.find((e) => e.stats),
@@ -243,8 +278,482 @@ export function CombatPanel({
               : mode
           : mode,
     });
+  const prepareDamage = (event: React.FormEvent) => {
+    event.preventDefault();
+    const targets = Object.entries(resolutionTargets).map(([id, target]) => ({
+      id,
+      ...target,
+    }));
+    if (!targets.length || resolutionRequest) return;
+    const request = crypto.randomUUID();
+    setResolutionRequest(request);
+    send("combat", {
+      op: "prepareDamage",
+      request,
+      label: resolutionLabel,
+      critical: resolutionCritical,
+      test:
+        resolutionTestKind === "attack"
+          ? {
+              kind: "attack",
+              formula: resolutionAttack,
+              mode: resolutionTestMode,
+            }
+          : resolutionTestKind === "save"
+            ? {
+                kind: "save",
+                ability: resolutionAbility,
+                dc: Number(resolutionDC),
+                mode: resolutionTestMode,
+                success: resolutionSaveEffect,
+              }
+            : { kind: resolutionTestKind },
+      rolls: resolutionRolls,
+      targets,
+    });
+  };
+  const resolutionAction = (op: string, data: object) =>
+    send("combat", { op, ...data });
   return (
     <section className="combat">
+      {v.dm && (
+        <details className="damageResolution" open>
+          <summary>Reviewed damage</summary>
+          <p>
+            Resolve attacks and saves first. This prepares a defense-aware
+            preview; HP and conditions change only when you apply it.
+          </p>
+          <form onSubmit={prepareDamage}>
+            <label>
+              Action
+              <input
+                maxLength={100}
+                required
+                value={resolutionLabel}
+                onChange={(e) => setResolutionLabel(e.target.value)}
+              />
+            </label>
+            <label>
+              Attack and save resolution
+              <select
+                value={resolutionTestKind}
+                onChange={(e) => {
+                  const next = e.target.value as typeof resolutionTestKind;
+                  setResolutionTestKind(next);
+                  if (next !== "manual") setResolutionCritical(false);
+                }}
+              >
+                <option value="attack">Roll attack vs AC</option>
+                <option value="save">Roll saving throw vs DC</option>
+                <option value="manual">Enter known result</option>
+                <option value="none">No attack or save</option>
+              </select>
+            </label>
+            {resolutionTestKind === "attack" && (
+              <>
+                <label>
+                  Attack formula
+                  <input
+                    aria-label="Attack formula"
+                    maxLength={100}
+                    value={resolutionAttack}
+                    onChange={(e) => setResolutionAttack(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Attack roll mode
+                  <select
+                    value={resolutionTestMode}
+                    onChange={(e) => setResolutionTestMode(e.target.value)}
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="advantage">Advantage</option>
+                    <option value="disadvantage">Disadvantage</option>
+                  </select>
+                </label>
+              </>
+            )}
+            {resolutionTestKind === "save" && (
+              <>
+                <label>
+                  Saving throw ability
+                  <select
+                    value={resolutionAbility}
+                    onChange={(e) =>
+                      setResolutionAbility(
+                        e.target.value as (typeof abilities)[number],
+                      )
+                    }
+                  >
+                    {abilities.map((ability) => (
+                      <option key={ability}>{ability}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Save DC
+                  <input
+                    aria-label="Save DC"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={resolutionDC}
+                    onChange={(e) => setResolutionDC(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Successful save
+                  <select
+                    value={resolutionSaveEffect}
+                    onChange={(e) =>
+                      setResolutionSaveEffect(
+                        e.target.value as "half" | "negates",
+                      )
+                    }
+                  >
+                    <option value="half">Half damage</option>
+                    <option value="negates">No damage</option>
+                  </select>
+                </label>
+                <label>
+                  Save roll mode
+                  <select
+                    value={resolutionTestMode}
+                    onChange={(e) => setResolutionTestMode(e.target.value)}
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="advantage">Advantage</option>
+                    <option value="disadvantage">Disadvantage</option>
+                  </select>
+                </label>
+              </>
+            )}
+            {resolutionRolls.map((part, index) => (
+              <div className="cluster damagePart" key={index}>
+                <label>
+                  Damage formula
+                  <input
+                    aria-label={"Damage formula " + (index + 1)}
+                    maxLength={100}
+                    required
+                    value={part.formula}
+                    onChange={(e) =>
+                      setResolutionRolls((old) =>
+                        old.map((item, i) =>
+                          i === index
+                            ? { ...item, formula: e.target.value }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+                <label>
+                  Damage type
+                  <select
+                    aria-label={"Damage type " + (index + 1)}
+                    value={part.type}
+                    onChange={(e) =>
+                      setResolutionRolls((old) =>
+                        old.map((item, i) =>
+                          i === index
+                            ? { ...item, type: e.target.value }
+                            : item,
+                        ),
+                      )
+                    }
+                  >
+                    {[
+                      "acid",
+                      "bludgeoning",
+                      "cold",
+                      "fire",
+                      "force",
+                      "lightning",
+                      "necrotic",
+                      "piercing",
+                      "poison",
+                      "psychic",
+                      "radiant",
+                      "slashing",
+                      "thunder",
+                      "untyped",
+                    ].map((type) => (
+                      <option key={type}>{type}</option>
+                    ))}
+                  </select>
+                </label>
+                {resolutionRolls.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setResolutionRolls((old) =>
+                        old.filter((_, i) => i !== index),
+                      )
+                    }
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            ))}
+            <div className="cluster">
+              <button
+                type="button"
+                disabled={resolutionRolls.length >= 8}
+                onClick={() =>
+                  setResolutionRolls((old) => [
+                    ...old,
+                    { formula: "1d6", type: "fire" },
+                  ])
+                }
+              >
+                Add damage type
+              </button>
+              {resolutionTestKind === "manual" && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={resolutionCritical}
+                    onChange={(e) => setResolutionCritical(e.target.checked)}
+                  />
+                  Manual critical damage
+                </label>
+              )}
+            </div>
+            <h4>Targets and outcomes</h4>
+            {entries
+              .filter(
+                (target) =>
+                  target.stats?.hp != null && target.stats.maxHp != null,
+              )
+              .map((target) => {
+                const selectedTarget = resolutionTargets[target.id];
+                return (
+                  <div className="damageTargetChoice" key={target.id}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={!!selectedTarget}
+                        onChange={(e) =>
+                          setResolutionTargets((old) => {
+                            const next = { ...old };
+                            if (e.target.checked)
+                              next[target.id] = {
+                                check: "no check",
+                                conditions: [],
+                              };
+                            else delete next[target.id];
+                            return next;
+                          })
+                        }
+                      />
+                      {target.name} · HP {target.stats?.hp}
+                    </label>
+                    {selectedTarget && (
+                      <>
+                        {resolutionTestKind === "manual" ? (
+                          <label>
+                            Resolved outcome
+                            <select
+                              value={selectedTarget.check}
+                              onChange={(e) =>
+                                setResolutionTargets((old) => ({
+                                  ...old,
+                                  [target.id]: {
+                                    ...old[target.id],
+                                    check: e.target.value as DamageCheck,
+                                  },
+                                }))
+                              }
+                            >
+                              {[
+                                "attack hit",
+                                "attack miss",
+                                "save failed",
+                                "save half",
+                                "save negates",
+                                "no check",
+                              ].map((check) => (
+                                <option key={check}>{check}</option>
+                              ))}
+                            </select>
+                          </label>
+                        ) : (
+                          <small>
+                            {resolutionTestKind === "attack"
+                              ? "AC " + (target.stats?.ac ?? "unknown")
+                              : resolutionTestKind === "save"
+                                ? `${resolutionAbility} save +${target.stats?.saves?.[resolutionAbility] ?? "unknown"}`
+                                : "No attack/save check"}
+                          </small>
+                        )}
+                        <label>
+                          Conditions on target
+                          <select
+                            multiple
+                            size={3}
+                            value={selectedTarget.conditions}
+                            onChange={(e) =>
+                              setResolutionTargets((old) => ({
+                                ...old,
+                                [target.id]: {
+                                  ...old[target.id],
+                                  conditions: Array.from(
+                                    e.target.selectedOptions,
+                                    (option) => option.value,
+                                  ),
+                                },
+                              }))
+                            }
+                          >
+                            {conditionChoices.slice(1).map((condition) => (
+                              <option key={condition}>{condition}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            <button
+              className="primary"
+              disabled={
+                !Object.keys(resolutionTargets).length || !!resolutionRequest
+              }
+            >
+              Roll and preview
+            </button>
+          </form>
+          {(v.tracker.resolutions ?? []).map((resolution) => (
+            <section className="damagePreview" key={resolution.key}>
+              <h4>
+                {resolution.label} · {resolution.edition} rules ·{" "}
+                {resolution.status}
+              </h4>
+              <p>
+                {resolution.rolls
+                  .map(
+                    (part) =>
+                      `${part.type} ${part.formula} ${part.detail || ""}` +
+                      (part.total == null
+                        ? " (rolled per target)"
+                        : ` = ${part.total}`),
+                  )
+                  .join(" · ")}
+              </p>
+              {resolution.targets.map((result) => {
+                const decisions = new Map(
+                  result.components.flatMap((component) =>
+                    component.defenses.map(
+                      (defense) => [defense.key, defense] as const,
+                    ),
+                  ),
+                );
+                return (
+                  <div key={result.id}>
+                    <strong>
+                      {result.name} · {result.check} ·{" "}
+                      {result.damage == null
+                        ? "damage pending DM decision"
+                        : result.damage + " damage"}
+                    </strong>
+                    {result.test && (
+                      <small>
+                        {result.test.kind} {result.test.ability || ""} ·{" "}
+                        {result.test.formula} {result.test.detail} ={" "}
+                        {result.test.total} vs {result.test.targetNumber}
+                        {result.test.critical ? " · Critical hit" : ""}
+                      </small>
+                    )}
+                    {result.components.map((component, index) => (
+                      <small key={index}>
+                        {component.type}: {component.formula} {component.detail}{" "}
+                        → {component.raw} raw, {component.afterSave} after save,{" "}
+                        {component.total == null ? "pending" : component.total}{" "}
+                        adjusted
+                        {component.defenses.length
+                          ? " · " +
+                            component.defenses
+                              .map((defense) =>
+                                defense.applies === undefined
+                                  ? defense.label + " (decision needed)"
+                                  : defense.label +
+                                    (defense.applies
+                                      ? " applies"
+                                      : " does not apply"),
+                              )
+                              .join("; ")
+                          : ""}
+                      </small>
+                    ))}
+                    {Array.from(decisions.values())
+                      .filter((defense) => defense.applies === undefined)
+                      .map((defense) => (
+                        <label key={defense.key}>
+                          Does this defense apply? · {defense.label}
+                          <select
+                            value={
+                              result.decisions[defense.key] === undefined
+                                ? ""
+                                : String(result.decisions[defense.key])
+                            }
+                            onChange={(e) => {
+                              if (!e.target.value) return;
+                              resolutionAction("damageDefense", {
+                                resolution: resolution.key,
+                                target: result.id,
+                                defense: defense.key,
+                                applies: e.target.value === "true",
+                              });
+                            }}
+                          >
+                            <option value="">Choose before applying</option>
+                            <option value="true">Applies</option>
+                            <option value="false">Does not apply</option>
+                          </select>
+                        </label>
+                      ))}
+                    {result.conditions.length > 0 && (
+                      <small>
+                        Conditions to apply: {result.conditions.join(", ")}
+                      </small>
+                    )}
+                  </div>
+                );
+              })}
+              {resolution.status === "pending" && (
+                <div className="cluster">
+                  <button
+                    className="primary"
+                    disabled={resolution.targets.some(
+                      (target) =>
+                        target.damage == null || target.unresolved.length > 0,
+                    )}
+                    onClick={() =>
+                      resolutionAction("damageApply", {
+                        resolution: resolution.key,
+                      })
+                    }
+                  >
+                    Confirm and apply
+                  </button>
+                  <button
+                    onClick={() =>
+                      resolutionAction("damageCancel", {
+                        resolution: resolution.key,
+                      })
+                    }
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </section>
+          ))}
+        </details>
+      )}
       <button
         aria-expanded={reviewOpen}
         onClick={() => setReviewOpen(!reviewOpen)}

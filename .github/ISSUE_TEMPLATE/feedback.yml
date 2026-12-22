@@ -1,0 +1,44 @@
+name: App feedback
+description: Share a bug report, usability note, or idea for Waystone
+title: "[Feedback] "
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Feedback is public. Do not include room invitation links, passwords,
+        private campaign or player details, or screenshots that reveal secrets.
+  - type: dropdown
+    id: category
+    attributes:
+      label: What kind of feedback is this?
+      options:
+        - Bug
+        - Usability
+        - Idea
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: What happened, or what would you like to see?
+      description: Include enough detail to help us understand your feedback.
+      placeholder: Describe the issue or idea...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps or context
+      description: For a bug, what were you doing when it happened?
+      placeholder: Optional
+    validations:
+      required: false
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and device
+      description: Helps reproduce browser-specific problems.
+      placeholder: e.g. Firefox on Windows, Safari on iPad
+    validations:
+      required: false

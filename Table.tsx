@@ -9,6 +9,7 @@ import { shapes, geometry, Overlay, AimDice, type Aim } from "./Aim";
 import { Creatures } from "./Creatures";
 import { CombatPanel } from "./CombatPanel";
 import { BeyondPanel } from "./Beyond";
+import { feedbackUrl } from "./feedback";
 import React, { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import {
@@ -847,6 +848,14 @@ function Board({
           <span className="sceneName">/ &nbsp; {s.name}</span>
         </div>
         <div className="row">
+          <a
+            className="feedbackLink"
+            href={feedbackUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Feedback
+          </a>
           {!watch && pending > 0 && (
             <button
               className="reviewBell"

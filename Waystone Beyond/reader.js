@@ -180,9 +180,12 @@
         '.ct-creatures__item,[class*="creatureRow" i],[class*="wildShape" i]',
     })) {
       const rows = Array.from(document.querySelectorAll(selector), (el) => {
-        const boxes = Array.from(el.querySelectorAll('input[type="checkbox"]'));
+        const row = category === "Saves" ? el.parentElement || el : el;
+        const boxes = Array.from(
+          row.querySelectorAll('input[type="checkbox"]'),
+        );
         return (
-          txt(el).replace(/\s+/g, " ") +
+          txt(row).replace(/\s+/g, " ") +
           (boxes.length
             ? " " + boxes.filter((b) => b.checked).length + "/" + boxes.length
             : "")

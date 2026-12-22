@@ -20,14 +20,16 @@ label.upload,
 header,
 .field,
 .orn,
-.dash article p {
+.dash article p,
+a.feedbackLink {
   display: flex;
   align-items: center;
   gap: 9px;
 }
 button,
 a.primary,
-label.upload {
+label.upload,
+a.feedbackLink {
   cursor: pointer;
   justify-content: center;
   min-height: 36px;
@@ -38,9 +40,14 @@ label.upload {
 }
 button:hover,
 .on,
-label.upload:hover {
+label.upload:hover,
+a.feedbackLink:hover {
   background: #2b3841;
   color: var(--accent);
+}
+a.feedbackLink {
+  color: #cdd7db;
+  text-decoration: none;
 }
 button:disabled {
   opacity: 0.55;
@@ -986,6 +993,36 @@ label.upload.primary {
   display: block;
   color: #a6bbc9;
 }
+.damageResolution,
+.damagePreview,
+.damageTargetChoice {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #0c161e;
+}
+.damageResolution > form,
+.damagePreview > div {
+  display: grid;
+  gap: 8px;
+}
+.damagePreview small {
+  display: block;
+  color: #a6bbc9;
+}
+.damageTargetChoice > label:first-child {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.damageTargetChoice input[type="checkbox"],
+.damageResolution input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+}
 .piece.turn {
   outline: 4px solid #ffcd72;
   border-radius: 50%;
@@ -1092,8 +1129,12 @@ label.upload.primary {
   flex-shrink: 1;
   width: auto;
 }
-.aimDice input { width: 90px; }
-.aimDice input[aria-invalid="true"] { border-color: #fa957f; }
+.aimDice input {
+  width: 90px;
+}
+.aimDice input[aria-invalid="true"] {
+  border-color: #fa957f;
+}
 .aimDice output {
   font-size: 17px;
   font-weight: 600;
