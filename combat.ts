@@ -100,6 +100,17 @@ export type Unit = {
   hidden?: boolean;
   base?: Stats;
   form?: Template;
+  appearance?: { asset: string; name: string };
+  transformation?: {
+    appearance: { asset: string; name: string };
+    form?: Template;
+    original: {
+      appearance?: { asset: string; name: string };
+      form?: Template;
+      playerForm?: boolean;
+    };
+    playerForm: boolean;
+  };
   permittedForms?: string[];
   playerForm?: boolean;
 };
@@ -180,6 +191,8 @@ export type Entry = {
   stats?: Stats;
   overrides?: string[];
   form?: string;
+  appearance?: { asset: string; name: string };
+  transformed?: boolean;
   characterId?: string;
   permittedForms?: string[];
   playerForm?: boolean;
@@ -299,8 +312,11 @@ function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
             }
           : {}),
         ...a?.base,
-        ...a?.form?.base,
-        ...(a?.form && !legacy && c && druidLevel(c.classes)
+        ...(a?.transformation ? a.transformation.form?.base : a?.form?.base),
+        ...((a?.transformation ? a.transformation.form : a?.form) &&
+        !legacy &&
+        c &&
+        druidLevel(c.classes)
           ? { hp: c.hp, maxHp: c.maxHp }
           : {}),
         ...a?.manual,
@@ -315,9 +331,11 @@ function entries(s: Scene, chars: Character[], legacy = false): Entry[] {
         stats,
         hidden: a?.hidden,
         reminders: a?.reminders,
-        form: a?.form?.name,
+        form: (a?.transformation ? a.transformation.form : a?.form)?.name,
+        appearance: a?.transformation?.appearance ?? a?.appearance,
+        transformed: !!a?.transformation,
         characterId: c?.id,
-        playerForm: a?.playerForm,
+        playerForm: a?.transformation?.playerForm ?? a?.playerForm,
         overrides: Object.keys(a?.manual || {}),
         excluded: a?.excluded,
       };
@@ -354,6 +372,7 @@ export function tracker(
         ...e,
         name: alias,
         form: undefined,
+        appearance: undefined,
         stats: { ...e.stats, notes: undefined, inventory: undefined },
       };
     })

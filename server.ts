@@ -985,10 +985,22 @@ function sharedForms(r: Room, s: Scene, t: Token, id: string) {
     });
 }
 function displayToken(s: Scene, t: Token, dm: boolean) {
-  const form = s.battle?.units[t.id]?.form;
-  const active = form?.asset
-    ? { ...t, asset: form.asset, name: t.name + " · " + form.name }
-    : t;
+  const unit = s.battle?.units[t.id],
+    form = unit?.transformation ? unit.transformation.form : unit?.form,
+    appearance = unit?.transformation
+      ? unit.transformation.appearance
+      : unit?.appearance,
+    active =
+      appearance || form?.asset
+        ? {
+            ...t,
+            asset: appearance?.asset || form!.asset!,
+            name:
+              t.name +
+              " · " +
+              [form?.name, appearance?.name].filter(Boolean).join(" · "),
+          }
+        : t;
   return dm ? active : playerToken(active);
 }
 app.get("/api/image/:id/:asset", async (req, reply) => {
@@ -1056,6 +1068,11 @@ app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
     p = req.params as any,
     source = current(r, p.scene),
     viewer = (req.query as any).viewer,
+    playerView =
+      !u.dm ||
+      !!viewer ||
+      (req.query as any).player === "1" ||
+      (req.query as any).version === "player",
     s = u.dm
       ? viewer
         ? illuminated(source, String(viewer))
@@ -1085,13 +1102,12 @@ app.get("/api/tile/:id/:scene/:rev/:x/:y", async (req, reply) => {
     top,
     width,
     height,
-    u.dm && !viewer && (req.query as any).player !== "1",
+    u.dm && !playerView,
+    false,
+    playerView ? source.playerMap || source.map : source.map,
   );
   reply.type("image/webp");
-  if (
-    (u.dm && !viewer && (req.query as any).player !== "1") ||
-    (!s.dark && !s.cells.length)
-  )
+  if ((u.dm && !playerView) || (!s.dark && !s.cells.length))
     return img.webp({ quality: 92 }).toBuffer();
   const g = s.grid,
     cells = new Set(s.cells),
@@ -1253,6 +1269,7 @@ function broadcast(id: string) {
       tracker: tracker(s, r.characters || [], tokens, u, r.legacy),
       scene: {
         ...s,
+        playerMap: u.dm ? s.playerMap : undefined,
         effects: s.effects?.flatMap((e) => {
           const t = tokens.find((x) => x.id === e.id);
           if (!t) return [];
@@ -1434,6 +1451,63 @@ io.on("connection", (sock) => {
           unit = (b.units[t.id] ??= { manual: {} });
         unit.form = form;
         unit.playerForm = !!form && !dm;
+      } else if (d.type === "transform") {
+        const t = s.tokens.find((t) => t.id === d.id);
+        const unit = t ? s.battle?.units[t.id] : undefined;
+        check(
+          t &&
+            (dm ||
+              (!t.alias &&
+                !unit?.excluded &&
+                !unit?.hidden &&
+                (t.controller || t.owner) === u.id &&
+                available(playerScene(), t) &&
+                (!d.asset || r.permissions?.stats !== false))),
+        );
+        const b = (s.battle ??= fresh()),
+          active = (b.units[t.id] ??= { manual: {} });
+        const asset = z
+          .string()
+          .max(64)
+          .parse(d.asset || "");
+        if (!asset) {
+          const transformation = active.transformation;
+          if (transformation) {
+            active.form = transformation.original.form;
+            active.appearance = transformation.original.appearance;
+            active.playerForm = transformation.original.playerForm;
+            delete active.transformation;
+          } else delete active.appearance;
+        } else {
+          check(t);
+          const a = get(asset, false);
+          const formAsset = z.string().max(64).optional().parse(d.formAsset),
+            selectedForm = formAsset
+              ? (dm ? (r.collection ?? []) : sharedForms(r, s, t, u.id)).find(
+                  (f) => f.asset === formAsset,
+                )
+              : undefined;
+          check(
+            !formAsset || selectedForm,
+            "Choose an available saved creature form.",
+          );
+          const original = active.transformation?.original ?? {
+              appearance: active.appearance,
+              form: active.form,
+              playerForm: active.playerForm,
+            },
+            form = selectedForm
+              ? selectedForm
+              : active.transformation
+                ? active.transformation.form
+                : active.form;
+          active.transformation = {
+            appearance: { asset: a.id, name: a.name },
+            form,
+            original,
+            playerForm: !!form && !dm,
+          };
+        }
       } else if (d.type === "pin") {
         check(dm || r.permissions?.share !== false);
         const t = s.tokens.find((t) => t.id === d.id);
@@ -1718,6 +1792,26 @@ io.on("connection", (sock) => {
                 row.applied = true;
               }
             }
+            break;
+          }
+          case "playerMap": {
+            if (!d.asset) delete s.playerMap;
+            else {
+              check(s.map, "Set a DM map before adding a player version.");
+              const id = z.string().max(64).parse(d.asset),
+                a = [
+                  ...r.assets,
+                  ...[...rooms.values()].flatMap((room) => room.assets),
+                ].find((asset) => asset.id === id && asset.map);
+              check(a);
+              check(
+                Math.abs(a.w / a.h - s.w / s.h) < 0.002,
+                "Choose a player map with the same proportions.",
+              );
+              if (!r.assets.includes(a)) r.assets.push(a);
+              s.playerMap = a.id;
+            }
+            s.revision = uid();
             break;
           }
           case "stage": {

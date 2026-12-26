@@ -5,12 +5,14 @@ export function Tiles({
   h,
   masked,
   viewer,
+  playerVersion,
 }: {
   src: string;
   w: number;
   h: number;
   masked?: boolean;
   viewer?: string;
+  playerVersion?: boolean;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [fallback, set] = useState(
@@ -28,10 +30,14 @@ export function Tiles({
           x / 1024 +
           "/" +
           y / 1024 +
-          (masked
-            ? "?player=1" +
-              (viewer ? "&viewer=" + encodeURIComponent(viewer) : "")
-            : ""),
+          (() => {
+            const params = new URLSearchParams();
+            if (playerVersion) params.set("version", "player");
+            if (masked) params.set("player", "1");
+            if (viewer) params.set("viewer", viewer);
+            const query = params.toString();
+            return query ? "?" + query : "";
+          })(),
       });
   useEffect(() => {
     if (fallback) return;
@@ -79,7 +85,7 @@ export function Tiles({
       dead = true;
       dispose();
     };
-  }, [src, fallback, viewer, masked]);
+  }, [src, fallback, viewer, masked, playerVersion]);
   return fallback ? (
     <>
       {tiles.map((t) => (

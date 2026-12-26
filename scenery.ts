@@ -50,16 +50,19 @@ export async function renderTile(
   height: number,
   privateView: boolean,
   thumbnail = false,
+  mapAsset?: string,
 ) {
-  const base = s.map
-    ? thumbnail
-      ? sharp(dir + "/" + s.map)
-          .resize(width, height, { fit: "fill" })
-          .ensureAlpha()
-      : sharp(dir + "/" + s.map)
-          .extract({ left, top, width, height })
-          .ensureAlpha()
+  const map = mapAsset || s.map;
+  const source = map
+    ? sharp(dir + "/" + map)
     : sharp({ create: { width, height, channels: 4, background: "#283944" } });
+  const mapped =
+    map && map !== s.map ? source.resize(s.w, s.h, { fit: "fill" }) : source;
+  const base = map
+    ? thumbnail
+      ? mapped.resize(width, height, { fit: "fill" }).ensureAlpha()
+      : mapped.extract({ left, top, width, height }).ensureAlpha()
+    : mapped;
   const overlays: OverlayOptions[] = [];
   for (const item of s.stage || []) {
     if (!item.asset || (item.hidden && !privateView)) continue;

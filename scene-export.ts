@@ -39,12 +39,18 @@ export function archiveScene(
   const used = new Set(
     [
       scene.map,
+      scene.playerMap,
       ...scene.tokens.flatMap((t) => [
         t.asset,
         t.publicAsset === "unknown" ? undefined : t.publicAsset,
       ]),
       ...(scene.stage?.map((i) => i.asset) || []),
-      ...Object.values(scene.battle?.units || {}).map((u) => u.form?.asset),
+      ...Object.values(scene.battle?.units || {}).flatMap((u) => [
+        u.form?.asset,
+        u.appearance?.asset,
+        u.transformation?.appearance.asset,
+        u.transformation?.form?.asset,
+      ]),
     ].filter(Boolean),
   );
   const assets = library

@@ -184,18 +184,22 @@ test("outlines only previously seen cells, never unrevealed cells", () => {
 test("standalone scene opens as a single fresh room with only its artwork", async () => {
   const root = "data/archive-" + randomUUID(),
     id = randomUUID(),
-    other = randomUUID();
+    other = randomUUID(),
+    playerMap = randomUUID(),
+    form = randomUUID();
   await mkdir(root, { recursive: true });
   const art = await sampleArt();
   await writeFile(root + "/" + id, art);
   const real = randomUUID(),
     decoy = randomUUID();
-  for (const key of [real, decoy]) await writeFile(root + "/" + key, art);
+  for (const key of [real, decoy, playerMap, form])
+    await writeFile(root + "/" + key, art);
   const scene = {
     ...s,
     name: "Gate",
     id: "gate",
     map: id,
+    playerMap,
     tokens: [
       {
         id: "guard",
@@ -211,9 +215,17 @@ test("standalone scene opens as a single fresh room with only its artwork", asyn
         angle: 0,
       },
     ],
+    battle: {
+      units: {
+        guard: { manual: {}, appearance: { asset: form, name: "Wolf" } },
+      },
+      round: 0,
+      active: "",
+      log: [],
+    },
     ink: [],
   } as Scene;
-  const assets = [id, other, real, decoy].map((id) => ({
+  const assets = [id, other, real, decoy, playerMap, form].map((id) => ({
     id,
     name: "Map",
     owner: "dm",
@@ -232,12 +244,16 @@ test("standalone scene opens as a single fresh room with only its artwork", asyn
   assert.equal(rows.length, 1);
   const room = JSON.parse(rows[0]);
   assert.equal(room.active, "gate");
-  assert.equal(room.assets.length, 3);
+  assert.equal(room.assets.length, 5);
   assert.equal(room.scenes[0].tokens[0].publicAsset, decoy);
   for (const key of [real, decoy])
     assert.deepEqual(await readFile(root + "/Transferred/" + key), art);
   assert.equal(room.scenes[0].map, id);
+  assert.equal(room.scenes[0].playerMap, playerMap);
+  assert.equal(room.scenes[0].battle.units.guard.appearance.asset, form);
   assert.deepEqual(await readFile(root + "/Transferred/" + id), art);
+  for (const key of [playerMap, form])
+    assert.deepEqual(await readFile(root + "/Transferred/" + key), art);
   campaigns(root + "/Transferred", ".", "check");
   assert.ok(!room.characters);
   db.close();
