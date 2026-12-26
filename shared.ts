@@ -134,6 +134,7 @@ export type Scene = {
   id: string;
   name: string;
   map: string;
+  playerMap?: string;
   w: number;
   h: number;
   grid: Grid;

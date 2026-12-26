@@ -41,6 +41,75 @@ test("rolls have no side effects on unit state", () => {
   assert.equal(roll("2d6-1", "normal", true, () => 3).total, 11);
   assert.throws(() => roll("999d8"));
 });
+test("temporary transformations switch optional form stats and restore prior state", () => {
+  const s = scene();
+  const bear = {
+    name: "Bear",
+    asset: "bear-art",
+    size: 2,
+    base: { hp: 30 },
+  };
+  s.battle = {
+    units: {
+      pc: {
+        manual: {},
+        form: bear,
+        transformation: {
+          appearance: { asset: "wolf-art", name: "Wolf art" },
+          form: {
+            name: "Wolf",
+            asset: "wolf-art",
+            size: 1,
+            base: { hp: 11 },
+          },
+          original: { form: bear },
+          playerForm: false,
+        },
+      },
+    },
+    round: 0,
+    active: "",
+    log: [],
+  };
+  const transformed = tracker(s, [], s.tokens, dm).entries.find(
+    (e) => e.id === "pc",
+  );
+  assert.deepEqual(transformed?.appearance, {
+    asset: "wolf-art",
+    name: "Wolf art",
+  });
+  assert.equal(transformed?.form, "Wolf");
+  assert.equal(transformed?.stats?.hp, 11);
+  assert.equal(transformed?.transformed, true);
+
+  delete s.battle!.units.pc.transformation;
+  const restored = tracker(s, [], s.tokens, dm).entries.find(
+    (e) => e.id === "pc",
+  );
+  assert.equal(restored?.form, "Bear");
+  assert.equal(restored?.stats?.hp, 30);
+  assert.equal(restored?.appearance, undefined);
+  assert.equal(restored?.transformed, false);
+
+  s.battle!.units.pc.transformation = {
+    appearance: { asset: "wolf-art", name: "Wolf art" },
+    form: bear,
+    original: { form: bear },
+    playerForm: false,
+  };
+  const sameStats = tracker(s, [], s.tokens, dm).entries.find(
+    (e) => e.id === "pc",
+  );
+  assert.equal(sameStats?.form, "Bear");
+  assert.equal(sameStats?.stats?.hp, 30);
+  s.tokens[1].alias = "Hooded figure";
+  const disguised = tracker(s, [], s.tokens, pc).entries.find(
+    (e) => e.id === "pc",
+  );
+  assert.equal(disguised?.name, "Hooded figure");
+  assert.equal(disguised?.appearance, undefined);
+  assert.equal(disguised?.form, undefined);
+});
 test("initiative, ownership, ties, turn order and hidden combatants", () => {
   const s = scene();
   const run = (op: string, data = {}) => combat(s, [], dm, { op, ...data });
@@ -224,7 +293,7 @@ test("templates use half-square overlap and scalable dice", () => {
 import { renderTile } from "./scenery.ts";
 import sharp from "sharp";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 test("darkvision stops at walls and closed doors but crosses open doors", () => {
   const s = scene();
   s.lighting = "Dark";
@@ -274,6 +343,32 @@ test("layers composite before masking and private art stays off player tiles", a
   assert.equal(await pixel(true), 255);
   s.stage[0].hidden = false;
   assert.equal(await pixel(false), 255);
+});
+test("player map artwork replaces the DM map at scene dimensions", async () => {
+  const s = scene(),
+    dir = "data/map-version-" + randomUUID();
+  mkdirSync(dir, { recursive: true });
+  try {
+    s.map = "dm";
+    s.w = s.h = 2;
+    await sharp({
+      create: { width: 2, height: 2, channels: 4, background: "#ff0000" },
+    })
+      .png()
+      .toFile(dir + "/dm");
+    await sharp({
+      create: { width: 1, height: 1, channels: 4, background: "#0000ff" },
+    })
+      .png()
+      .toFile(dir + "/player");
+    const image = await renderTile(s, dir, 0, 0, 2, 2, false, false, "player");
+    assert.deepEqual(
+      [...(await image.raw().toBuffer()).subarray(0, 3)],
+      [0, 0, 255],
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 import { enclosed } from "./scenery.ts";
 test("room fill stops at windows and fails closed at gaps", () => {

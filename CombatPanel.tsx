@@ -1085,6 +1085,7 @@ export function CombatPanel({
             key={entry.id}
             room={room}
             entry={entry}
+            token={token}
             sheet={sheet}
             v={v}
             send={send}

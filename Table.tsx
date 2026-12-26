@@ -648,6 +648,20 @@ function Board({
       J(false);
     }
   }
+  async function uploadPlayerMap(file?: File) {
+    if (!file || busy) return;
+    const body = new FormData();
+    body.append("file", file);
+    J(true);
+    try {
+      const a = await api("upload/" + room + "/map", body);
+      send("playerMap", { asset: a.id });
+    } catch (e: any) {
+      notify(e.message);
+    } finally {
+      J(false);
+    }
+  }
   const scale = cam.z * g.size,
     img = (id: string) => imageUrl(room, id);
   const live = v.active === s.id,
@@ -999,6 +1013,7 @@ function Board({
                   key={s.revision}
                   masked={watch}
                   viewer={watch ? v.lens?.id : undefined}
+                  playerVersion={!dm || watch}
                   src={"/api/tile/" + room + "/" + s.id + "/" + s.revision}
                   w={s.w}
                   h={s.h}
@@ -1947,6 +1962,39 @@ function Board({
             </>
           ) : tab === "Scenes" ? (
             <>
+              <h3>Player map version</h3>
+              <p>
+                Guests see this map instead of the DM map. Both versions share
+                the same grid and scene coordinates.
+              </p>
+              <select
+                aria-label="Player map"
+                value={s.playerMap || ""}
+                onChange={(e) => send("playerMap", { asset: e.target.value })}
+              >
+                <option value="">Use DM map for everyone</option>
+                {v.assets
+                  .filter((a) => a.map)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </select>
+              <label className="upload">
+                <Upload />
+                {busy ? "Uploading…" : "Upload player map version"}
+                <input
+                  hidden
+                  disabled={busy}
+                  type="file"
+                  accept="image/png,image/webp,image/jpeg"
+                  onChange={(e) => {
+                    uploadPlayerMap(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
               <button onClick={() => send("new")}>
                 <Plus /> Blank scene
               </button>
