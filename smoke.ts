@@ -174,7 +174,7 @@ try {
   await denied(tok.id);
   assert.equal(await pl.locator(".piece").count(), 0);
   const previewResponse = dm.waitForResponse((r) =>
-    r.url().endsWith("?player=1"),
+    new URL(r.url()).searchParams.get("player") === "1",
   );
   await dm.getByTitle("Player view").click();
   assert.ok(
